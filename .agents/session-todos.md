@@ -13,7 +13,7 @@
 - [x] **AI 429 fix:** `isQuotaExhausted()` no longer treats provider-specific 429 (`temporarily rate-limited upstream`) as account-wide exhaustion, so `modelFallbackChain()` continues instead of surfacing the raw error. Tests 57/57 (llmProviderQuota + recommendation-agent + quotaLatch).
 - [ ] **Spec 44 Phase 0 (analysis only):** no dependency/schema/migration changes until user picks A (all-at-once) vs B (route-by-route) and confirms non-prod rehearsal env.
 - [ ] Verification: tsc + targeted Jest done; `npm run lint` blocked by pre-existing typescript-eslint/TS7 issue; quickbuild still pending; docs updated incrementally.
-- [ ] No commit/push/merge/deploy without explicit user request. AI Analysis root cause still needs the log window when the button was clicked (no AI calls in the supplied log).
+- [x] **Committed/pushed PR #169** (`d4211b0`, branch `feature/spec43-44-auth-otp-perf` → `main`), user-authorized. Pre-commit gates passed; quickbuild 198/198; targeted Jest 272 + 57. Merge/deploy remain user-only. AI Analysis root cause still needs the log window when the button was clicked (no AI calls in the supplied log).
 
 ## Current (2026-11-29 — v3.60.0 — Netlify 250MB + prod 500 fix; PR requested)
 

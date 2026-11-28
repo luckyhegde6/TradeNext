@@ -19,6 +19,9 @@
 - `lib/__tests__/swingPerformanceService.test.ts`
 - `.agents/session-todos.md`, this session folder
 
+## Commit / PR
+- User authorized commit/push/PR. Commit `d4211b0` (`fix-prod-crash-otp-429-pooled-tcp`), pushed to `origin/feature/spec43-44-auth-otp-perf`, PR **#169** opened against `main`. Pre-commit hooks green; working tree clean.
+
 ## Not done / blockers
 - No deploy: the two crash/login fixes only take effect after deploying this branch. Prod currently serves the old build.
 - Spec 44 Phase 1+ blocked on strategy decision (A/B), release policy, rehearsal env, and approval.
