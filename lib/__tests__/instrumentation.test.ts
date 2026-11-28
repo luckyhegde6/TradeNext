@@ -143,6 +143,22 @@ describe("instrumentation leader watchdog wiring (v3.28.2 + v3.33.0)", () => {
     expect(sqlite.startNsePromoteFlush).not.toHaveBeenCalled();
   });
 
+  it("does not crash when cron daemon auto-start rejects (Prisma fetch failure)", async () => {
+    const handlers = captureWatchdogHandlers();
+    await register();
+
+    cronDaemon.startCronDaemon.mockRejectedValueOnce(new Error("fetch failed"));
+    expect(() => handlers["cron-daemon"].onAcquired?.()).not.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: "Cron daemon auto-start failed (non-fatal)",
+        error: "fetch failed",
+      }),
+    );
+  });
+
   it("fires stopWorkerEngine when the worker onLost callback is invoked", async () => {
     const handlers = captureWatchdogHandlers();
     await register();

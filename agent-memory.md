@@ -1,3 +1,15 @@
+### 2026-11-29 | OTP login timeout + function crash + Spec 43 perf mapping
+
+**Request:** Create branch from main; implement item 1 (OTP login), start Spec 43/44 work, load to session TODOs; check env via Netlify MCP/CLI and Prisma Remote; debug pages timing out/crashing.
+
+**Work completed:** New `lib/auth-db-timeout.ts` bounds the two post-auth DB writes in `lib/auth.ts` (`jwt()` session row, `events.signIn()` audit log) to 2.5 s so OTP/password login cannot hang to Netlify's 30 s wall. `instrumentation.ts` now catches `startCronDaemon()` rejection — the unhandled Prisma/Accelerate `fetch failed` that crashed functions ("An unknown error has occurred") and caused the timeout cascade. `swingPerformanceService.evaluateSwingSignalStatus` normalizes `LONG/BUY`, `SHORT/SELL`, `OBSERVE/HOLD` so SHORT signals are scored direction-aware. Session TODOs + `decisions.md`/`flow.md` written.
+
+**Verification:** targeted Jest **65/65** (authDbTimeout, instrumentation, swingPerformance, sessionService); `npx tsc --noEmit` clean; doc-size gate OK. Prod env checked via Netlify MCP (DATABASE_URL/ACCELERATE_URL/DATABASE_REMOTE/ADMIN_OTP/AUTH_SECRET/NEXTAUTH_URL all present in production context); Prisma Remote DB `db_cmikwbg4q06d33nfjnpxjio09` **ready**; Netlify CLI linked and `logs:function` streamed (no extra lines in window). ESLint blocked by pre-existing `typescript-eslint does not support TS 7.0` toolchain issue.
+
+**Blockers:** fixes require deploy; Spec 44 Phase 1+ needs A/B decision + rehearsal env; AI Analysis needs its own log window; `AUTH_SECRET` is still a placeholder value (user rotation needed).
+
+---
+
 ### 2026-11-29 | v3.60.0 — Netlify 250MB deploy fix + production 500 recovery
 
 **Request:** Fix prod deploy failing at upload (`worker-runner-background`, `__csp-violations` >250MB); bisect from last-good `a5daee9`, preview via Netlify MCP/CLI; remove worker/secret (worker/task/cron on Node.js side); recover prod 500; add deploy-log skill; document + commit/push + PR.

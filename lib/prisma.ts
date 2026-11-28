@@ -51,8 +51,10 @@ const enableQueryLog = isDev && process.env.PRISMA_QUERY_LOG === "1";
 
 // Database URL selection logic:
 // - ENVIRONMENT=local + USE_REMOTE_DB=true → use DATABASE_REMOTE (Prisma Accelerate)
-// - ENVIRONMENT=local + USE_REMOTE_DB=false → use DATABASE_URL (local PostgreSQL)  
-// - ENVIRONMENT=production → use DATABASE_URL if Prisma Accelerate format, else DATABASE_REMOTE
+// - ENVIRONMENT=local + USE_REMOTE_DB=false → use DATABASE_URL (local PostgreSQL)
+// - ENVIRONMENT=production → DATABASE_URL is authoritative. It is now a pooled
+//   TCP `postgresql://` URL (no Accelerate HTTP fetch). DATABASE_REMOTE is only
+//   a fallback when DATABASE_URL is absent — never a silent override.
 
 let databaseUrl = '';
 
@@ -65,16 +67,11 @@ if (isLocal) {
     databaseUrl = process.env.DATABASE_URL || '';
   }
 } else {
-  // Production environment - prefer DATABASE_URL if it's Prisma Accelerate format
-  const dbUrl = process.env.DATABASE_URL;
-  if (dbUrl && (dbUrl.startsWith('prisma+postgres://') || dbUrl.startsWith('prisma://'))) {
-    databaseUrl = dbUrl;
-  } else if (process.env.DATABASE_REMOTE) {
-    // Fall back to DATABASE_REMOTE if available
-    databaseUrl = process.env.DATABASE_REMOTE;
-  } else {
-    databaseUrl = dbUrl || '';
-  }
+  // Production: DATABASE_URL is authoritative. A pooled TCP `postgresql://`
+  // URL takes the pg-adapter branch below, removing the Accelerate HTTP fetch
+  // path that fails from Netlify. Never fall back to DATABASE_REMOTE while
+  // DATABASE_URL is set — that would silently reintroduce that path.
+  databaseUrl = process.env.DATABASE_URL || process.env.DATABASE_REMOTE || '';
 }
 
 // Check if using Prisma Accelerate (URL starts with prisma+postgres:// or prisma://)

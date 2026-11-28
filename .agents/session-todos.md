@@ -1,3 +1,20 @@
+## Current (2026-11-29 — branch `feature/spec43-44-auth-otp-perf` — OTP login timeout + Spec 43/44 work)
+
+### Root causes found from 2h prod log (20:08–21:45 UTC)
+- [x] `ChunkLoadError` on `/` = pre-fix build (`main@35783f6`) still carrying removed `prune-standalone.mjs` `[turbopack]_runtime.js` patch; current `main` (`8e1be88`) already fixed → **user deploy required**, no code change.
+- [x] Analytics + auth requests killed at `Duration: 30000 ms` (Netlify wall); TTFB 25–31 s, cold starts 22–30 s with ~14 s SQLite sync on every instance.
+- [x] OTP login root cause: `lib/auth.ts` `authorize()` OTP branch is DB-free, but `jwt()` → `createUserSession()` and `events.signIn()` → `createAuditLog()` are unbounded blocking DB writes → hang to 30 s. Fix = bound both with short `Promise.race` timeout + test.
+
+### Implementation tasks
+- [x] **Auth fix (item 1):** bounded post-auth DB writes in `lib/auth.ts` (2.5 s); OTP branch untouched; tests green.
+- [x] **Spec 43 leftovers:** performance mapping `LONG→BUY`, `SHORT→SELL`, `OBSERVE→HOLD` in `evaluateSwingSignalStatus` + test. Spec 43 already merged (`6343f53`).
+- [x] **Pooled-TCP runtime code (user approved):** `lib/prisma.ts` production treats `DATABASE_URL` as authoritative (`postgresql://` → pg adapter, no Accelerate HTTP fetch); `DATABASE_REMOTE` only when DATABASE_URL absent. tsc clean; dbHealth tests 24/24.
+- [ ] **BLOCKED — Prisma MCP approvals expired:** both requests (`eqhnr87oj6qhp2n47c0kz52g`, `pj6nv92ddkufvyw8jpd2f7vp`) expired (~5 min TTL) and were not visible to the user in Console. Agent policy confirms production-branch writes require sponsor `ask`. Fallback: user copies the pooled TCP `postgresql://` string from Prisma Console → set Netlify `DATABASE_URL` via dashboard/CLI or paste to agent. No secrets in repo.
+- [x] **AI 429 fix:** `isQuotaExhausted()` no longer treats provider-specific 429 (`temporarily rate-limited upstream`) as account-wide exhaustion, so `modelFallbackChain()` continues instead of surfacing the raw error. Tests 57/57 (llmProviderQuota + recommendation-agent + quotaLatch).
+- [ ] **Spec 44 Phase 0 (analysis only):** no dependency/schema/migration changes until user picks A (all-at-once) vs B (route-by-route) and confirms non-prod rehearsal env.
+- [ ] Verification: tsc + targeted Jest done; `npm run lint` blocked by pre-existing typescript-eslint/TS7 issue; quickbuild still pending; docs updated incrementally.
+- [ ] No commit/push/merge/deploy without explicit user request. AI Analysis root cause still needs the log window when the button was clicked (no AI calls in the supplied log).
+
 ## Current (2026-11-29 — v3.60.0 — Netlify 250MB + prod 500 fix; PR requested)
 
 - [x] Baseline preview of `a5daee9`: ready, 2 functions (33.9/41.8MB), plugin 5.15.8.
