@@ -80,9 +80,9 @@ jest.mock("../services/chartinkUnifiedScreenerService", () => ({
 
 import { runDailyRecommendations } from "@/lib/services/dailyRecommendationService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as Record<string, any>;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { getSqliteFallback } = require("@/lib/sqlite") as Record<string, any>;
 
 describe("runDailyRecommendations phase dispatch", () => {

@@ -157,7 +157,7 @@ export async function register() {
     // Never crash server startup — crons can still be started manually from
     // the admin Workers/Cron pages. console fallback in case logger's own
     // dynamic import is the thing that failed.
-    // eslint-disable-next-line no-console
+
     console.error("[instrumentation] failed to auto-start cron daemon", error);
   }
 }

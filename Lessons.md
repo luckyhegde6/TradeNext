@@ -29,8 +29,8 @@ const useAccelerate = databaseUrl.startsWith('prisma+postgres://') || databaseUr
 
 if (useAccelerate) {
   // Use accelerateUrl option
-  prismaClient = new PrismaClient({ 
-    accelerateUrl: databaseUrl 
+  prismaClient = new PrismaClient({
+    accelerateUrl: databaseUrl
   } as any);
 } else {
   // Use driver adapter for direct PostgreSQL
@@ -53,7 +53,7 @@ if (useAccelerate) {
 - Runtime returns 502
 - All pages (including static) return 502
 
-**Solution**: 
+**Solution**:
 - DO NOT use NextAuth in proxy on Netlify
 - Create minimal proxy WITHOUT NextAuth imports
 - Handle authentication at API route level instead
@@ -66,16 +66,16 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export function proxy(request: NextRequest) {  // Export name MUST be "proxy"
     const response = NextResponse.next();
-    
+
     // CORS headers
     const origin = request.headers.get('origin');
     if (origin && ALLOWED_ORIGINS.includes(origin)) {
         response.headers.set('Access-Control-Allow-Origin', origin);
     }
-    
+
     // Security headers
     response.headers.set('X-Content-Type-Options', 'nosniff');
-    
+
     return response;
 }
 
@@ -104,7 +104,7 @@ export default auth((req) => { ... });
 
 **Root Cause**: DevDependencies not installed on Netlify
 
-**Solution**: 
+**Solution**:
 - Move runtime-required packages to `dependencies` in package.json
 
 **Packages That Must Be in Dependencies**:
@@ -187,7 +187,7 @@ switch (type) {
 ### 10. NextAuth Ghost Sessions & Custom Routes
 **Issue**: User signs out but immediately appears signed back in because a ghost session persists.
 **Root Cause**: Manual overrides of auth routes (like a custom `app/api/auth/session/route.ts`) conflict with NextAuth's internal lifecycle. Also, old cookies might stick around if domain/path configs drift.
-**Solution**: 
+**Solution**:
 - NEVER create custom routes overlapping with `[...nextauth]` functionality unless absolutely necessary.
 - If sessions are stubbornly stuck, change the `sessionToken` cookie name in `auth.config.ts` to nuke all existing client sessions and force a clean slate.
 
@@ -196,7 +196,7 @@ switch (type) {
 ### 11. Dynamic Directory Creation & Permissions
 **Issue**: Background tasks failing to write logs in restricted environments (e.g., .next folder).
 **Root Cause**: Sub-processes or monitoring servers may lack write/read access to dynamically created directories.
-**Solution**: 
+**Solution**:
 - Create directories with explicit octal permissions: `fs.mkdirSync(path, { recursive: true, mode: 0o777 })`.
 - Use `fs.chmodSync(path, 0o777)` after creation to ensure permissions are applied regardless of umask.
 - Always provide a local fallback (e.g., `process.cwd() + "/worker_logs"`) if the target path is non-writable.
@@ -268,7 +268,7 @@ export function formatTimeAgo(date: Date): string {
 export default auth((req) => {
   const role = req.auth?.user?.role;
   const isProtected = req.nextUrl.pathname.startsWith('/admin') || req.nextUrl.pathname.startsWith('/users');
-  
+
   if (isProtected && role !== 'ADMIN') {
     return NextResponse.redirect(new URL('/auth/signin', req.url));
   }
@@ -338,7 +338,7 @@ if (error instanceof z.ZodError) {
    ```typescript
    // ❌ Wrong - timezone issues
    new Date(parseInt(yr), month, parseInt(dd))
-   
+
    // ✅ Correct - UTC noon
    new Date(Date.UTC(parseInt(yr), month, parseInt(dd), 12, 0, 0, 0))
    ```
@@ -348,7 +348,7 @@ if (error instanceof z.ZodError) {
    const existing = await prisma.model.findFirst({ where: { ... } });
    if (existing) await prisma.model.update(...);
    else await prisma.model.create(...);
-   
+
    // ✅ Correct - atomic operation
    await prisma.model.upsert({
      where: { field1_field2_field3: { field1, field2, field3 } },
@@ -417,7 +417,7 @@ if (typeof indexName === 'string' && indexName.length > 0) {
 
 1. **Bug Fix**: After fixing a bug, immediately add:
    - Root cause analysis
-   - Solution explanation  
+   - Solution explanation
    - Files that were changed
    - SQL scripts if database cleanup needed
 
@@ -432,7 +432,7 @@ if (typeof indexName === 'string' && indexName.length > 0) {
    - What changed
    - Files affected
 
-**Enforcement**: 
+**Enforcement**:
 - The `Before Every Commit Checklist` in this file explicitly requires documentation updates
 - Agents MUST NOT skip documentation - it is part of completing the task
 - If you forget, the user will need to remind you - don't let it get to that point!
@@ -449,11 +449,11 @@ if (typeof indexName === 'string' && indexName.length > 0) {
 const sanitizeTaskIdForPath = (taskId: string): string | null => {
   const trimmed = taskId.trim();
   if (!trimmed || trimmed.length > 128) return null;
-  
+
   // Allow only safe filename characters
   const safePattern = /^[A-Za-z0-9_\-:.]+$/;
   if (!safePattern.test(trimmed)) return null;
-  
+
   return trimmed;
 };
 ```
@@ -699,10 +699,10 @@ git check-ignore <file>  # Returns filename if ignored, empty if tracked
 // Sanitize and validate before tracking
 export function trackEvent(action: string, category: string, options?: { label?: string; value?: number }) {
   if (typeof window === "undefined" || !window.gtag) return;
-  
+
   // Sanitize inputs
   const sanitizedAction = action.replace(/<[^>]*>/g, "").slice(0, 50);
-  
+
   window.gtag("event", sanitizedAction, {
     event_category: category,
     event_label: options?.label,
@@ -773,7 +773,7 @@ export { formatIssueSize } from "@/lib/services/ipoIssueSize"; // re-export keep
 ### 27. AI Batch Processing for Token Limits
 **Issue**: Processing many stocks in a single AI call exceeds token limits.
 **Solution**: Process in batches of 5 stocks, accumulate results, handle partial failures gracefully.
-**Pattern**: 
+**Pattern**:
 ```typescript
 for (let i = 0; i < stocks.length; i += BATCH_SIZE) {
   const batch = stocks.slice(i, i + BATCH_SIZE);
@@ -2057,7 +2057,7 @@ The failure was logged at **`debug`**, which made it invisible in production. Th
 ---
 
 ### 89. Netlify 250MB Function Limit — `npm i` vs `npm ci` + `node_modules` Patches Must Be COMMITTED (or Re-Applied at Build Time) (v3.59.1, deploy fix)
-**Issue**: Netlify production failed `Deploy did not succeed with HTTP Error 400 ... The function exceeds the maximum size of 250 MB` (`worker-runner-background`, `__csp-violations`) even though local `npx netlify build` on my already-patched `node_modules` produced `worker-runner-background` = **65MB** / `__csp-violations` = **162MB**. 
+**Issue**: Netlify production failed `Deploy did not succeed with HTTP Error 400 ... The function exceeds the maximum size of 250 MB` (`worker-runner-background`, `__csp-violations`) even though local `npx netlify build` on my already-patched `node_modules` produced `worker-runner-background` = **65MB** / `__csp-violations` = **162MB**.
 
 **Root causes (two compounding)**:
 1. **`node_modules` patches are not committed.** `@netlify/plugin-nextjs` local edits (content/server.js standalone filter, edge-runtime cjs.ts, `[turbopack]_runtime.js`) were applied in `node_modules`, but `node_modules` is gitignored. Netlify + GitHub do a **fresh `npm ci`** on a clean checkout → patches LOST. `npm ci` deletes `node_modules` + reinstalls from `package-lock.json`; `npm i`/`npm install` can keep stale caches. Prod `npm`-installed plugin had no size reduction.
@@ -2077,10 +2077,10 @@ The failure was logged at **`debug`**, which made it invisible in production. Th
 **How to proceed in future**:
 1. Reproduce prod-parity: `npm ci && npx prisma generate && npx netlify build`, then `node scripts/dev-checks/check-function-size.mjs`. Never test size on a `node_modules` that already has local patches — verify on fresh `npm ci`.
 2. Keep anything big out of `.next/standalone`. Prefer `outputFileTracingExcludes`, `external_node_modules`, `prune-standalone.mjs`, `npm ci`. Never commit secrets; node_modules changes aren't committed → re-apply at build.
-3. Use the PR size gate. Check `npm ci` on the Netlify log; `install-command="npm ci"`. 
+3. Use the PR size gate. Check `npm ci` on the Netlify log; `install-command="npm ci"`.
 4. Separately track the **known local-Windows edge-runtime `[turbopack]_runtime.js` issue** (prod builds on ubuntu-latest, so it's not the 250MB cause). And confirm production deploy on the **Netlify dashboard** — my sandbox can't always read server-side logs (`get-project` lag, `deploy-site` 403).
 
-**Rule**: Netlify 250MB is per-function. Don't rely on untracked `node_modules` patches. Verify on a fresh `npm ci`. 
+**Rule**: Netlify 250MB is per-function. Don't rely on untracked `node_modules` patches. Verify on a fresh `npm ci`.
 
 ---
 
@@ -2298,3 +2298,9 @@ The failure was logged at **`debug`**, which made it invisible in production. Th
 **Fix applied (user-chosen):** pin `"typescript": "5.9.3"` (was `^7.0.2`) + `npm install`. Result: `npx tsc --version` **5.9.3**, `npx tsc --noEmit` **clean**, Jest **127/127 (1965+4)**, `npm run quickbuild` **198/198**, `npm ls typescript` no invalid. (Pinning down to TS5.9.3 also removes TS7-native binaries, relevant to Netlify 250MB function size, Spec 45.) package-lock updated. **package install requires explicit permission.**
 **Rule:** Treat `npm run lint` as its own gate — `tsc` passing ≠ lint passing. `tsc` clean ≠ `npm run lint` green. The TS7 hard-block is removed, BUT `npm run lint` **still exits 1** on **254 pre-existing findings**: `eslint.config.mjs` is a custom minimal flat config registering only `@next/next`, `react`, `react-hooks` (+ `@typescript-eslint/parser`) — it does **NOT** register `@typescript-eslint` plugin nor spread `tseslint.configs.recommended`, so every `eslint-disable @typescript-eslint/*` line errors `Definition for rule '...' was not found` (`no-explicit-any`, `no-var-requires`, `no-require-imports`, `no-unsafe-assignment`, `no-unsafe-return`, `no-floating-promises`, …); plus `import/no-default-export` (no `eslint-plugin-import`), `react-hooks/*` recommended-new rules (`set-state-in-effect`, `immutability`, `purity`, `refs`, `static-components`, `preserve-manual-memoization`), real pre-existing code violations. Making `npm run lint` green needs a **separate** eslint-config + code cleanup (register `@typescript-eslint`/`eslint-plugin-import`, disable/rename `no-var-requires`, set `reportUnusedDisableDirectives`, fix app code) — NOT part of the TS-version unblock. Fixing TS-major vs linter support is a separate dependency change, not part of a feature. Keep version claims honest vs `package.json` + `npx tsc --version`. Do not silently upgrade/downgrade TypeScript or Prisma. `tsc`-baseline script `FAIL`/`Widget*` lines inside `npm run test` are inner test fixtures; Jest itself passes.
 **Also:** On Windows cmd, `node -e "..."` with nested/multi-line quotes fails (`Unterminated string constant`); write a temp `.cjs` script under `C:\Users\lucky\AppData\Local\Temp\opencode\` and `node file.cjs`. `grep`/`head`/`tail`/`ls`/`wc` are not available in cmd; use the `grep`/`read`/`glob` tools.
+
+### 177. `npm run lint` can be exit 0 with warnings after registering `@typescript-eslint` + downgrading React hook rules
+**Issue:** `npm run lint` was exit 1 (**254 errors**) from unknown `@typescript-eslint/*` disable rules + `import/no-default-export` + `react-hooks/*`.
+**Fix applied:** in `eslint.config.mjs`, register `"@typescript-eslint": tsEslintPlugin`, `"@typescript-eslint/no-explicit-any": "off"`, `"react-hooks/set-state-in-effect": "warn"`, `"react-hooks/immutability": "warn"`. `npx eslint --fix` removes `Unused eslint-disable` warnings; trim trailing whitespace. Fix `react-hooks/static-components` (move inner components out + props), `react-hooks/preserve-manual-memoization` (add `setListText`; remove ineffective `useMemo`), `react-hooks/refs` (assign ref in `useEffect`), `react-hooks/set-state-in-render` (`useMemo`→`useEffect`, but `set-state-in-effect` +1), `react-hooks/purity` (`Math.random` in `useState` initializer; `Date.now` captured `nowMs`), remove `eslint-disable-next-line import/no-default-export`.
+**Result:** `npm run lint` **0 errors / 89 warnings**, exit **0**; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky**, `ECONNRESET` noise; first Playwright webServer 120s timeout retried green.
+**Rule:** `0 errors` ≠ `0 warnings`; CI `npm run lint --max-warnings=0` still fails. `@typescript-eslint/no-explicit-any` off reduces safety; re-enable later. Playwright `MissingCSRF`/`ECONNRESET` server noise can accompany green tests; `1 flaky` retry-passed ≠ fully clean. `migrate status` up to date ≠ `migrate diff` no schema drift. **No PII/secrets in docs**; no `.env*` staged; no secret values printed.

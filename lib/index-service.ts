@@ -81,7 +81,7 @@ export async function getIndexChartData(indexName: string, timeframe: string = '
     const nseSymbol = INDEX_MAPPING[indexName] || indexName;
     const qs = `?functionName=getGraphChart&&type=${encodeURIComponent(nseSymbol)}&flag=${timeframe}`;
     try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const rawData = await nseFetch("/api/NextApi/apiClient", qs) as any;
 
         const grapthData = rawData?.data?.grapthData || rawData?.grapthData || [];
@@ -95,7 +95,7 @@ export async function getIndexChartData(indexName: string, timeframe: string = '
         if (timeframe === '1D' && Array.isArray(grapthData) && grapthData.length > 0) {
             (async () => {
                 try {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
                     const records = grapthData.map((p: any) => ({
                         indexName,
                         time: new Date(p[0]),
@@ -163,7 +163,7 @@ export async function getIndexDetails(indexName: string, enablePolling: boolean 
 
         logger.info({ msg: 'Fetching index details from NSE', indexName });
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const rawData = await nseFetch("/api/NextApi/apiClient/indexTrackerApi", qs) as any;
         const data = rawData?.data?.[0] || rawData?.[0] || {};
 
@@ -419,12 +419,12 @@ export async function getIndexAnnouncements(indexName: string) {
 
     const qs = `?functionName=getAnnouncementsIndices&flag=CAN&&index=${encodeURIComponent(indexName)}`;
     try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const rawData = await nseFetch("/api/NextApi/apiClient/indexTrackerApi", qs) as any;
         const data = rawData?.data || [];
 
         // Sort by broadcastDateTime descending
-        // eslint-disable-next-line
+
         const sorted = data.sort((a: any, b: any) => {
             const dateA = parseNseDate(a.broadcastDate);
             const dateB = parseNseDate(b.broadcastDate);
@@ -482,7 +482,7 @@ export async function getAdvanceDecline(indexName: string) {
     const qs = `?functionName=getAdvanceDecline&&index=${encodeURIComponent(indexName)}`;
     try {
         logger.info({ msg: `[Index Service] Fetching advance/decline for ${indexName}` });
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const rawData = await nseFetch("/api/NextApi/apiClient/indexTrackerApi", qs) as any;
         const data = rawData?.data?.[0] || {};
 

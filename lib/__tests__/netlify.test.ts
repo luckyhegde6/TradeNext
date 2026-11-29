@@ -32,13 +32,13 @@ function clearEnv(): void {
 describe("isNetlifyRuntime()", () => {
   beforeEach(() => {
     clearEnv();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     (globalThis as any).netlifyBlobsContext = undefined;
   });
 
   afterEach(() => {
     clearEnv();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     (globalThis as any).netlifyBlobsContext = undefined;
   });
 
@@ -78,7 +78,7 @@ describe("isNetlifyRuntime()", () => {
   });
 
   it("true when the per-request Blobs context is injected on globalThis", () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     (globalThis as any).netlifyBlobsContext = { url: "https://blobs.example" };
     expect(isNetlifyRuntime()).toBe(true);
   });
@@ -87,13 +87,13 @@ describe("isNetlifyRuntime()", () => {
 describe("netlifyBlobsContextAvailable()", () => {
   beforeEach(() => {
     clearEnv();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     (globalThis as any).netlifyBlobsContext = undefined;
   });
 
   afterEach(() => {
     clearEnv();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     (globalThis as any).netlifyBlobsContext = undefined;
   });
 
@@ -103,7 +103,7 @@ describe("netlifyBlobsContextAvailable()", () => {
   });
 
   it("true when the adapter injected the per-request context on globalThis", () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     (globalThis as any).netlifyBlobsContext = { url: "https://blobs.example" };
     expect(netlifyBlobsContextAvailable()).toBe(true);
   });

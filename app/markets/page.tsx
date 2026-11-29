@@ -26,7 +26,7 @@ import { openNSEChart } from "@/lib/charting";
 
 const IndexCard = ({ indexKey, name }: { indexKey: string; name: string }) => {
     // Refresh interval slightly randomized to avoid thundering herd on client
-    const refreshInterval = 15000 + Math.floor(Math.random() * 5000);
+    const [refreshInterval] = useState(() => 15000 + Math.floor(Math.random() * 5000));
     const { data, isLoading } = useSWR(`/api/nse/index/${encodeURIComponent(indexKey)}`, fetcher, {
         refreshInterval,
     });

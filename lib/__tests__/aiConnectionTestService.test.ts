@@ -54,19 +54,19 @@ import { trackAiCall, getPersistedAiCalls } from "@/lib/services/ai/ai-monitorin
 import { notifyAdmins } from "@/lib/services/notificationService";
 import { createAuditLog } from "@/lib/audit";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const configMock = require("@/lib/services/ai/config") as {
   loadConfig: jest.Mock;
   hasValidConfig: jest.Mock;
 };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const monitoringMock = require("@/lib/services/ai/ai-monitoring") as {
   trackAiCall: jest.Mock;
   getPersistedAiCalls: jest.Mock;
 };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const notifyMock = require("@/lib/services/notificationService") as { notifyAdmins: jest.Mock };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const auditMock = require("@/lib/audit") as { createAuditLog: jest.Mock };
 
 const VALID_CONFIG = {

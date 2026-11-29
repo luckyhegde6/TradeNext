@@ -43,7 +43,7 @@ import {
   type DividendEvent,
 } from "@/lib/services/dividendCalendarService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   corporateAction: { findMany: jest.Mock };
   $queryRaw: jest.Mock;
@@ -78,7 +78,7 @@ function makeDividend(overrides: Partial<DividendEvent> = {}): DividendEvent {
   };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function prismaRow(overrides: Record<string, any> = {}) {
   return {
     id: 1,

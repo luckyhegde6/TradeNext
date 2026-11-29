@@ -64,7 +64,7 @@ import {
   checkSwingPerformance,
 } from "@/lib/services/swingPerformanceService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   swingSignal: {
     findMany: jest.Mock;
@@ -72,11 +72,11 @@ const prisma = require("@/lib/prisma").default as {
   };
   $queryRaw: jest.Mock;
 };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { getStockQuote } = require("@/lib/stock-service") as { getStockQuote: jest.Mock };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { createAuditLog } = require("@/lib/audit") as { createAuditLog: jest.Mock };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { recordSystemEvent } = require("@/lib/services/unifiedEventService") as {
   recordSystemEvent: jest.Mock;
 };

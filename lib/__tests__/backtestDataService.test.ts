@@ -11,7 +11,7 @@
  * for `jest.mock()` hoisting to work correctly.
  */
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+
 
 // ─── Mocks (must be declared before jest.mock for SWC hoisting) ──
 

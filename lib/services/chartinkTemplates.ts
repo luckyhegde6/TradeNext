@@ -111,6 +111,5 @@ export function registerChartinkTemplate(template: ChartinkTemplate): void {
   REGISTRY.set(template.id, template);
 }
 
-export type { ChartinkTemplate, ChartinkCategoryFile }; 
-// eslint-disable-next-line import/no-default-export
+export type { ChartinkTemplate, ChartinkCategoryFile };
 export default getChartinkTemplates;

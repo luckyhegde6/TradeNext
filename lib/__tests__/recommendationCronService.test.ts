@@ -52,7 +52,7 @@ import {
   SYSTEM_JOB_NAME_BY_TASK_TYPE,
 } from "@/lib/services/recommendationCronService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   cronJob: {
     findFirst: jest.Mock;

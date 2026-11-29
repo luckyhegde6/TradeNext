@@ -95,9 +95,9 @@ jest.mock("@/lib/services/recommendationCronService", () => ({
 import { executeTask, recordSystemRunOutcome } from "@/lib/services/worker/worker-service";
 import { logTaskEvent } from "@/lib/services/worker/task-orchestrator";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as Record<string, any>;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { recordCronRun: mockRecordCronRun } = require("@/lib/services/recommendationCronService") as {
   recordCronRun: jest.Mock;
 };

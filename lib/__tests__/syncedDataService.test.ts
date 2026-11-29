@@ -50,14 +50,14 @@ import {
   type SyncedFetchOptions,
 } from "@/lib/services/syncedDataService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const cache = require("@/lib/cache").default as {
   get: jest.Mock;
   set: jest.Mock;
   del: jest.Mock;
   keys: jest.Mock;
 };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   marketCache: {
     findUnique: jest.Mock;

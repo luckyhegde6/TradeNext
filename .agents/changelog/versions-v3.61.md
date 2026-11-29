@@ -48,7 +48,7 @@ No commit content beyond docs/todos/version-strings; no `npm run lint` green (pr
 
 # v3.61.2 — Fix `npm run lint` TS7 block: pin `typescript` 5.9.3 (Lesson 176)
 
-Branch `feature/spec43-44-auth-otp-perf`, PR #169. **Dependency change** (user-chosen): `"typescript": "^7.0.2"` → **`"typescript": "5.9.3"`** + `npm install` (package-lock regenerated; `prisma generate` postinstall re-ran). 
+Branch `feature/spec43-44-auth-otp-perf`, PR #169. **Dependency change** (user-chosen): `"typescript": "^7.0.2"` → **`"typescript": "5.9.3"`** + `npm install` (package-lock regenerated; `prisma generate` postinstall re-ran).
 
 ## What changed
 - `package.json` `typescript` pinned to `5.9.3`; package-lock reconciled.
@@ -85,3 +85,25 @@ Branch `fix/prisma-p1001-netlify-build` from `origin/main`. **Config-only change
 
 ## Not done / risk
 Netlify production env (`DATABASE_URL`/`DIRECT_URL`) not inspected (no secrets). Build no longer self-applies migrations; pending production migrations must be run separately or prod tables may lag. Need remote Netlify preview on correct branch to confirm P1001 gone. No merge/deploy.
+
+---
+
+# v3.61.4 — Lint cleanup: `@typescript-eslint` + hook warnings
+
+Branch `fix/prisma-p1001-netlify-build`. No schema/env/DB change; no PII/secrets added.
+
+## Changed
+- `eslint.config.mjs`: register `@typescript-eslint`; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` **warn**; `react-hooks/immutability` **warn**.
+- Fix `react-hooks/static-components`: `BacktestDialog` `MetricCard` moved outside; `CorporateActionsTable` `SummaryStats`/`PaginationControls` moved outside + props.
+- Fix `react-hooks/preserve-manual-memoization`: `FilterBuilder` adds `setListText`; `app/admin/recommendations` removes ineffective `useMemo`.
+- Fix `react-hooks/refs`: `useLivePrices` `symbolsRef` updated in `useEffect`.
+- Fix `react-hooks/set-state-in-render`: `CorporateActionsTable` `useMemo`→`useEffect` (adds `set-state-in-effect` warning).
+- Fix `react-hooks/purity`: `Math.random` in `useState` initializer; `Date.now` captured `nowMs`; `app/admin/sessions`, `app/admin/utils/tasks`, `app/admin/utils/workers`, `DailyPicksTab`, `app/markets`.
+- `import/no-default-export`: remove `eslint-disable-next-line import/no-default-export`.
+- `npx eslint --fix` + trailing-whitespace cleanup.
+
+## Verified
+`npm run lint` **0 errors / 89 warnings** exit **0**; `npx tsc --noEmit` clean; `npm run test` **127/127 (1965+4)**; `npm run quickbuild` **198/198**; Playwright `npm run test:e2e -- --reporter=line` **97 passed / 24 skipped / 1 flaky**, `ECONNRESET` + `MissingCSRF` noise; first Playwright webServer 120s timeout retried green. `git diff --check`; `check-doc-sizes` OK. No `.env*` staged; no secret values printed. No PII/secrets in docs. Lesson 177.
+
+## Not done
+`react-hooks/set-state-in-effect` **47** + `react-hooks/immutability` **42** remain warnings; `--max-warnings=0` would fail. Not fully clean UI/UX; Playwright `1 flaky`, not noise-free. Production Netlify/schema drift unchanged.

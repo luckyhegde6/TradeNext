@@ -6,3 +6,4 @@
 4. Edit `netlify.toml` build command + comment.
 5. Verify `npx prisma generate` + `npm run quickbuild` locally; no migration applied.
 6. Update docs (AGENTS.md, CHANGELOG, session) minimal.
+7. Lint cleanup + `npx tsc` + `npm run test` + `npm run quickbuild` + `npm run lint` + Playwright e2e; update docs no PII/secrets; commit + push + update PR.

@@ -55,7 +55,7 @@ const mockCacheSet = recommendationsCache.set as jest.Mock;
 const mockMarketCacheFindUnique = prisma.marketCache.findUnique as jest.Mock;
 const mockMarketCacheUpsert = prisma.marketCache.upsert as jest.Mock;
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const memCache = require("@/lib/cache").default as {
   get: jest.Mock;
   set: jest.Mock;

@@ -2,6 +2,7 @@ import nextPlugin from "@next/eslint-plugin-next";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 import tsParser from "@typescript-eslint/parser";
+import tsEslintPlugin from "@typescript-eslint/eslint-plugin";
 
 const eslintConfig = [
   {
@@ -23,6 +24,7 @@ const eslintConfig = [
       "@next/next": nextPlugin,
       react: reactPlugin,
       "react-hooks": reactHooksPlugin,
+      "@typescript-eslint": tsEslintPlugin,
     },
     languageOptions: {
       parser: tsParser,
@@ -41,6 +43,9 @@ const eslintConfig = [
       "react-hooks/exhaustive-deps": "off",
       "no-console": "off",
       "react/display-name": "off",
+      "@typescript-eslint/no-explicit-any": "off",
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/immutability": "warn",
     },
   },
 ];

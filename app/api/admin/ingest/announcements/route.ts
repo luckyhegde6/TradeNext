@@ -24,7 +24,7 @@ export async function POST() {
         // Official NSE Corporate Announcements CSV URL
         const CSV_URL = "https://www.nseindia.com/api/corporate-announcements?index=equities&reqXbrl=false&csv=true";
 
-        // Note: NSE often blocks direct server requests without valid headers. 
+        // Note: NSE often blocks direct server requests without valid headers.
         // We might need to mimic a browser or use a library that handles cookies/headers if this fails.
         // For now, attempting a standard fetch with User-Agent.
         const response = await fetch(CSV_URL, {
@@ -39,7 +39,7 @@ export async function POST() {
         }
 
         const csvText = await response.text();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const results: any[] = [];
 
         // Parse CSV

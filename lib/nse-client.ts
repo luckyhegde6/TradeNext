@@ -52,7 +52,7 @@ async function ensureSession() {
         "Referer": "https://www.nseindia.com/",
       },
       timeout: REQUEST_TIMEOUT,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     } as any);
   }
 }
@@ -96,7 +96,7 @@ async function rawNseFetch(path: string, qs = "", retryCount = 0) {
       },
       timeout: FETCH_TIMEOUT,
       signal: controller.signal,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     } as any);
 
     clearTimeout(timeoutId);
@@ -122,7 +122,7 @@ async function rawNseFetch(path: string, qs = "", retryCount = 0) {
     }
 
     const data = await resp.json();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     if ((data as any).error) {
       logger.error({ msg: "[NSE Data Error]", data: JSON.stringify(data) });
     }

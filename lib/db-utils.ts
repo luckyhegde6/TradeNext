@@ -14,7 +14,7 @@
 export function isDbUnavailableError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const msg = error.message.toLowerCase();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const code = (error as any)?.code;
   const name = error.name?.toLowerCase() ?? "";
 
@@ -115,7 +115,7 @@ export type DbErrorType =
 export function classifyDbError(error: unknown): DbErrorType {
   if (!(error instanceof Error)) return "other";
   const msg = error.message.toLowerCase();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const code = (error as any)?.code;
   const name = error.name?.toLowerCase() ?? "";
 
@@ -208,7 +208,7 @@ export function classifyDbError(error: unknown): DbErrorType {
 // These helpers are deliberately Prisma-free so they can be unit-tested
 // without instantiating a PrismaClient.
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const g = globalThis as any;
 
 const PLAN_LIMIT_COOLDOWN_MS = Number(process.env.PLAN_LIMIT_COOLDOWN_MS) || 5 * 60_000;
@@ -235,7 +235,7 @@ export class PlanLimitOpenError extends Error {
  */
 export function isPlanLimitHoldError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const code = (error as any)?.code;
   const msg = error.message.toLowerCase();
   return (

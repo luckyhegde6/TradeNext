@@ -9,9 +9,9 @@ status: "in_progress"
 current_agent: "system"
 next_agent: "human"
 handoff_version: "1.1"
-last_updated: "2026-11-29"
+last_updated: "2026-11-30"
 branch: "fix/prisma-p1001-netlify-build"
-pr: "https://github.com/luckyhegde6/TradeNext/pull/169"
+pr: "https://github.com/luckyhegde6/TradeNext/pull/170"
 feature: "Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
 ```
 
@@ -25,6 +25,6 @@ feature: "Spec 43/44 reconsideration + session-TODO reset + Playwright headed ve
 
 ## Verification and safety
 
-- `npx tsc --noEmit` **clean** (TS **5.9.3**) · `npm run test` **127/127 (1965 passed + 4 skipped)** · `npm run quickbuild` **198/198** · Playwright **headed 36 passed / 8 skipped / 0 failed** · doc-size **OK**. **`npm run lint` TS7 hard-block FIXED** — `typescript` pinned **5.9.3** + `npm install`; `typescript-eslint@8.74.0` peer `<6.1.0`; BUT `npm run lint` **not green**: 254 pre-existing (`eslint.config.mjs` doesn't register `@typescript-eslint` plugin + react-hooks recommended + `import/no-default-export` + code); separate cleanup. Lesson 176.
-- No schema/migration, package or env changes. **No merge or production deployment; user controls merge/deploy.** Commit/push/PR-update on explicit user request (PR #169).
+- `npx tsc --noEmit` **clean** (TS **5.9.3**) · `npm run test` **127/127 (1965 passed + 4 skipped)** · `npm run quickbuild` **198/198** · Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise · doc-size **OK**. **`npm run lint` 0 errors / 89 warnings** exit 0: `@typescript-eslint` registered; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; `react-hooks/static-components`/`preserve-manual-memoization`/`refs`/`set-state-in-render`/`purity` + `import/no-default-export` fixed; `eslint --fix`. Lessons 176/177.
+- No schema/migration, package or env changes. **No merge or production deployment; user controls merge/deploy.** Commit/push/PR-update on explicit user request (PR #170).
 - See `.agents/handoffs/active/latest.md` and `.agents/session-todos.md`.

@@ -72,7 +72,7 @@ import {
   ARCHIVE_AFTER_DAYS,
 } from "@/lib/services/recommendationPerformanceService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   recommendationTracker: {
     findMany: jest.Mock;
@@ -88,7 +88,7 @@ const prisma = require("@/lib/prisma").default as {
   };
   $queryRaw: jest.Mock;
 };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { recommendationsCache } = require("@/lib/cache") as {
   recommendationsCache: { get: jest.Mock; set: jest.Mock; del: jest.Mock; flushAll: jest.Mock; keys: jest.Mock };
 };

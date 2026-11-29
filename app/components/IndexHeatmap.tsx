@@ -14,14 +14,14 @@ export default function IndexHeatmap({ symbol = "NIFTY 50" }: { symbol?: string 
     if (error) return <div className="text-red-500">Failed to load heatmap</div>;
     if (!stocks || stocks.length === 0) return <div className="animate-pulse bg-gray-100 h-64 rounded"></div>;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const sortedStocks = [...stocks].sort((a: any, b: any) => (b.pchange || b.pChange || 0) - (a.pchange || a.pChange || 0));
 
     return (
         <div className="bg-white dark:bg-slate-900 rounded-lg shadow-sm border border-gray-200 dark:border-slate-800 p-4 h-full flex flex-col">
             <h3 className="text-lg font-bold mb-3 text-gray-900 dark:text-white">Constituents Heatmap</h3>
             <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-5 gap-2 flex-1 overflow-y-auto">
-                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                { }
                 {sortedStocks.map((stock: any) => {
                     // Use cmSymbol or symbol
                     const stockSymbol = stock.cmSymbol || stock.symbol || '';

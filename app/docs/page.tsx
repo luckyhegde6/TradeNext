@@ -24,7 +24,7 @@ export default function DocsPage() {
 
     if (status === 'authenticated' && isAdmin) {
       setAuthorized(true);
-      
+
       // dynamically inject swagger-ui from unpkg
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/swagger-ui-dist@4/swagger-ui-bundle.js';
@@ -42,11 +42,11 @@ export default function DocsPage() {
         type SwaggerUI = {
           authActions?: { authorize: (config: unknown) => void };
         };
-        
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
+
         const bundle = (window as any).SwaggerUIBundle as (config: unknown) => SwaggerUI;
         const uiWindow = window as Window & { ui?: SwaggerUI };
-        
+
         uiWindow.ui = bundle({
           url: '/api/openapi',
           dom_id: '#swagger',

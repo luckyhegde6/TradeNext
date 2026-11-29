@@ -1,3 +1,8 @@
+### 2026-11-30 | Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)
+
+**Request:** run tests + verify UI/UX; update docs with no PII/secrets; commit + push + update PR.
+**Lint change:** `eslint.config.mjs` register `@typescript-eslint`; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; `eslint --fix` + whitespace. Fix `react-hooks/static-components`, `preserve-manual-memoization`, `refs`, `set-state-in-render`, `purity`, `import/no-default-export`. **`npm run lint` 0 errors / 89 warnings exit 0**; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise; initial webServer timeout retried green. No schema/env change. **No PII/secrets added; no `.env*` staged; no secret values printed.** Docs `AGENTS.md`, `CHANGELOG`, `Primer`, `agent-memory`, `Lessons`, `HANDOFF`, `latest`, `session-todos`, session. Lesson 177.
+
 ### 2026-11-29 | Fix Netlify P1001 Netlify build (branch `fix/prisma-p1001-netlify-build`)
 
 **Request:** create fix branch + analyze/fix P1001 `Can't reach database server at pooled.db.prisma.io:5432` during `npx @prisma/prisma7@7 migrate deploy`; test locally with `.env`.
@@ -14,7 +19,7 @@
 
 **Reconsideration (verified vs repo + git):** **Spec 43 DONE** — re-read spec/plan; merged PR #156 `6343f53` (`git merge-base --is-ancestor` true); `analysisMode` `"AI Targets"|"Prediction Targets"` in `prisma/schema.prisma` (DailyRecommendationStock L1435 / RecommendationTracker L1498 / SwingSignal L1579) + SQLite mirror + push sinks; migration `*_add_analysis_mode*`; no `"AI targets off"` in `app/`; no-HOLD directional daily fallback; swing auto-prediction; per-stock mode; bounded perf backfill; Swing `LONG→BUY`/`SHORT→SELL`/`OBSERVE→HOLD`. Only stale tracking → corrected `TODO.md` (Spec43 "pending approval"→done; `waitUntil:'commit'`→done, commit `7efa5d9`), `.agents/session-todos.md`, `HANDOFF.md`, `.agents/handoffs/active/latest.md`. **Spec 44 re-validated still GATED** — Prisma 8 `8.0.0-rc.34` planning done, no runtime/schema/dependency code; actual Prisma `^7.10.1`/installed `7.10.1`; blocked on human approval + Option A/B + non-prod rehearsal + freeze + no prod changes/installs/migrations. **Session TODOs reconsidered + rewritten** (carried-forward/blocked preserved; contradictions removed; PR #169 commits refreshed; lint/quickbuild states updated).
 
-**Versions corrected:** Prisma `README` badge 7.9.1→**7.10.1**. **TypeScript:** package `typescript` **pinned `5.9.3`** (was `^7.0.2`; user-chosen "Pin global TypeScript 5.9.3") + `npm install`; `npx tsc` clean; docs TS version→**5.9.3**. 
+**Versions corrected:** Prisma `README` badge 7.9.1→**7.10.1**. **TypeScript:** package `typescript` **pinned `5.9.3`** (was `^7.0.2`; user-chosen "Pin global TypeScript 5.9.3") + `npm install`; `npx tsc` clean; docs TS version→**5.9.3**.
 
 **`npm run lint` TS7 block fixed (this session):** `typescript-eslint@8.74.0` peer `<6.1.0`; no typescript-eslint stable/prerelease supports TS7.0.2 ("upgrade typescript-eslint" can't fix); pin TS5.9.3 satisfies; `npx tsc`+Jest+quickbuild green. BUT `npm run lint` still **not green**: **254 pre-existing** — `eslint.config.mjs` minimal flat config registers only `@next`/`react`/`react-hooks`, NOT `@typescript-eslint` plugin → `Definition for rule '@typescript-eslint/*' was not found`; `no-var-requires`→`no-require-imports`; `import/no-default-export`; react-hooks recommended; code. Separate eslint-config + code cleanup. Lesson 176 + v3.61.2.
 
@@ -116,7 +121,7 @@
 **Critical gates:** Netlify scheduled function 30s; background function 15m; Daily Recommendations currently 25–35m. WorkerStatus has no fencing token/lease expiry; WorkerTask has no durable checkpoint unique key; CronJob.name not unique. Need schema design and explicit approval before schema/migration changes. Do not wrap pollAndExecute unchanged.
 
 **Verification:** ALL CHECKS PASSED — npm run test **2144 pass / 4 skip / 0 fail** (139 suites), npx tsc --noEmit **0 production errors** (46 exact baseline), npm run lint **0 errors**, npm run quickbuild **202/202 pages**. Ready for commit/push/PR. WORKER_DISPATCH_SECRET must be set in Netlify dashboard before deploy (never committed).
- 
+
 ---
 
 # Agent Memory - Activity Log

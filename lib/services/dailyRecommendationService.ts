@@ -1397,7 +1397,7 @@ async function runBatchPhase(
     for (const entry of aiInput) {
       const ctx = stockContextMap[entry.symbol];
       if (ctx) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         (entry as any).context = ctx;
       }
     }

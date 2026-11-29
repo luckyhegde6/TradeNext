@@ -189,7 +189,7 @@ import {
   TASK_HEARTBEAT_MS,
 } from "@/lib/services/worker/worker-engine";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as Record<string, any>;
 const { spawnCronTask: mockSpawnCronTask, spawnRegularTask: mockSpawnRegularTask } =
   jest.requireMock<{ spawnCronTask: jest.Mock; spawnRegularTask: jest.Mock }>(
@@ -198,7 +198,7 @@ const { spawnCronTask: mockSpawnCronTask, spawnRegularTask: mockSpawnRegularTask
 const { createAuditLog: mockCreateAuditLog } = jest.requireMock<{ createAuditLog: jest.Mock }>(
   "@/lib/audit",
 );
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { executeTask: mockExecuteTask, recordSystemRunOutcome: mockRecordSystemRunOutcome } = require(
   "@/lib/services/worker/worker-service",
 ) as { executeTask: jest.Mock; recordSystemRunOutcome: jest.Mock };

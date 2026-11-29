@@ -327,7 +327,7 @@ describe("getChartinkScreeners (read flags)", () => {
     jest.clearAllMocks();
     // Clear the staticCache so each test hits the DB mock, not a cached result
     // from a prior test (Phase 1b added a 5-min NodeCache to getChartinkScreeners).
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+
     const { staticCache } = require("@/lib/cache") as { staticCache: { del: (k: string) => void } };
     staticCache.del("chartink:screeners:overview");
   });

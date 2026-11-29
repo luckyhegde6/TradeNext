@@ -41,7 +41,7 @@ async function readLocal(): Promise<Record<string, unknown>[]> {
   const pool = new Pool({ connectionString: LOCAL_DB_URL, max: 5 });
   try {
     const result = await pool.query(`
-      SELECT 
+      SELECT
         "symbol", "companyName", series, subject, "actionType",
         "exDate", "recordDate", "effectiveDate", "faceValue", "oldFV", "newFV",
         ratio, "dividendPerShare", "dividendYield", isin,
@@ -60,7 +60,7 @@ async function readLocal(): Promise<Record<string, unknown>[]> {
 // --- Create prod Prisma client ---
 function createProdClient(url: string): PrismaClient {
   if (isAccelerateUrl(url)) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     return new PrismaClient({ accelerateUrl: url } as any);
   }
   // Direct PostgreSQL connection via adapter
