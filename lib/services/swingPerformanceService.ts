@@ -56,7 +56,7 @@ export interface SwingPerformanceCheckResult {
 // ---------------------------------------------------------------------------
 
 export interface SwingSignalStatusInput {
-  /** Tracker vocabulary — "BUY" | "SELL" | "HOLD" (derived from the AI action). */
+  /** "BUY" | "SELL" | "HOLD", or raw swing action "LONG" | "SHORT" | "OBSERVE". */
   aiRecommendation?: string | null;
   targetPrice?: number | null;
   stopLoss?: number | null;
@@ -99,6 +99,14 @@ export function evaluateSwingSignalStatus(
   const { aiRecommendation, currentPrice, postedDaysAgo } = input;
   const expiryDays = input.expiryDays ?? SWING_EXPIRY_DAYS;
 
+  // Swing signals persist LONG/SHORT/OBSERVE; the evaluator compares on the
+  // tracker vocabulary. A SHORT stored raw would otherwise be scored as a BUY.
+  const rawAction = aiRecommendation?.trim().toUpperCase() ?? "";
+  const direction =
+    rawAction === "LONG" ? "BUY" :
+    rawAction === "SHORT" ? "SELL" :
+    rawAction === "OBSERVE" ? "HOLD" : rawAction;
+
   const target = typeof input.targetPrice === "number" && input.targetPrice > 0 ? input.targetPrice : null;
   const stop = typeof input.stopLoss === "number" && input.stopLoss > 0 ? input.stopLoss : null;
   const maxHigh =
@@ -113,7 +121,7 @@ export function evaluateSwingSignalStatus(
   let targetReached = false;
   let stopReached = false;
   if (target !== null && stop !== null) {
-    const isSell = aiRecommendation === "SELL";
+    const isSell = direction === "SELL";
     targetReached = isSell
       ? currentPrice <= target || (minLow !== null && minLow <= target)
       : currentPrice >= target || (maxHigh !== null && maxHigh >= target);

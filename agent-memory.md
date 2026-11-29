@@ -1,3 +1,35 @@
+### 2026-11-29 | Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169, docs-only)
+
+**Request:** reconsider SPEC 43 and SPEC 44 + session TODOs; run Playwright **headed** check; update TODOs; commit + push + update PR #169.
+
+**Reconsideration (verified vs repo + git):** **Spec 43 DONE** — re-read spec/plan; merged PR #156 `6343f53` (`git merge-base --is-ancestor` true); `analysisMode` `"AI Targets"|"Prediction Targets"` in `prisma/schema.prisma` (DailyRecommendationStock L1435 / RecommendationTracker L1498 / SwingSignal L1579) + SQLite mirror + push sinks; migration `*_add_analysis_mode*`; no `"AI targets off"` in `app/`; no-HOLD directional daily fallback; swing auto-prediction; per-stock mode; bounded perf backfill; Swing `LONG→BUY`/`SHORT→SELL`/`OBSERVE→HOLD`. Only stale tracking → corrected `TODO.md` (Spec43 "pending approval"→done; `waitUntil:'commit'`→done, commit `7efa5d9`), `.agents/session-todos.md`, `HANDOFF.md`, `.agents/handoffs/active/latest.md`. **Spec 44 re-validated still GATED** — Prisma 8 `8.0.0-rc.34` planning done, no runtime/schema/dependency code; actual Prisma `^7.10.1`/installed `7.10.1`; blocked on human approval + Option A/B + non-prod rehearsal + freeze + no prod changes/installs/migrations. **Session TODOs reconsidered + rewritten** (carried-forward/blocked preserved; contradictions removed; PR #169 commits refreshed; lint/quickbuild states updated).
+
+**Versions corrected:** Prisma `README` badge 7.9.1→**7.10.1**. **TypeScript:** package `typescript` **pinned `5.9.3`** (was `^7.0.2`; user-chosen "Pin global TypeScript 5.9.3") + `npm install`; `npx tsc` clean; docs TS version→**5.9.3**. 
+
+**`npm run lint` TS7 block fixed (this session):** `typescript-eslint@8.74.0` peer `<6.1.0`; no typescript-eslint stable/prerelease supports TS7.0.2 ("upgrade typescript-eslint" can't fix); pin TS5.9.3 satisfies; `npx tsc`+Jest+quickbuild green. BUT `npm run lint` still **not green**: **254 pre-existing** — `eslint.config.mjs` minimal flat config registers only `@next`/`react`/`react-hooks`, NOT `@typescript-eslint` plugin → `Definition for rule '@typescript-eslint/*' was not found`; `no-var-requires`→`no-require-imports`; `import/no-default-export`; react-hooks recommended; code. Separate eslint-config + code cleanup. Lesson 176 + v3.61.2.
+
+**Playwright headed (verified):** `npx playwright test --headed --project=chromium --project=chromium-logged-out --project=Mobile*` on clean dev server **36 passed / 8 skipped / 0 failed** (44); first run on churned server 1 load-flaky + pattern skips; isolated `opens the templates panel` 2/2 + full `advanced-screener` **5/5** re-runs green; `ECONNRESET`/`MissingCSRF` server noise not failures. Dev server killed after.
+
+**Verification:** `npx tsc --noEmit` **clean** · `npm run test` **127/127 suites, 1965 passed + 4 skipped** · `npm run quickbuild` **198/198** (killed dev server first) · `node scripts/dev-checks/check-doc-sizes.mjs` **OK**.
+
+**Finding / blocked:** `npm run lint` **BLOCKED pre-existing** — `typescript-eslint@8.74.0 does not support TS 7.0`; package `overrides` pin TS 5.9.3 for typescript-eslint but `node_modules` not reconciled; fix = permission-gated `npm ci` OR separate dependency change; **not** introduced here. **Lesson 176** + v3.61.1 + CHANGELOG + Primer + HANDOFF + latest.md. **No app code changed; no schema/packages/env; no merge/deploy.**
+
+**PR #169:** docs committed + pushed; PR body updated; **merge/deploy remain user-only.**
+
+---
+
+### 2026-11-29 | OTP login timeout + function crash + Spec 43 perf mapping
+
+**Request:** Create branch from main; implement item 1 (OTP login), start Spec 43/44 work, load to session TODOs; check env via Netlify MCP/CLI and Prisma Remote; debug pages timing out/crashing.
+
+**Work completed:** New `lib/auth-db-timeout.ts` bounds the two post-auth DB writes in `lib/auth.ts` (`jwt()` session row, `events.signIn()` audit log) to 2.5 s so OTP/password login cannot hang to Netlify's 30 s wall. `instrumentation.ts` now catches `startCronDaemon()` rejection — the unhandled Prisma/Accelerate `fetch failed` that crashed functions ("An unknown error has occurred") and caused the timeout cascade. `swingPerformanceService.evaluateSwingSignalStatus` normalizes `LONG/BUY`, `SHORT/SELL`, `OBSERVE/HOLD` so SHORT signals are scored direction-aware. Session TODOs + `decisions.md`/`flow.md` written.
+
+**Verification:** targeted Jest **65/65** (authDbTimeout, instrumentation, swingPerformance, sessionService); `npx tsc --noEmit` clean; doc-size gate OK. Prod env checked via Netlify MCP (DATABASE_URL/ACCELERATE_URL/DATABASE_REMOTE/ADMIN_OTP/AUTH_SECRET/NEXTAUTH_URL all present in production context); Prisma Remote DB `db_cmikwbg4q06d33nfjnpxjio09` **ready**; Netlify CLI linked and `logs:function` streamed (no extra lines in window). ESLint blocked by pre-existing `typescript-eslint does not support TS 7.0` toolchain issue.
+
+**Blockers:** fixes require deploy; Spec 44 Phase 1+ needs A/B decision + rehearsal env; AI Analysis needs its own log window; `AUTH_SECRET` is still a placeholder value (user rotation needed).
+
+---
+
 ### 2026-11-29 | v3.60.0 — Netlify 250MB deploy fix + production 500 recovery
 
 **Request:** Fix prod deploy failing at upload (`worker-runner-background`, `__csp-violations` >250MB); bisect from last-good `a5daee9`, preview via Netlify MCP/CLI; remove worker/secret (worker/task/cron on Node.js side); recover prod 500; add deploy-log skill; document + commit/push + PR.

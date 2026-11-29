@@ -1739,6 +1739,29 @@ describe("SQLite backup fallback", () => {
       expect(outboxRows().length).toBe(0);
     });
 
+    it("swing_analysis_job push binds analyzedCount=0 when the mirror analyzed_count is NULL (23502 regression)", async () => {
+      await resetAndInit();
+      const fb = getSqliteFallback()!;
+      fb.upsertSwingAnalysisJob({
+        id: "job-null-analyzed",
+        status: "pending",
+        payload: {},
+        createdAt: new Date("2026-09-11T05:00:00.000Z"),
+        updatedAt: new Date("2026-09-11T05:00:00.000Z"),
+      });
+
+      const { pushSqliteToPrisma } = await import("../sqlite");
+      const summary = await pushSqliteToPrisma();
+
+      expect(summary!.failed).toBe(0);
+      const [sql, ...params] = mockPrisma.$executeRawUnsafe.mock.calls[0];
+      expect(sql.toUpperCase()).toContain('INSERT INTO "SWING_ANALYSIS_JOBS"');
+      // Column order: id, status, payload, "generatedAt", "startedAt",
+      // "completedAt", error, "stockCount", "analyzedCount" → params[8].
+      expect(params[8]).toBe(0);
+      expect(outboxRows().length).toBe(0);
+    });
+
     it("swing_analysis_job push binds generatedAt from created_at when the mirror generated_at is NULL (23502 regression)", async () => {
       await resetAndInit();
       const fb = getSqliteFallback()!;

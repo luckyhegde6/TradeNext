@@ -7,8 +7,8 @@ import { test, expect, type Page } from '@playwright/test';
  * Markets / Analytics / Calendar / News / Contact are heavy server-rendered
  * pages (NSE data fetches). Under parallel load (2 workers) webkit can exceed
  * 30s waiting for the page's `load` event, so:
- *  - URL waits use 45s and resolve on URL *commit* (not `load`) via the
- *    Promise.all([waitForURL, click({ noWaitAfter: true })]) pattern;
+ *  - URL waits use 60s and resolve on URL *commit* via `waitUntil: 'commit'`
+ *    with the Promise.all([waitForURL, click({ noWaitAfter: true })]) pattern;
  *  - heading assertions get a generous 30s timeout for the SSR render.
  */
 const URL_TIMEOUT = 60_000;
@@ -17,7 +17,9 @@ const HEADING_TIMEOUT = 30_000;
 /** Click a desktop nav link and wait for the URL change without blocking on `load`. */
 async function clickNav(page: Page, name: string, url: RegExp) {
   await Promise.all([
-    page.waitForURL(url, { timeout: URL_TIMEOUT }),
+    // waitForURL defaults to waiting for `load`, which never settles quickly on
+    // these NSE-heavy pages. `commit` resolves as soon as the URL changes.
+    page.waitForURL(url, { timeout: URL_TIMEOUT, waitUntil: 'commit' }),
     page.getByRole('link', { name, exact: true }).click({ noWaitAfter: true }),
   ]);
 }
@@ -33,7 +35,9 @@ test.describe('Header navigation (desktop)', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    // The homepage fires many NSE requests; waiting for `load` can exceed the
+    // test timeout on the single-threaded dev server. DOM is enough here.
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
   });
 
   test('navigates to Markets', async ({ page }) => {

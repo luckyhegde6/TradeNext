@@ -54,9 +54,19 @@ export async function register() {
 
       leader.watchLeaderRole("cron-daemon", {
         onAcquired: () => {
-          startCronDaemon().then(() =>
-            logger.info({ msg: "Cron daemon started (leader)", self: leader.LEADER_SELF }),
-          );
+          // A Prisma/Accelerate fetch failure here must not become an unhandled
+          // rejection — Next.js turns those into a fatal function crash.
+          startCronDaemon()
+            .then(() =>
+              logger.info({ msg: "Cron daemon started (leader)", self: leader.LEADER_SELF }),
+            )
+            .catch((err: unknown) =>
+              logger.warn({
+                msg: "Cron daemon auto-start failed (non-fatal)",
+                self: leader.LEADER_SELF,
+                error: err instanceof Error ? err.message : String(err),
+              }),
+            );
         },
         onLost: () => {
           logger.warn({ msg: "Lost cron leadership — stopping daemon", self: leader.LEADER_SELF });
@@ -77,8 +87,9 @@ export async function register() {
       logger.info({ msg: "Leader watchdogs started", self: leader.LEADER_SELF });
     }
 
-    // Pre-load intelligence cache from DB so there's no cold-start penalty
-    await restoreIntelligenceCacheFromDB().catch((err: unknown) =>
+    // Warm the intelligence cache in the background — a DB query here must not
+    // hold a cold start (Netlify kills requests at ~30 s).
+    void restoreIntelligenceCacheFromDB().catch((err: unknown) =>
       logger.warn({ msg: "Intelligence cache restore failed (non-fatal)", error: err instanceof Error ? err.message : String(err) }),
     );
 

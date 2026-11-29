@@ -92,20 +92,24 @@ export const QUOTA_EXHAUSTED_MESSAGE =
   "AI credits exhausted — try after 6 hours or wait for the daily reset.";
 
 /**
- * Detect OpenRouter rate-limit (HTTP 429) or insufficient-credits (HTTP 402)
- * in a directPrompt response string. Both mean the daily free-tier quota is
- * gone — retries and model fallbacks will also fail.
+ * Detect ACCOUNT-WIDE AI exhaustion: the daily free-model quota (429 with
+ * `free-models-per-day`) or missing credits (402). These affect every model in
+ * the fallback chain, so agents bail early.
  *
- * Use this in batch agents and analysis services to bail early instead of
- * burning more requests on models that will all fail.
+ * A provider-specific 429 ("temporarily rate-limited upstream") is NOT
+ * account-wide — it only affects the current model. Treating it as exhaustion
+ * skips `modelFallbackChain()` and surfaces the raw error even when a fallback
+ * model would work. Such 429s must return false so the chain continues.
  */
 export function isQuotaExhausted(response: string): boolean {
+  const s = response.toLowerCase();
   return (
-    response.includes("HTTP 429") ||
     response.includes("HTTP 402") ||
-    response.includes("Rate limit") ||
-    response.includes("Rate limit exceeded") ||
-    response.includes("Insufficient credits")
+    s.includes("insufficient credits") ||
+    s.includes("never purchased credits") ||
+    s.includes("free-models-per-day") ||
+    s.includes("free models per day") ||
+    (s.includes("free-model") && s.includes("day"))
   );
 }
 

@@ -169,6 +169,36 @@ describe("evaluateSwingSignalStatus", () => {
     expect(inside.status).toBe("active");
   });
 
+  it("maps swing actions to the tracker vocabulary (LONG=BUY, SHORT=SELL, OBSERVE=HOLD)", () => {
+    const long = evaluateSwingSignalStatus({
+      aiRecommendation: "LONG",
+      targetPrice: 2750,
+      stopLoss: 2375,
+      currentPrice: 2800,
+      postedDaysAgo: 1,
+    });
+    expect(long.status).toBe("target_achieved");
+
+    // SHORT stores its target below and stop above the entry price.
+    const short = evaluateSwingSignalStatus({
+      aiRecommendation: "SHORT",
+      targetPrice: 2300,
+      stopLoss: 2600,
+      currentPrice: 2200,
+      postedDaysAgo: 1,
+    });
+    expect(short.status).toBe("target_achieved");
+
+    const observe = evaluateSwingSignalStatus({
+      aiRecommendation: "OBSERVE",
+      targetPrice: 2750,
+      stopLoss: 2375,
+      currentPrice: 2800,
+      postedDaysAgo: 1,
+    });
+    expect(observe.status).toBe("target_achieved");
+  });
+
   it("target wins over stop on a tie", () => {
     const r = evaluateSwingSignalStatus({
       aiRecommendation: "BUY",

@@ -101,7 +101,7 @@
     "swr": "^2.5.1",
     "tailwindcss": "^4.3.5",
     "tough-cookie": "^6.1.0",
-    "typescript": "^7.0.2",
+    "typescript": "5.9.3",
     "unzipper": "^0.12.5",
     "zod": "^4.6.7"
   },

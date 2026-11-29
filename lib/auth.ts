@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { authConfig } from "./auth.config";
 import { createAuditLog } from "./audit";
 import { createUserSession, invalidateSession } from "./services/sessionService";
+import { withAuthDbTimeout } from "./auth-db-timeout";
 import logger from "./logger";
 
 // Set runtime to nodejs since we use cookies API
@@ -151,13 +152,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             h.get("x-real-ip") ||
             undefined;
           const ua = h.get("user-agent") || undefined;
-          const sessionToken = await createUserSession({
-            userId: parseInt(user.id, 10),
-            ipAddress: ip,
-            userAgent: ua,
-            deviceInfo: deriveDeviceInfo(ua),
-          });
-          token.dbSessionToken = sessionToken;
+          const sessionToken = await withAuthDbTimeout(
+            "session",
+            createUserSession({
+              userId: parseInt(user.id, 10),
+              ipAddress: ip,
+              userAgent: ua,
+              deviceInfo: deriveDeviceInfo(ua),
+            }),
+          );
+          if (sessionToken) token.dbSessionToken = sessionToken;
         } catch (error) {
           logger.error({
             msg: "Auth: Failed to persist DB session",
@@ -182,11 +186,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // Create audit log
       if (user?.id) {
         try {
-          await createAuditLog({
-            userId: parseInt(user.id),
-            userEmail: user.email || undefined,
-            action: 'LOGIN',
-          });
+          await withAuthDbTimeout(
+            "audit",
+            createAuditLog({
+              userId: parseInt(user.id),
+              userEmail: user.email || undefined,
+              action: 'LOGIN',
+            }),
+          );
         } catch (error) {
           logger.error({ msg: "Auth: Failed to create audit log", error: error instanceof Error ? error.message : String(error) });
         }

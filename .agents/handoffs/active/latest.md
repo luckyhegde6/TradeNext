@@ -1,57 +1,31 @@
 ---
 handoff_version: "1.1"
-session_id: "sess-20261115-spec43-prediction-targets"
+session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
 agent: "system"
-timestamp: "2026-11-15T20:45:00Z"
+timestamp: "2026-11-29"
 status: "in_progress"
-priority: "high"
-parent_session: "sess-20261115-v3.57.0-skills-webmcp-fixes"
-child_sessions: []
-checkpoint: "tracks1-4-verified-archify-graphify-complete"
+priority: "medium"
+checkpoint: "spec43-44-reconsidered-todos-reset-playwright-headed-verified-docs-pushed"
 ---
 
-# Live Resume — v3.60.0 Netlify 250MB + prod-500 fix on `fix/netlify-250mb-remove-externals`
+# Live Resume — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169)
 
-> Branch: `fix/netlify-250mb-remove-externals` @ `5ba17cf` (pushed; **PR #168** open). Final preview `6b0b3a212ad0e2374d3d76ca` ready + HTTP 200. Prod `main@35783f6` deploy ready but 500 until this fix is deployed by the user. Spec 42 standalone worker + `WORKER_DISPATCH_SECRET` removed; worker/task/cron in-process on Node.js. `external_node_modules` and `prune-standalone.mjs` removed (latter caused Linux SSR `ChunkLoadError`). `@netlify/plugin-nextjs@5.15.8` pinned via file-based config + `$schema`. New skill `netlify-deploy-debug`, Lesson 174, `.agents/changelog/versions-v3.60.md`. No prod deploy/merge by agent. Final local/preview verification + PR pending in this session.
+> Branch: `feature/spec43-44-auth-otp-perf`. PR #169 → `main`. **Docs-only this session; no app code/schema/packages/env change; no merge/deploy.**
 
----
+## What this session did
+1. **Reconsidered Spec 43** (`.agents/specs/43-prediction-targets-analysis-mode.md` + plan 43) against repo + git → **DONE / closed**. Merged PR #156 (`6343f53`, `git merge-base --is-ancestor` true); `analysisMode` `"AI Targets"|"Prediction Targets"` in `prisma/schema.prisma` (DailyRecommendationStock / RecommendationTracker / SwingSignal) + SQLite mirror + push sinks; migration `*_add_analysis_mode*`; propagation; no `"AI targets off"` in `app/`; no-HOLD directional daily fallback; swing auto-prediction; per-stock mode; bounded perf backfill; Swing `LONG→BUY`/`SHORT→SELL`/`OBSERVE→HOLD`. Only **stale tracking** corrected.
+2. **Reconsidered Spec 44** (`.agents/specs/44-prisma-8-upgrade.md` + plan 44) → **PLANNING DONE, IMPLEMENTATION GATED**. Prisma **8.0.0-rc.34**; no runtime/schema/dependency code; actual Prisma `^7.10.1`/installed `7.10.1`; blocked on human approval + Option A vs B + non-prod rehearsal + freeze + no prod changes/installs/migrations + PR-only. Phase 0 analysis-only. Spec 44 ≠ TypeScript.
+3. **Reconsidered + updated session TODOs** `.agents/session-todos.md` (accurate current + carried-forward; contradictions removed; blocked items preserved) + `TODO.md` (Spec 43→done; `waitUntil:'commit'`→done; commit `7efa5d9`).
+4. **Playwright headed check** on clean dev server: `npx playwright test --headed --project=chromium --project=chromium-logged-out --project=Mobile*` → **36 passed / 8 skipped / 0 failed**; `advanced-screener` re-runs green. (Earlier full-suite flaky under churned server + my own double-started server; clean re-run green.)
+5. **Verified locally:** `npx tsc --noEmit` clean · `npm run test` **127/127 (1965+4)** · `npm run quickbuild` **198/198** · doc-size **OK**. **`npm run lint` BLOCKED pre-existing** (`typescript-eslint@8.74.0` vs TS 7.0.2).
+6. **Corrected version drift:** Prisma badge `7.9.1→7.10.1`; **TypeScript `5.9.3→7.0.2`** (package `typescript ^7.0.2`, installed 7.0.2; `npx tsc` clean). 
 
-# Previous — Spec 43 committed; Tracks 1–4 implemented/verified; Archify+Graphify artifacts generated
+## Finding (not introduced by this session)
+- `npm run lint` fails: `typescript-eslint@8.74.0 does not support TS 7.0`. package.json `overrides` pin TS `5.9.3` for `typescript-eslint`/`@typescript-eslint/*`/`ts-api-utils`, but installed `node_modules` isn't reconciled; fix = permission-gated `npm ci` OR separate dependency change (pin TS to supported major / upgrade typescript-eslint). **Package install requires explicit user permission.** Lesson 176.
+- Repo `HANDOFF.md` / previous `latest.md` / `TODO.md` / session-todos had stale Spec 42/43/44 + pre-merge + `WORKER_DISPATCH_SECRET` (removed v3.60.0) notes. Cleaned.
 
-> Branch: `feature/spec-43-prediction-targets` @ `1cb4d36` (Spec 43 committed, not pushed/merged/deployed)
-
-## Context
-- Spec 43 (`analysisMode` + prediction targets, no "AI targets off") is committed as `1cb4d36`. Approved follow-up Tracks 1–4 are implemented locally and remain **uncommitted**.
-- Tracks 1–3: unified per-recipient outbound notification tracking (structured logs + DB) and persistence/manage/retry-cancel/audit UI across outbound channels, with `/admin/utils/notifications` and cross-links from `/admin/alerts` and `/admin/utils/announcements`.
-- Track 4: `deploy_prep` runs synchronously in-request and creates/updates a real `worker_tasks` record with checks/result (not queued), fixing workers/admin visibility expectations.
-- Archify (project-only/opencode) and Graphify (option C, `graphifyy`) install+generation completed per confirmed scope.
-
-## Progress
-- [x] **Spec 43 committed:** `1cb4d36 feat(spec43): add prediction targets and analysisMode` (not pushed/merged/deployed).
-- [x] **Tracks 1–4 code present (uncommitted):** `OutboundNotification` schema+migration `20261115170000_add_outbound_notifications`, SQLite mirror/outbox/read-write/push sink, `outboundNotificationService`, outbound integrations (Telegram/daily/swing/admin broadcast/user test/notification+alert delivery/announcements), `GET/PATCH /api/admin/notifications` + `/admin/utils/notifications` UI + alerts/announcements cross-links, synchronous deploy-prep/task/checks/result in `db-health` route, audit actions. `lib/__tests__/dbHealthRoute.test.ts` updated for Track 4 sync contract (uncommitted).
-- [x] **Local DB/schema:** `tradenext-db-1` up on `:5432`; `npx prisma db push` synced (incl. `outbound_notifications`).
-- [x] **Verification:** `tsc --noEmit` 47 pre-existing test-file errors only; `npm run lint` exit 0 (warnings); `dbHealthRoute` Jest **21/21**; `npm run quickbuild` **202/202**; doc budget **OK (95.9/100 KB)**.
-- [x] **Visual validation (Playwright, admin `admin@tradenext6.app`/`admin123`, dev stopped after):** screenshots `.playwright-cli/snapshots/track2-notifications.png`, `track2-notifications-loaded.png`, `track3-admin-alerts.png`, `track3-admin-announcements.png`, `track4-workers.png`, `track4-db-health.png` (notifications/alerts/announcements/workers/db-health verified; workers tasks visible, 50 total/not 0; no console errors observed).
-- [x] **Archify:** `.agents/skills/archify` installed (doctor OK). Finalized validated HTML (browser-check pass): `.archify/architecture-tracks-1-4-20261116/tracks-1-4-architecture.html`, `.archify/dataflow-tracks-1-4-20261116/tracks-1-4-dataflow.html`, `.archify/workflow-tracks-1-4-20261116/tracks-1-4-workflow.html` (+ candidates/receipts). Notes: uncommitted source evidence stripped and repo pin removed for validation; layout/routing simplified (standard quality where needed) to satisfy gates.
-- [x] **Graphify:** `graphifyy-0.9.110` + `graphify install`; `extract . --code-only` + `cluster-only` complete. Outputs: `graphify-out/graph.json`, `graphify-out/graph.html`, `graphify-out/GRAPH_REPORT.md` (8936 nodes, 22473 edges, 278 communities; labels placeholders — no LLM backend configured).
-
-## Decisions
-- `OutboundNotification` unified per-recipient outbound log with SQLite-first mirror/outbox write-through + id-keyed upsert/push sink; Prisma fallback when SQLite unavailable; best-effort logging (never blocks primary send paths).
-- Track 4 deploy-prep is synchronous in-request with real `worker_tasks` lifecycle/result (not scheduler-queued).
-- Archify/Graphify installed per confirmed scope (project-only/opencode, option C); diagram candidates adjusted only for validation against uncommitted state.
-
-## Blockers / notes
-- **Uncommitted work:** Tracks 1–4 + `lib/__tests__/dbHealthRoute.test.ts` + Archify/Graphify artifacts/candidates/scripts in `.archify/` and `.agents/skills/archify/` and `graphify-out/` (review before staging; `graphify-out`/generated artifacts may be large/gitignored depending on repo policy).
-- Dev-log observation (likely unrelated): SQLite push/outbox errors for `swing_analysis_job`/`swing_signal` (`analyzedCount` null / FK) during local run.
-- No commit/push/merge/deploy without explicit request. Spec 42 standalone worker functions + `WORKER_DISPATCH_SECRET` removed; in-process daemon re-enabled (250MB fix).
-- S2 minimal Prisma-Remote prod read-only diagnostics pending approval/tool access. Full `npm test` and full eslint warning summary not completed.
-
-## Next Steps
-1. On explicit request: review `git status`, decide which artifacts (`.agents/skills/archify`, `.archify`, `graphify-out`) to include/ignore, stage, and commit Tracks 1–4 (+ docs/tests as appropriate).
-2. Optional follow-ups: label Graphify communities with an LLM backend if desired; refine Archify layout/readability for visual review hints; run full `npm test`.
-3. Push/PR/merge/deploy only on explicit request (no `WORKER_DISPATCH_SECRET` needed — standalone worker removed).
+## Not done / blocked (carried forward — not dropped)
+- Spec 44 implementation (gated). Prisma MCP production-write approvals expired; prod pooled-TCP `DATABASE_URL` swap + Netlify deploy (user). Prod 500 recovery needs v3.60.0 deploy (user). S2 Prisma-Remote prod read-only diagnostics (approval). AI Analysis root cause needs exact log window. Pre-existing UI/UX audit items in `TODO.md`. `npm run lint` (pre-existing TS7). **No merge/deploy; no `npm ci`; no package installs; no schema changes; no `.env` changes.**
 
 ## Resume from
-- `.agents/session-todos.md`, `.agents/sessions/2026-11-15-prediction-targets/{decisions,flow}.md`
-- `.archify/{architecture,dataflow,workflow}-tracks-1-4-20261116/tracks-1-4-*.html`, `graphify-out/{graph.html,GRAPH_REPORT.md,graph.json}`
-- Branch: `feature/spec-43-prediction-targets` @ `1cb4d36` (uncommitted Tracks 1–4 working tree)
+`.agents/session-todos.md`, `.agents/changelog/versions-v3.61.md`, `.agents/CHANGELOG.md`, `TODO.md`, `Primer.md`, `agent-memory.md`, `Lessons.md` (Lesson 176), `HANDOFF.md`. Branch `feature/spec43-44-auth-otp-perf`, PR #169.
