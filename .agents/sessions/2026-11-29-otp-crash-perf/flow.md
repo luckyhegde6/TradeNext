@@ -24,6 +24,8 @@
 - Headed verification after fix: webkit nav **8/8 in 36s** (was 4.6m with timeouts); firefox alerts 3/3; webkit Google Sheets 1 passed / 8 skipped.
 - Headed UI audit (local Docker DB + dev): load times `/` 1.0s, analytics 0.5s, calendar 0.5s, recommendations 0.8s, news 1.6s; TTFB 326–1308ms; no page errors; zero horizontal overflow at 375/768/1440. Gaps logged in `TODO.md`: no dark-mode toggle, analytics top-level freshness helper unused, bare "Failed to load data" error with no Retry.
 
+- Dev log also exposed a recurring 5-min SQLite→Prisma push failure: `analyzedCount` NULL violated `swing_analysis_jobs` NOT NULL (23502), which stranded dependent `swing_signals` (23503 FK). Fixed `pushSwingAnalysisJobs` to bind `0`; regression test added (sqlite.test.ts 102/102).
+
 ## Commit / PR
 - User authorized commit/push/PR. Commit `d4211b0` (`fix-prod-crash-otp-429-pooled-tcp`), pushed to `origin/feature/spec43-44-auth-otp-perf`, PR **#169** opened against `main`. Pre-commit hooks green; working tree clean.
 

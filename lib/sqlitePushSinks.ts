@@ -501,7 +501,10 @@ async function pushSwingAnalysisJobs(db: Database, rows: OutboxRow[]): Promise<n
     { sql: '"completedAt"', val: (m) => sv(m.completed_at) },
     { sql: "error", val: (m) => sv(m.error) },
     { sql: '"stockCount"', val: (m) => sv(m.stock_count) },
-    { sql: '"analyzedCount"', val: (m) => sv(m.analyzed_count) },
+    // Prisma's analyzedCount is NOT NULL. Legacy mirror rows (and rows written
+    // before a count was assigned) store NULL — bind 0 instead of failing the
+    // whole chunk with 23502, which would also strand the dependent signals.
+    { sql: '"analyzedCount"', val: (m) => sv(m.analyzed_count) ?? 0 },
     { sql: '"attemptCount"', val: (m) => sv(m.attempt_count) },
     { sql: '"templateCount"', val: (m) => sv(m.template_count) },
     { sql: '"totalRaw"', val: (m) => sv(m.total_raw) },
