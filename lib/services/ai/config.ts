@@ -15,7 +15,10 @@ import logger from "@/lib/logger";
  * DO NOT exist on OpenRouter and return HTTP 404. Pick a default from the catalog
  * below; run `curl https://openrouter.ai/api/v1/models` to re-validate.
  */
-export const DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free";
+// Default to OpenRouter's free auto-router (user decision 2026-11-30): the
+// concrete model is selected by admin config / env (AI_MODEL) from whatever is
+// available in the live catalog. Keep builtins + AI_FALLBACK_MODELS in sync.
+export const DEFAULT_MODEL = "openrouter/free";
 
 export interface ModelInfo {
   id: string;
@@ -52,10 +55,10 @@ export const BUILTIN_MODELS: ModelInfo[] = [
     billingPeriod: "auto",
   },
   {
-    id: "nvidia/nemotron-3-ultra-550b-a55b:free",
-    name: "Nemotron 3 Ultra 550B (Daily Free)",
-    description: "Known-working daily-free model; final fallback when auto-router routes 402 or return empty.",
-    contextLength: 1_000_000,
+    id: "google/gemma-4-31b-it:free",
+    name: "Gemma 4 31B (Daily Free)",
+    description: "Free tool-capable model; default and last fallback when auto-routers fail.",
+    contextLength: 262_144,
     billingPeriod: "daily",
   },
 ];
@@ -71,60 +74,18 @@ export const BUILTIN_MODEL_IDS: ReadonlyArray<string> = BUILTIN_MODELS.map((m) =
  * - supports "tools" and "tool_choice" parameters
  * - no imminent expiration date
  * - diverse range of capabilities
- * - CONFIRMED present in the live OpenRouter `/models` catalog (verified 2026-08-11).
- *   Removed `tencent/hy3:free` and `qwen/qwen3-next-80b-a3b-instruct:free` (404).
+ * - CONFIRMED present in the live OpenRouter `/models` catalog (re-verified 2026-11-30).
+ *   Stale :free ids (nvidia nemotron/gpt-oss/ling/cohere) were removed — they
+ *   now 404 or are excluded by the workspace ZDR guardrail. gemma-31b moved
+ *   to BUILTIN_MODELS as the default.
  */
 export const AVAILABLE_MODELS: ModelInfo[] = [
-  // ── Daily Free Models (best quality first) ─────────────────────────────
-  // NOTE: nvidia/nemotron-3-ultra-550b-a55b:free moved to BUILTIN_MODELS
-  // (final AI fallback). It is no longer in the editable catalog.
-  {
-    id: "nvidia/nemotron-3-super-120b-a12b:free",
-    name: "Nemotron 3 Super 120B (Daily)",
-    description: "Strong reasoning, 1M context, structured outputs",
-    contextLength: 1_000_000,
-    billingPeriod: "daily",
-  },
-  {
-    id: "openai/gpt-oss-20b:free",
-    name: "GPT-OSS 20B (Daily)",
-    description: "OpenAI's open-source model, reasoning + tools",
-    contextLength: 131_072,
-    billingPeriod: "daily",
-  },
-  {
-    id: "google/gemma-4-31b-it:free",
-    name: "Gemma 4 31B (Daily)",
-    description: "Google's latest open model, 262K context",
-    contextLength: 262_144,
-    billingPeriod: "daily",
-  },
+  // ── Daily Free Models (live catalog) ───────────────────────────────────
   {
     id: "google/gemma-4-26b-a4b-it:free",
     name: "Gemma 4 26B A4B (Daily)",
     description: "Google MoE open model, multimodal, 262K context",
     contextLength: 262_144,
-    billingPeriod: "daily",
-  },
-  {
-    id: "nvidia/nemotron-3-nano-30b-a3b:free",
-    name: "Nemotron 3 Nano 30B (Daily)",
-    description: "Fast and efficient, 256K context",
-    contextLength: 256_000,
-    billingPeriod: "daily",
-  },
-  {
-    id: "inclusionai/ling-3.0-tiny:free",
-    name: "Ling 3.0 Tiny (Daily)",
-    description: "Small MoE, 262K context, structured outputs",
-    contextLength: 262_144,
-    billingPeriod: "daily",
-  },
-  {
-    id: "cohere/north-mini-code:free",
-    name: "Cohere North Mini Code (Daily)",
-    description: "Cohere agentic coding model, 256K context",
-    contextLength: 256_000,
     billingPeriod: "daily",
   },
 ];

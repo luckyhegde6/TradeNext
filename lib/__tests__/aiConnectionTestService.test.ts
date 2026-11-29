@@ -70,7 +70,7 @@ const notifyMock = require("@/lib/services/notificationService") as { notifyAdmi
 const auditMock = require("@/lib/audit") as { createAuditLog: jest.Mock };
 
 const VALID_CONFIG = {
-  model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+  model: "google/gemma-4-31b-it:free",
   apiKey: "sk-test-key",
   temperature: 0.1,
   maxTokens: 1024,
@@ -313,7 +313,7 @@ describe("imports", () => {
     expect(AI_FALLBACK_MODELS).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
   });
 });

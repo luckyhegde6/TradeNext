@@ -15,7 +15,7 @@ const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 /**
  * Hard per-request timeout for directPrompt. The free-tier models
- * (e.g. nvidia/nemotron-3-ultra-550b-a55b:free) routinely take 30-90s per
+ * (e.g. google/gemma-4-31b-it:free) routinely take 30-90s per
  * batch under load — a 30s cap caused every attempt to abort mid-generation
  * ("AI request failed. Please try again later."), which the batch layer then
  * mistook for a successful-but-unparseable answer. Default 120s, overridable
