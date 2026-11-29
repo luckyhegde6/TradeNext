@@ -5,10 +5,19 @@ agent: "system"
 timestamp: "2026-11-29"
 status: "in_progress"
 priority: "medium"
-checkpoint: "spec43-44-reconsidered-todos-reset-playwright-headed-verified-docs-pushed"
+checkpoint: "ai-analysis-500-fallback-rca-fix-tests-docs-commit-pr-pending"
+branch: "fix/ai-analysis-fallback-500"
 ---
 
-# Live Resume — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169) + Prisma P1001 + lint cleanup (PR #170)
+# Live Resume — AI analysis 500 fix (v3.61.5, `fix/ai-analysis-fallback-500`) + prior PR #169/#170 context
+
+## Current session (2026-11-30) — AI analysis "Request failed (500)"
+- **RCA:** `directPrompt()` never throws — OpenRouter 429/404/402 return `"AI request failed (HTTP nnn)…"` sentinel strings. `getInvestmentIntelligence()` accepted the 429 string as AI content, `break`ed the fallback chain, then the simplified retry called `directPrompt(simplifiedPrompt)` with no config → global default model → 404 ZDR → `status:"failed"` → 500. Secondary: `modelFallbackChain()` no primary; parser default-fills `{"error":…}` into a fake analysis.
+- **Fix:** `lib/services/ai/intelligence.ts` + `lib/services/ai/intelligence-prompt.ts`; NEW `lib/__tests__/intelligenceFallback.test.ts` (6, TDD RED→GREEN); NEW `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` (user-requested reusable flow).
+- **Verified:** targeted 42/42 · full Jest 128 suites / 1971 pass / 4 skip / 0 fail · tsc clean · lint 0 errors / 89 warnings · quickbuild 198/198 · doc-size OK · live OpenRouter sentinel smoke. No schema/env/packages; no merge/deploy.
+- **Next:** commit + push + PR (user requested); merge/deploy remain user-controlled. Docs v3.61.5 + Lesson 178 + session `.agents/sessions/2026-11-30-ad75661/`.
+
+## Prior — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169) + Prisma P1001 + lint cleanup (PR #170)
 
 > Branch: `fix/prisma-p1001-netlify-build` (from `origin/main`). Previous PR #169 context retained. **Fix Netlify P1001; no app code/schema/packages/env change; no DB migration; no merge/deploy.**
 
