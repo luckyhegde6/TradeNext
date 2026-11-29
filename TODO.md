@@ -4,7 +4,15 @@
 
 ## Quick Reference
 
-Current branch — **`fix/netlify-250mb-remove-externals`** (Netlify 250MB function-size fix). Spec 42 standalone Scheduled/Background Functions + `WORKER_DISPATCH_SECRET` removed (function exceeded 250MB and was inert without the secret); in-process cron/worker daemon re-enabled on Netlify. Spec 43 merged on main. No commit/push/merge/deploy without explicit user request.
+Current branch — **`feature/spec43-44-auth-otp-perf`** (PR #169). Spec 43 merged; Spec 44=Phase 0 only. Local Docker DB + dev verified; headed Playwright nav 8/8, alerts + Google Sheets specs green after the wait fix. No merge/deploy without explicit user request.
+
+### UI/UX audit — 2026-11-29 (headed Playwright, demo user, Chromium)
+- [x] Load time (local): `/` 1.0 s (TTFB 498 ms), `/markets/analytics` 0.5 s, `/markets/calendar` 0.5 s, `/recommendations` 0.8 s, `/news` 1.6 s — all under 2 s; no page errors.
+- [x] Responsive: 375 / 768 / 1440 px — zero horizontal overflow on `/`.
+- [ ] **Dark-mode control missing** — Tailwind `dark:` styles exist but no theme toggle anywhere in `app/` (`Header.tsx` has none). Add a discoverable light/dark toggle and verify contrast.
+- [ ] **Staleness indicator not consistently surfaced** — `app/markets/analytics/page.tsx` defines a `Freshness` helper but never renders it; per-table "As of"/"(Updating…)" labels only appear once those SWR fetches resolve. Render a top-level freshness line on all analytics tabs.
+- [ ] **Error state too thin** — `app/components/MarketAnalyticsTabs.tsx:157` renders bare `Failed to load data`; add a Retry button (repo checklist requires message + retry).
+- [ ] Add a committed e2e regression guard for `page.waitForURL(..., { waitUntil: 'commit' })` semantics so the WebKit nav flake cannot return.
 
 **In progress — Spec 43 (Prediction targets & analysis mode; no "AI targets off") — SPEC + PLAN DRAFTED — IMPLEMENTATION AWAITING USER APPROVAL (D9, SDD gate + DB migration/backfill permission required)** (2026-11-15):
 > **Goal:** always show persisted prediction/calculated targets when AI is unavailable (no "AI targets off"/targetless screener-only state), with explicit per-stock `analysisMode` = `"AI Targets"` | `"Prediction Targets"` across Swing + Daily (DB/APIs/UI/Telegram/exports/Sheets). Spec: `.agents/specs/43-prediction-targets-analysis-mode.md` · Plan: `.agents/plans/43-prediction-targets-analysis-mode.md` · Session: `.agents/sessions/2026-11-15-prediction-targets/{decisions,flow}.md`.

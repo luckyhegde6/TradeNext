@@ -55,8 +55,11 @@ export function proxy(request: NextRequest) {
     return response;
   }
 
-  // Rate limiting for API routes
-  if (nextUrl.pathname.startsWith('/api/')) {
+  // Rate limiting for API routes. This in-memory per-IP/per-path limit is a
+  // production guard: in dev/CI every browser and worker shares ::1, so a full
+  // e2e run trips 100 req/min instantly and floods the single-threaded dev
+  // server with 429s, aborted fetches and error overlays. Keep it in prod only.
+  if (nextUrl.pathname.startsWith('/api/') && process.env.NODE_ENV === 'production') {
     const rateLimitKey = `ratelimit:${ip}:${nextUrl.pathname}`;
 
     if (!checkRateLimit(rateLimitKey, 100, 60000)) {

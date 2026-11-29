@@ -70,7 +70,9 @@ Credentials (env-overridable): demo `demo@tradenext6.app`/`demo123`
 - **Firefox nav**: desktop viewport must be 1440×900 (`hidden xl:flex` needs ≥1280px;
   Firefox measures scrollbar-inclusive → 1280×720 fails).
 - **WebKit nav flakiness**: `navigation.spec.ts` is serial + `noWaitAfter` +
-  `waitForURL` (URL commit, not load) + 60s timeouts — dev server is single-threaded.
+  `waitForURL(..., { waitUntil: 'commit' })` (default is `load`, which times out on
+  NSE-heavy pages) + `page.goto('/', { waitUntil: 'domcontentloaded' })` + 60s
+  timeouts — dev server is single-threaded.
 - **WebKit number inputs**: never `fill()` a controlled `<input type="number">` —
   click → `ControlOrMeta+a` → `Delete` → `pressSequentially(...)` + `toHaveValue`.
 - **Live marquee**: `MarqueeBanner` renders `null` when NSE marquee is slow — never

@@ -216,10 +216,14 @@ each run.
 TradingView scans (30–60s each, running in 3 browser projects) queue SSR responses for
 nav requests. WebKit is the slowest and times out first.
 
-**Mitigations already in place**: serial nav describe; `waitForURL` on URL commit
-(`noWaitAfter: true`); 60s URL timeout; `retries: 1`. If it *still* flakes, check the
-server isn't already overloaded (other manual scans), or temporarily run
-`--project=chromium --project=firefox` to confirm webkit is the only straggler.
+**Mitigations already in place**: serial nav describe; `waitForURL(url, { waitUntil:
+'commit' })` (the default is `load`, which never settles quickly on NSE-heavy pages —
+`noWaitAfter: true` alone does NOT change this); `beforeEach` uses
+`page.goto('/', { waitUntil: 'domcontentloaded' })`; 60s URL timeout; `retries: CI?2:1`.
+If it *still* flakes, check the server isn't already overloaded (other manual scans),
+or temporarily run `--project=chromium --project=firefox` to confirm webkit is the
+only straggler. Verified locally 2026-11-29: webkit nav 8/8 in 36s after the
+`waitUntil` fix (previously 4.6m with timeouts).
 
 ### `No stocks match` never appears / scan returns all 2000
 
