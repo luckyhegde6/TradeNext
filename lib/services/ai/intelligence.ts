@@ -134,7 +134,7 @@ export async function getInvestmentIntelligence(
 
   for (const model of models) {
     try {
-      const modelConfig = { ...getDefaultConfig(), model };
+      const modelConfig = { ...getDefaultConfig(), model, sessionId: `intel:${upperSymbol}` };
       const response = await directPrompt(prompt, modelConfig);
       if (isQuotaExhausted(response)) {
         logger.warn({ msg: "Intelligence AI quota exhausted", model });

@@ -100,6 +100,8 @@ export interface AIConfig {
   temperature: number;
   maxTokens: number;
   enabled: boolean;
+  /** OpenRouter session_id: sticky routing + Logs/Sessions grouping (≤256 chars). */
+  sessionId?: string;
 }
 
 /**
