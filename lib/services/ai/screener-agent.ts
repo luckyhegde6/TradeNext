@@ -33,7 +33,7 @@ const stockQuoteTool = tool({
   execute: async ({ symbol }) => {
     logger.info({ msg: "Agent tool: get_stock_quote", symbol });
     try {
-      return await fetchJSON(`/api/nse/stock?symbol=${encodeURIComponent(symbol)}`);
+      return await fetchJSON(`/api/nse/stock/${encodeURIComponent(symbol)}/quote`);
     } catch (err) {
       logger.error({ msg: "get_stock_quote tool failed", symbol, error: err });
       return `Error fetching data for ${symbol}`;
