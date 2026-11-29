@@ -56,6 +56,17 @@ interface BacktestDialogProps {
   onClose: () => void;
 }
 
+function MetricCard({ label, value, isGood, isBad }: { label: string; value: string; isGood?: boolean; isBad?: boolean }) {
+  return (
+    <div className="bg-card border border-border rounded-lg p-3">
+      <div className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</div>
+      <div className={`text-lg font-bold mt-0.5 ${isGood ? "text-green-600" : isBad ? "text-red-600" : ""}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
 export default function BacktestDialog({ symbol, entryFilter, onClose }: BacktestDialogProps) {
   const [config, setConfig] = useState<BacktestConfig>({
     profitTarget: 5,
@@ -126,15 +137,6 @@ export default function BacktestDialog({ symbol, entryFilter, onClose }: Backtes
   const formatPercent = (val: number): string => {
     return (val >= 0 ? "+" : "") + val.toFixed(2) + "%";
   };
-
-  const MetricCard = ({ label, value, isGood, isBad }: { label: string; value: string; isGood?: boolean; isBad?: boolean }) => (
-    <div className="bg-card border border-border rounded-lg p-3">
-      <div className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</div>
-      <div className={`text-lg font-bold mt-0.5 ${isGood ? "text-green-600" : isBad ? "text-red-600" : ""}`}>
-        {value}
-      </div>
-    </div>
-  );
 
   // Compute mini equity curve
   const equityCurve = result?.trades?.reduce<{ trade: number; equity: number }[]>((acc, t, i) => {

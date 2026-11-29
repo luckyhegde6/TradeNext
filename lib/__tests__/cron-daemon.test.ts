@@ -173,9 +173,9 @@ import {
   isDaemonHeartbeatFresh,
 } from "@/lib/services/worker/cron-daemon";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as Record<string, any>;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { ensureRecommendationCrons: mockEnsureCrons } = require("@/lib/services/recommendationCronService") as {
   ensureRecommendationCrons: jest.Mock;
 };

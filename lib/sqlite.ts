@@ -59,7 +59,7 @@ function resolveSqlWasm(file: string): string {
   return file;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const g = globalThis as any;
 if (!g.__sqliteBackup) {
   g.__sqliteBackup = {
@@ -770,14 +770,14 @@ let dueCronSchemaWarned = false;
 
 // Cache of the resolved sql.js module so admin backup/restore can construct a
 // fresh in-memory DB from exported bytes without re-running initSqlJs.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 let _SQL: any = null;
 
 /**
  * Get the resolved sql.js module (initSqlJs). Cached after the first call.
  * Returns null if WASM resolution failed.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 async function getSqlJs(): Promise<any> {
   if (_SQL) return _SQL;
   // v3.34.1 (gate-fix): load the wasm synchronously via `wasmBinary`. Without
@@ -1053,7 +1053,7 @@ export async function restoreSqliteBackup(bytes: Uint8Array): Promise<{ db: numb
   const tables = candidate.exec("SELECT name FROM sqlite_master WHERE type='table'");
   const tableNames: string[] = [];
   if (tables.length) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     tableNames.push(...(tables[0].values as any[]).map((row: any) => String(row[0])));
   }
   // Require the core fallback tables so we never swap in an empty/foreign DB.
@@ -1117,7 +1117,7 @@ export function getMirrorSnapshotPath(): string {
   // Never collapse to a cwd-relative path: when the logs dir resolution
   // returns '' (jsdom/non-server test env), fall back to the OS temp dir
   // (mirrors logger.ts's own Netlify fallback pattern).
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const dir = resolveLogsDir() || require("os").tmpdir();
   return path.join(dir, MIRROR_SNAPSHOT_FILENAME);
 }
@@ -1181,7 +1181,7 @@ async function parseValidatedMirror(bytes: Uint8Array): Promise<{ db: Database; 
     const tables = db.exec("SELECT name FROM sqlite_master WHERE type='table'");
     const tableNames: string[] = [];
     if (tables.length) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       tableNames.push(...(tables[0].values as any[]).map((row: any) => String(row[0])));
     }
     // Require the core fallback tables so we never boot a foreign/empty DB.
@@ -1293,7 +1293,7 @@ export async function getMirrorBlobsStore(): Promise<MirrorBlobsStoreLike | null
 
   try {
     // Lazy dynamic import keeps @netlify/blobs off the critical server path.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const mod: any = await import("@netlify/blobs");
     const store = mod.getStore?.({ name: MIRROR_SNAPSHOT_BLOBS_STORE }) as MirrorBlobsStoreLike | undefined;
     if (store) {
@@ -2200,7 +2200,7 @@ export const SCHEMA_SQL = `
  *   `CREATE TABLE/INDEX IF NOT EXISTS`, so replay is a no-op against a current
  *   DB in both modes.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function applySchema(db: any, opts?: { failOpen?: boolean }): void {
   const stmts = SCHEMA_SQL.split(";").map((s) => s.trim()).filter(Boolean);
   for (const stmt of stmts) {
@@ -2222,12 +2222,12 @@ function applySchema(db: any, opts?: { failOpen?: boolean }): void {
  * `PRAGMA table_info` so repeated init (and tests) never fail. SQLite-only —
  * NO Prisma schema change / NO migration.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureControlColumns(db: any): void {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const addIfMissing = (table: string, col: string, ddl: string): void => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       const res: any = db.exec(`PRAGMA table_info(${table})`);
       if (!res || !res.length) return;
       const cols = res[0].columns as string[];
@@ -2260,7 +2260,7 @@ function ensureControlColumns(db: any): void {
  * `PRAGMA table_info`-guarded like ensureControlColumns. SQLite-only — NO
  * Prisma schema change / NO migration.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureNseColumns(db: any): void {
   const ADD: Record<string, string[]> = {
     corporate_action: [
@@ -2284,9 +2284,9 @@ function ensureNseColumns(db: any): void {
     ],
   };
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const addIfMissing = (table: string, col: string, ddl: string): void => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       const res: any = db.exec(`PRAGMA table_info(${table})`);
       if (!res || !res.length) return;
       const existing = new Set<string>();
@@ -2320,7 +2320,7 @@ function ensureNseColumns(db: any): void {
  * Idempotent + `PRAGMA table_info`-guarded like ensureControlColumns.
  * SQLite-only — NO Prisma schema change / NO migration.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureRecommendationColumns(db: any): void {
   const ADD: Record<string, string[]> = {
     daily_recommendation_run: [
@@ -2347,9 +2347,9 @@ function ensureRecommendationColumns(db: any): void {
     ],
   };
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const addIfMissing = (table: string, col: string, ddl: string): void => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       const res: any = db.exec(`PRAGMA table_info(${table})`);
       if (!res || !res.length) return;
       const existing = new Set<string>();
@@ -2384,10 +2384,10 @@ function ensureRecommendationColumns(db: any): void {
  * like the other ensure*Columns helpers, so repeated init (and restored
  * snapshots) never fail. SQLite-only.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function ensureGoogleSheetsLedgerColumns(db: any): void {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const res: any = db.exec("PRAGMA table_info(google_sheets_ledger)");
     if (!res || !res.length) return; // table not created in this DB
     const cols = res[0].columns as string[];
@@ -3757,7 +3757,7 @@ let nsePromoteInFlight = false;
  * Best-effort parse of a JSON-encoded string back into a JSON value for Prisma
  * `Json?` fields. Falls back to a plain string so promote never throws.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function parseJsonLoose(s: string): any {
   const trimmed = s.trim();
   if (!trimmed) return undefined;
@@ -3778,7 +3778,7 @@ async function promoteTable(
 ): Promise<number> {
   const s = getSqliteFallback();
   if (!state.ready || !s || !state.db) return 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const db = state.db as any;
   let promoted = 0;
   const CHUNK = 500;
@@ -3807,7 +3807,7 @@ async function promoteTable(
       }
     } else if (table === "daily_price") {
       // distinct tickers, promote per-ticker last bars (bounded)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       const res: any = db.exec("SELECT DISTINCT ticker FROM daily_price");
       const tickers: string[] = [];
       if (res && res.length) {
@@ -3858,7 +3858,7 @@ async function promoteTable(
       }
     } else {
       // chartink_screener_result — promote each screener's captured rows
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       const res: any = db.exec("SELECT DISTINCT screener_id FROM chartink_screener_result");
       const ids: string[] = [];
       if (res && res.length) {
@@ -4719,7 +4719,7 @@ async function reconcileControlToPrisma(
         cols.forEach((c, i) => (obj[c] = row[i]));
         const id = String(obj.id ?? "");
         if (!id) continue;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const data: Record<string, unknown> = {} as any;
         if (obj.next_run) data.nextRun = new Date(String(obj.next_run));
         if (obj.last_run) data.lastRun = new Date(String(obj.last_run));
@@ -5258,7 +5258,7 @@ async function syncTable(
       `INSERT OR REPLACE INTO "${tableName}" (${data.columns}) VALUES (${data.placeholders})`,
     );
     for (const row of data.rows) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       stmt.run(row as any[]);
     }
     stmt.free();
@@ -6084,7 +6084,7 @@ function createFallback(db: Database): SqliteFallback {
     readDegradedState(): { mode: string; reason: string | null; updatedAt: string | null } | null {
       if (!db) return null;
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const res: any = db.exec(
           "SELECT mode, reason, updated_at FROM _degraded_state WHERE id = 'singleton' LIMIT 1",
         );
@@ -6122,7 +6122,7 @@ function createFallback(db: Database): SqliteFallback {
         // occurrence still fires. Checked in SQL (not via a unique index) so the
         // window can vary per job.
         if (windowMs > 0 && dedupKey) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
           const dup: any = db.exec(DEGRADED_DEDUP_SQL, [
             dedupKey,
             new Date(Date.now() - windowMs).toISOString(),
@@ -6163,7 +6163,7 @@ function createFallback(db: Database): SqliteFallback {
         // guard (status='pending') is what makes this safe: two instances can
         // select the same row, but only one UPDATE can move it out of
         // 'pending', and the loser sees count===0 and moves on.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const cand: any = db.exec(DEGRADED_CLAIM_CANDIDATE_SQL);
         const values = cand?.[0]?.values?.[0] as unknown[] | undefined;
         if (!values) return null;
@@ -6242,7 +6242,7 @@ function createFallback(db: Database): SqliteFallback {
       if (!db) return [];
       try {
         const capped = Math.max(1, Math.min(500, Math.floor(limit) || 50));
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const res: any = db.exec(DEGRADED_LIST_SQL, [capped]);
         const cols = (res?.[0]?.columns as string[]) ?? [];
         const rows = (res?.[0]?.values ?? []) as unknown[][];
@@ -6274,7 +6274,7 @@ function createFallback(db: Database): SqliteFallback {
       };
       if (!db) return zero;
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const res: any = db.exec(DEGRADED_COUNTS_SQL);
         const rows = (res?.[0]?.values ?? []) as unknown[][];
         for (const [status, n] of rows) {
@@ -6285,7 +6285,7 @@ function createFallback(db: Database): SqliteFallback {
           else if (status === "failed") zero.failed = count;
           else if (status === "skipped") zero.skipped = count;
         }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         const oldest: any = db.exec(DEGRADED_OLDEST_PENDING_SQL);
         const v = oldest?.[0]?.values?.[0]?.[0];
         zero.oldestPendingAt = v != null ? String(v) : null;

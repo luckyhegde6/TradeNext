@@ -23,7 +23,7 @@ export default function IndexCorporateActions({ symbol = "NIFTY 50" }: { symbol?
                 <h3 className="font-bold text-gray-900 dark:text-white">Upcoming Corporate Actions</h3>
             </div>
             <div className="divide-y divide-gray-200 dark:divide-slate-800">
-                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                { }
                 {actions.slice(0, 6).map((action: any, i: number) => (
                     <div key={i} className="p-4 hover:bg-gray-50/80 dark:hover:bg-slate-800/50 transition-all border-l-4 border-transparent hover:border-blue-500 group">
                         <div className="flex justify-between items-start mb-2">

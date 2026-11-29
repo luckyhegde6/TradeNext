@@ -373,8 +373,10 @@ function TasksContent() {
 
   const getTypeInfo = (taskType: string) => TASK_TYPE_LABELS[taskType] || { label: taskType, icon: "📌", description: "" };
 
-  const timeAgo = (date: string) => {
-    const diff = Date.now() - new Date(date).getTime();
+  const [now] = useState(() => Date.now());
+
+  const timeAgo = (date: string, nowMs: number) => {
+    const diff = nowMs - new Date(date).getTime();
     const mins = Math.floor(diff / 60000);
     if (mins < 1) return "just now";
     if (mins < 60) return `${mins}m ago`;
@@ -383,10 +385,10 @@ function TasksContent() {
     return `${Math.floor(hrs / 24)}d ago`;
   };
 
-  const duration = (start: string | null, end: string | null) => {
+  const duration = (start: string | null, end: string | null, nowMs: number) => {
     if (!start) return "—";
     const s = new Date(start).getTime();
-    const e = end ? new Date(end).getTime() : Date.now();
+    const e = end ? new Date(end).getTime() : nowMs;
     const sec = Math.round((e - s) / 1000);
     if (sec < 60) return `${sec}s`;
     return `${Math.floor(sec / 60)}m ${sec % 60}s`;
@@ -531,7 +533,7 @@ function TasksContent() {
                     <div className="flex gap-4 text-[11px] font-semibold text-gray-500 dark:text-slate-500">
                       <span>Type: {getTypeInfo(cj.taskType).label}</span>
                       <span>Runs: {cj.runCount}</span>
-                      {cj.lastRun && <span>Last: {timeAgo(cj.lastRun)}</span>}
+                      {cj.lastRun && <span>Last: {timeAgo(cj.lastRun, now)}</span>}
                       {cj.nextRun && <span>Next: {new Date(cj.nextRun).toLocaleString()}</span>}
                     </div>
                   </div>
@@ -610,8 +612,8 @@ function TasksContent() {
                         <span>{typeInfo.label}</span>
                         <span>P{task.priority}</span>
                         <span>Retries: {task.retryCount}/{task.maxRetries}</span>
-                        {task.startedAt && <span>Duration: {duration(task.startedAt, task.completedAt)}</span>}
-                        <span>{timeAgo(task.createdAt)}</span>
+                        {task.startedAt && <span>Duration: {duration(task.startedAt, task.completedAt, now)}</span>}
+                        <span>{timeAgo(task.createdAt, now)}</span>
                       </div>
                       {task.error && (
                         <p className="text-[11px] text-red-500 mt-1 truncate font-medium">{task.error}</p>
@@ -692,7 +694,7 @@ function TasksContent() {
                     <div className="flex justify-between"><span>Created</span><span>{new Date(showDetail.createdAt).toLocaleString()}</span></div>
                     {showDetail.startedAt && <div className="flex justify-between"><span>Started</span><span>{new Date(showDetail.startedAt).toLocaleString()}</span></div>}
                     {showDetail.completedAt && <div className="flex justify-between"><span>Finished</span><span>{new Date(showDetail.completedAt).toLocaleString()}</span></div>}
-                    {showDetail.startedAt && <div className="flex justify-between font-bold"><span>Duration</span><span>{duration(showDetail.startedAt, showDetail.completedAt)}</span></div>}
+                    {showDetail.startedAt && <div className="flex justify-between font-bold"><span>Duration</span><span>{duration(showDetail.startedAt, showDetail.completedAt, now)}</span></div>}
                   </div>
                 </div>
 
@@ -767,7 +769,7 @@ function TasksContent() {
                                 {event.eventType.replace(/_/g, " ")}
                               </span>
                               <span className="text-[10px] text-gray-400 dark:text-slate-600">
-                                {timeAgo(event.createdAt)}
+                                {timeAgo(event.createdAt, now)}
                               </span>
                             </div>
                             {event.message && (

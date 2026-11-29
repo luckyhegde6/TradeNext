@@ -86,7 +86,7 @@ export default function AdminNotificationsPage() {
 
   useEffect(() => {
     if (status === "authenticated") fetchItems();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [status]);
 
   const runAction = async (action: "retry" | "cancel", ids: string[]) => {

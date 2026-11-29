@@ -38,12 +38,12 @@ import {
   type StockContext,
 } from "@/lib/services/ai/recommendation-context";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   corporateAction: { findMany: jest.Mock };
   corporateAnnouncement: { findMany: jest.Mock };
 };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { getCorporateResults } = require("@/lib/index-service") as {
   getCorporateResults: jest.Mock;
 };

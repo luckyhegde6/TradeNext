@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     // Calculate next run time
     const nextRun = calculateNextRun(validated.cronExpression);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const configData = validated.config as any;
 
     const cronJob = await prisma.cronJob.create({

@@ -43,7 +43,7 @@ interface StockQuote {
 // low/close/volume only). Used when market is closed to avoid the 3-read
 // Prisma bundle for every symbol on every SSE poll.
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function buildQuoteFromSnapshot(symbol: string, snap: { open: number; high: number; low: number; close: number; volume: number }): Partial<StockQuote> {
     const dailyClose = snap.close || 0;
     const dailyVolume = snap.volume || 0;
@@ -72,7 +72,7 @@ function buildQuoteFromSnapshot(symbol: string, snap: { open: number; high: numb
 // NSE-fetched upsert to `daily_prices` runs at most ONCE per symbol per trading
 // day, and only while the market is open (zero Prisma writes after hours). If
 // the upsert fails the key is removed so a later fetch retries.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const g = globalThis as any;
 if (!g.__dailyPriceSynced) g.__dailyPriceSynced = new Set<string>();
 const dailyPriceSynced: Set<string> = g.__dailyPriceSynced;
@@ -144,9 +144,9 @@ export async function getStockQuote(symbol: string, enablePolling: boolean = fal
             // Get 52W high/low from DB (last 365 days)
             const oneYearAgo = new Date();
             oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-            
+
             const yearStats = await prisma.dailyPrice.aggregate({
-                where: { 
+                where: {
                     ticker: symbol.toUpperCase(),
                     tradeDate: { gte: oneYearAgo }
                 },
@@ -157,7 +157,7 @@ export async function getStockQuote(symbol: string, enablePolling: boolean = fal
             if (dbPrice) {
                 // Return a partial quote from DB data if available
                 logger.debug({ msg: 'Using DB data for closed market quote', symbol });
-                
+
                 // Calculate approximate traded value from volume and close price
                 const dailyVolume = dbPrice.volume ? Number(dbPrice.volume) : 0;
                 const dailyClose = Number(dbPrice.close || 0);
@@ -165,13 +165,13 @@ export async function getStockQuote(symbol: string, enablePolling: boolean = fal
 
                 // Calculate change and pChange from previous day's close
                 const prevDayPrice = await prisma.dailyPrice.findFirst(withAccelerateCache({ ttl: 60, swr: 30 })({
-                    where: { 
+                    where: {
                         ticker: symbol.toUpperCase(),
                         tradeDate: { lt: dbPrice.tradeDate }
                     },
                     orderBy: { tradeDate: 'desc' }
                 }));
-                
+
                 const previousClose = prevDayPrice ? Number(prevDayPrice.close) : dailyClose;
                 const change = dailyClose - previousClose;
                 const pChange = previousClose > 0 ? (change / previousClose) * 100 : 0;
@@ -457,11 +457,11 @@ export async function getCorpActionsFromDB(options: {
     const { symbol, actionType, page = 1, limit = 20 } = options;
 
     const where: Record<string, unknown> = {};
-    
+
     if (symbol) {
         where.symbol = symbol.toUpperCase();
     }
-    
+
     if (actionType && actionType !== "all") {
         where.actionType = actionType;
     }

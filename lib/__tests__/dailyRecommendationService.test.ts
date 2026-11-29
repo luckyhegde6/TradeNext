@@ -13,7 +13,7 @@
 
 // ─── Mock Variables (must be declared before jest.mock for SWC hoisting) ──
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+
 
 // Mock @openrouter/agent to prevent ESM import issues
 jest.mock("@openrouter/agent", () => ({
@@ -273,13 +273,13 @@ import {
 } from "@/lib/services/dailyRecommendationService";
 
 // Get mock references via require (mocks already applied by SWC hoisting)
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const mockPrisma = require("@/lib/prisma").default as Record<string, any>;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const cache = require("@/lib/cache").recommendationsCache;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const mockSqlite = require("@/lib/sqlite").fallback as any;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const sqliteStore = require("@/lib/sqlite") as Record<string, any[]>;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────

@@ -117,7 +117,7 @@ interface DailyPriceState {
   dayKey: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const g = globalThis as any;
 if (!g.__dailyPriceState) {
   g.__dailyPriceState = {
@@ -244,7 +244,7 @@ export async function flushDailyPricesToDb(): Promise<{ rows: number; errors: nu
             volume = EXCLUDED.volume
         `;
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
         await (prisma as any).$executeRawUnsafe(sql, ...params);
         written += chunk.length;
       } catch (err) {

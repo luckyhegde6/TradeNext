@@ -57,7 +57,7 @@ import {
   LEADER_CLAIM_SLOW_MS,
 } from "@/lib/services/leader";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { isDbUnavailableError } = require("@/lib/db-utils") as { isDbUnavailableError: jest.Mock };
 
 const mockFindUnique = prisma.workerStatus.findUnique as jest.Mock;

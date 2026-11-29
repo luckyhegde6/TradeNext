@@ -11,7 +11,7 @@ import { otelSetup } from './otel';
 // with withAccelerate() (see construction above), so model reads support
 // `cacheStrategy` — but the base type declares it `never`. `withAccelerateCache`
 // adds it at the query boundary without degrading typing anywhere else.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 type AccelerateClient = PrismaClient;
 
 // OTel must be initialized BEFORE the PrismaClient singleton is constructed
@@ -83,8 +83,8 @@ const useAccelerate = isAccelerateUrl(databaseUrl);
 
 // Only log in local/development for debugging
 if (isDev) {
-  logger.info({ 
-    msg: "Prisma: Initializing", 
+  logger.info({
+    msg: "Prisma: Initializing",
     environment: env,
     isLocal,
     useRemoteDb,
@@ -95,7 +95,7 @@ if (isDev) {
 }
 
 // Create Prisma client singleton
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 let prismaClient: any;
 
 try {
@@ -110,7 +110,7 @@ try {
       ...(enableQueryLog ? { log: ["query" as const] } : {}),
     }).$extends(withAccelerate());
   } else {
-    const pool = new Pool({ 
+    const pool = new Pool({
       connectionString: databaseUrl,
       max: 5,
       min: 1,
@@ -126,7 +126,7 @@ try {
 } catch (error) {
   logger.error({ msg: "Prisma: Initialization failed", error: error instanceof Error ? error.message : String(error) });
   // Last resort fallback
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   prismaClient = new PrismaClient({} as any);
 }
 
@@ -138,7 +138,7 @@ const globalForPrisma = globalThis as unknown as { prismaClient: AccelerateClien
 // non-critical write operations are rejected to protect the Prisma Postgres
 // plan limit (10K ops/day). The counter lives on globalThis so it survives
 // hot-reloads in dev and is shared across module graphs.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const g = globalThis as any;
 const todayKey = (): string => {
   const now = new Date();
@@ -170,7 +170,7 @@ const DB_ERROR_TYPES: DbErrorType[] = [
   "other",
 ];
 function seedErrorCounts(): Record<DbErrorType, number> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const seed: any = {};
   for (const t of DB_ERROR_TYPES) seed[t] = 0;
   return seed as Record<DbErrorType, number>;
@@ -304,7 +304,7 @@ function withQueryTimeout<T>(promise: Promise<T>, model: string, operation: stri
 
 // Wrap the base client so EVERY model/raw query is timeout-bounded
 // (the $allOperations extension intercepts all operations incl. $queryRaw).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 const extendedClient = (globalForPrisma.prismaClient ?? prismaClient).$extends({
   query: {
     $allOperations({ model, operation, args, query }: {
@@ -342,7 +342,7 @@ const extendedClient = (globalForPrisma.prismaClient ?? prismaClient).$extends({
         return Promise.reject(new Error(`DB write budget exceeded (${dbOpsCounter.writes}/${WRITE_BUDGET} writes today). Try again tomorrow or set DB_WRITE_BUDGET env.`)) as ReturnType<typeof query>;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+
       const result = query(args);
       if (typeof (result as Promise<unknown> | undefined)?.then === "function") {
         const awaited = withQueryTimeout(
@@ -351,7 +351,7 @@ const extendedClient = (globalForPrisma.prismaClient ?? prismaClient).$extends({
           operation,
         );
         return awaited
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+
           .then((val) => {
             // A probe that succeeded while the breaker was half-open means the
             // hold has lifted — close the breaker so normal ops resume.
@@ -402,7 +402,7 @@ const extendedClient = (globalForPrisma.prismaClient ?? prismaClient).$extends({
             throw err;
           }) as ReturnType<typeof query>;
       }
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+
       return result;
     },
   },
@@ -436,10 +436,10 @@ export function withAccelerateCache<T extends (args: any) => any>(
   return (args: Parameters<T>[0]): ReturnType<T> => {
     if (!useAccelerate) {
       // Non-Accelerate client — cacheStrategy is an unknown arg, so pass through.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       return args as any;
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     return { ...(args as any), cacheStrategy: strategy } as any;
   };
 }

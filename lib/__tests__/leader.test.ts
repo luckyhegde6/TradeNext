@@ -50,9 +50,9 @@ import {
   LEADER_HEARTBEAT_MS,
 } from "@/lib/services/leader";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as Record<string, any>;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { isDbUnavailableError } = require("@/lib/db-utils") as { isDbUnavailableError: jest.Mock };
 
 describe("leaderWorkerId / constants", () => {

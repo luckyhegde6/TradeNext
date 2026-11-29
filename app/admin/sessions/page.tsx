@@ -35,14 +35,15 @@ export default function AdminSessionsPage() {
     const [error, setError] = useState<string | null>(null);
     const [filterUserId, setFilterUserId] = useState<string>("");
     const [actionLoading, setActionLoading] = useState<string | null>(null);
+    const [now] = useState(() => Date.now());
 
     const fetchSessions = async () => {
         try {
             setLoading(true);
-            const url = filterUserId 
+            const url = filterUserId
                 ? `/api/admin/sessions?userId=${filterUserId}&includeUser=true`
                 : `/api/admin/sessions?includeUser=true`;
-            
+
             const response = await fetch(url);
             if (!response.ok) throw new Error('Failed to fetch sessions');
             const data = await response.json();
@@ -61,7 +62,7 @@ export default function AdminSessionsPage() {
 
     const handleInvalidateSession = async (sessionId: string) => {
         if (!confirm('Are you sure you want to invalidate this session?')) return;
-        
+
         setActionLoading(sessionId);
         try {
             const response = await fetch('/api/admin/sessions', {
@@ -69,7 +70,7 @@ export default function AdminSessionsPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'invalidate', sessionId })
             });
-            
+
             if (!response.ok) throw new Error('Failed to invalidate session');
             fetchSessions();
         } catch (err) {
@@ -81,7 +82,7 @@ export default function AdminSessionsPage() {
 
     const handleInvalidateAllUserSessions = async (userId: number) => {
         if (!confirm(`Are you sure you want to invalidate ALL sessions for user ID ${userId}?`)) return;
-        
+
         setActionLoading(`user-${userId}`);
         try {
             const response = await fetch('/api/admin/sessions', {
@@ -89,7 +90,7 @@ export default function AdminSessionsPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'invalidateAll', userId })
             });
-            
+
             if (!response.ok) throw new Error('Failed to invalidate sessions');
             fetchSessions();
             alert('Sessions invalidated successfully');
@@ -116,7 +117,7 @@ export default function AdminSessionsPage() {
         const now = new Date();
         const diffMs = now.getTime() - date.getTime();
         const diffMins = Math.floor(diffMs / 60000);
-        
+
         if (diffMins < 1) return 'Just now';
         if (diffMins < 60) return `${diffMins}m ago`;
         if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
@@ -271,7 +272,7 @@ export default function AdminSessionsPage() {
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-col">
                                                     <span className={`text-sm font-medium ${
-                                                        new Date(session.expiresAt) < new Date(Date.now() + 24 * 60 * 60 * 1000)
+                                                        new Date(session.expiresAt) < new Date(now + 24 * 60 * 60 * 1000)
                                                             ? 'text-red-600'
                                                             : 'text-gray-900 dark:text-white'
                                                     }`}>

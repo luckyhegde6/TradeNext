@@ -159,7 +159,7 @@ export function isIndexSymbol(symbol: string): boolean {
  * renamed bid/ask fields, per-side filtered totals, NSE date formats).
  */
 export function parseOptionChainV3(raw: unknown, symbol: string): FOChainData {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const data = raw as any;
   const records = data?.records ?? {};
   const underlyingValue =
@@ -177,14 +177,14 @@ export function parseOptionChainV3(raw: unknown, symbol: string): FOChainData {
   const rows: unknown[] = Array.isArray(records.data) ? records.data : [];
 
   for (const row of rows) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     const item = row as any;
     const strike = Number(item?.strikePrice) || 0;
     // Row-level expiry (expiryDates) may differ from the per-side expiryDate in v3.
     const rowExpiry = parseNseExpiryDate(String(item?.expiryDates ?? ""));
 
     for (const type of ["CE", "PE"] as const) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       const side = item?.[type] as any;
       // v3 returns empty {} objects for unquoted strikes — skip them.
       if (!side || typeof side !== "object" || Object.keys(side).length === 0) continue;

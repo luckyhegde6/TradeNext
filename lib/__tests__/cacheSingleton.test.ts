@@ -17,7 +17,7 @@ import type NodeCache from "node-cache";
 /** Re-import lib/cache.ts fresh, bypassing the jest module registry. */
 function freshCacheModule(): { recommendationsCache: NodeCache } {
   jest.resetModules();
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   return require("@/lib/cache") as { recommendationsCache: NodeCache };
 }
 

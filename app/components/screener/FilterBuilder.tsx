@@ -311,7 +311,7 @@ function FilterConditionRow({
         condition: { operator: operator as any, value: items },
       });
     },
-    [condition, operator, onChange]
+    [condition, operator, onChange, setListText]
   );
 
   const value = "value" in cond ? (cond as any).value : undefined;

@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
       traceId,
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     return NextResponse.json({
       success: true,
       runs: runs.map((r: any) => ({

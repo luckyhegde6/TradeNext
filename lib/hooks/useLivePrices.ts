@@ -48,9 +48,12 @@ export function useLivePrices(symbols: string[]): LivePricesState {
   // (prevents the effect from re-running on every render when the caller
   // passes a freshly-created array, which caused infinite re-render loops).
   const symbolsRef = useRef(symbols);
-  symbolsRef.current = symbols;
 
   const symbolsKey = symbols.slice().sort().join(",");
+
+  useEffect(() => {
+    symbolsRef.current = symbols;
+  }, [symbolsKey]);
 
   const updatePrices = useCallback((symbol: string, data: Partial<PricePoint>) => {
     if (!mountedRef.current) return;

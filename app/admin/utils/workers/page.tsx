@@ -75,6 +75,7 @@ const PROBE_BADGE: Record<AccelerateProbe["state"], string> = {
 export default function WorkersPage() {
   const { data: session, status } = useSession();
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
+  const [now] = useState(() => Date.now());
   const [workers, setWorkers] = useState<WorkerStatus[]>([]);
 
   // Fix 3 (issue #119): `worker_status` rows also include the leader-election
@@ -308,7 +309,7 @@ export default function WorkersPage() {
 
   const handleCancel = async (id: string) => {
     if (!confirm("Are you sure you want to cancel this task?")) return;
-    
+
     try {
       await fetch("/api/admin/workers", {
         method: "PATCH",
@@ -323,14 +324,14 @@ export default function WorkersPage() {
 
   const handleRunNow = async (id: string) => {
     if (!confirm("Run this task immediately?")) return;
-    
+
     try {
       const res = await fetch("/api/admin/workers", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "runNow", taskId: id }),
       });
-      
+
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
@@ -351,14 +352,14 @@ export default function WorkersPage() {
 
   const handleRetry = async (id: string) => {
     if (!confirm("Retry this failed task?")) return;
-    
+
     try {
       const res = await fetch("/api/admin/workers", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "retry", taskId: id }),
       });
-      
+
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
@@ -583,7 +584,7 @@ export default function WorkersPage() {
                 <div className="flex flex-wrap gap-2">
                   {leaderWorkers.map((worker) => {
                     const role = worker.workerId.replace("leader-", "");
-                    const ageMs = Date.now() - new Date(worker.lastHeartbeat).getTime();
+                    const ageMs = now - new Date(worker.lastHeartbeat).getTime();
                     const fresh = Number.isFinite(ageMs) && ageMs < 10 * 60_000;
                     const roleLabel =
                       role === "worker" ? "Worker engine"
@@ -808,7 +809,7 @@ export default function WorkersPage() {
                             ▶ Run Now
                           </button>
                         )}
-                        
+
                         {/* Retry - only for failed tasks */}
                         {task.status === "failed" && (
                           <button
@@ -818,7 +819,7 @@ export default function WorkersPage() {
                             ↻ Retry
                           </button>
                         )}
-                        
+
                         {/* Cancel - for pending or running tasks */}
                         {(task.status === "pending" || task.status === "running") && (
                           <button
@@ -828,7 +829,7 @@ export default function WorkersPage() {
                             ✕ Cancel
                           </button>
                         )}
-                        
+
                         {/* Delete - for completed, failed, or cancelled tasks */}
                         {(task.status === "completed" || task.status === "failed" || task.status === "cancelled") && (
                           <button
@@ -838,7 +839,7 @@ export default function WorkersPage() {
                             🗑 Delete
                           </button>
                         )}
-                        
+
                         <Link
                           href={`/admin/utils/tasks?taskId=${task.id}`}
                           className="px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition-colors"

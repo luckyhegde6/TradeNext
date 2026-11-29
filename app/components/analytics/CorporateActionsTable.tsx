@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { formatDateWithDay, getUrgencyClass, getDaysRemaining } from "@/lib/utils/date-utils";
 
@@ -27,10 +27,10 @@ interface Props {
 // Helper to format date with day of week and urgency label
 function formatExDate(dateStr: string): { text: string; highlight: boolean; label: string } {
   if (!dateStr) return { text: "-", highlight: false, label: "" };
-  
+
   const days = getDaysRemaining(dateStr);
   if (days === Infinity) return { text: dateStr, highlight: false, label: "" };
-  
+
   let label = "";
   if (days >= 0 && days <= 2) {
     label = "Very Soon!";
@@ -39,13 +39,13 @@ function formatExDate(dateStr: string): { text: string; highlight: boolean; labe
   } else if (days > 7 && days <= 30) {
     label = "This Month";
   }
-  
+
   const highlight = days >= 0 && days <= 7;
-  
-  return { 
-    text: formatDateWithDay(dateStr), 
-    highlight, 
-    label 
+
+  return {
+    text: formatDateWithDay(dateStr),
+    highlight,
+    label
   };
 }
 
@@ -68,6 +68,120 @@ function getTypeIcon(type: string): string {
   }
 }
 
+function SummaryStats({
+  typeCounts,
+  selectedType,
+  setSelectedType,
+  filteredDataLength,
+  total,
+}: {
+  typeCounts: Record<string, number>;
+  selectedType: string | null;
+  setSelectedType: React.Dispatch<React.SetStateAction<string | null>>;
+  filteredDataLength: number;
+  total: number;
+}) {
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      {Object.entries(typeCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([type, count]) => (
+          <button
+            key={type}
+            onClick={() => setSelectedType(selectedType === type ? null : type)}
+            className={`p-4 rounded-lg border-2 transition-all duration-200 ${
+              selectedType === type
+                ? "border-blue-500 dark:border-blue-400 ring-2 ring-blue-300 dark:ring-blue-600 bg-blue-50 dark:bg-blue-900/20 scale-105"
+                : "border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600 bg-white dark:bg-gray-800"
+            }`}
+          >
+            <div className="text-3xl font-bold text-gray-900 dark:text-white mb-1">{count}</div>
+            <div className="text-sm font-medium text-gray-600 dark:text-gray-300 flex items-center gap-1">
+              <span>{getTypeIcon(type)}</span>
+              <span>{type}</span>
+            </div>
+          </button>
+        ))}
+      <div className="p-4 rounded-lg border-2 border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+        <div className="text-3xl font-bold text-gray-700 dark:text-gray-300 mb-1">
+          {selectedType ? filteredDataLength : total}
+        </div>
+        <div className="text-sm font-medium text-gray-600 dark:text-gray-400">
+          {selectedType ? "Filtered" : "Total"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PaginationControls({
+  currentPage,
+  totalPages,
+  setCurrentPage,
+}: {
+  currentPage: number;
+  totalPages: number;
+  setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
+}) {
+  if (totalPages <= 1) return null;
+
+  const getPageNumbers = () => {
+    const pages: (number | string)[] = [];
+    const showPages = 5;
+    if (totalPages <= showPages + 2) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      let start = Math.max(2, currentPage - 1);
+      let end = Math.min(totalPages - 1, currentPage + 1);
+      if (currentPage <= 2) end = Math.min(totalPages - 1, 3);
+      else if (currentPage >= totalPages - 1) start = Math.max(2, totalPages - 2);
+      if (start > 2) pages.push("...");
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 1) pages.push("...");
+      pages.push(totalPages);
+    }
+    return pages;
+  };
+
+  return (
+    <div className="flex items-center justify-center gap-2 mt-6">
+      <button
+        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+        disabled={currentPage === 1}
+        className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+      >
+        ← Previous
+      </button>
+      {getPageNumbers().map((page, idx) => (
+        <React.Fragment key={idx}>
+          {page === "..." ? (
+            <span className="px-3 py-2 text-gray-400">...</span>
+          ) : (
+            <button
+              onClick={() => setCurrentPage(page as number)}
+              className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
+                currentPage === page
+                  ? "bg-blue-600 text-white"
+                  : "text-gray-700 dark:text-gray-300 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700"
+              }`}
+            >
+              {page}
+            </button>
+          )}
+        </React.Fragment>
+      ))}
+      <button
+        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+        disabled={currentPage === totalPages}
+        className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+      >
+        Next →
+      </button>
+    </div>
+  );
+}
+
 export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -77,21 +191,21 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
   // Filter by type and search term
   const filteredData = useMemo(() => {
     let result = data;
-    
+
     // Apply type filter
     if (selectedType) {
       result = result.filter(action => action.type === selectedType);
     }
-    
+
     // Apply search filter
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase().trim();
-      result = result.filter(action => 
+      result = result.filter(action =>
         action.symbol.toLowerCase().includes(term) ||
         action.companyName.toLowerCase().includes(term)
       );
     }
-    
+
     return result;
   }, [data, selectedType, searchTerm]);
 
@@ -101,14 +215,14 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
   const paginatedData = filteredData.slice(startIndex, startIndex + pageSize);
 
   // Reset to page 1 when filter changes
-  useMemo(() => {
+  useEffect(() => {
     setCurrentPage(1);
   }, [selectedType]);
 
   const { upcoming, older } = useMemo(() => {
     const upcomingList: CorporateAction[] = [];
     const olderList: CorporateAction[] = [];
-    
+
     paginatedData.forEach((action) => {
       if (action.isUpcoming) {
         upcomingList.push(action);
@@ -116,7 +230,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
         olderList.push(action);
       }
     });
-    
+
     return { upcoming: upcomingList, older: olderList };
   }, [paginatedData]);
 
@@ -152,12 +266,12 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
 
   const formatExDate = (dateStr: string): { text: string; highlight: boolean; label: string } => {
     if (!dateStr) return { text: "-", highlight: false, label: "" };
-    
+
     const days = getDaysRemaining(dateStr);
     if (days === Infinity) {
       return { text: dateStr, highlight: false, label: "" };
     }
-    
+
     let label = "";
     if (days >= 0 && days <= 2) {
       label = "Very Soon!";
@@ -166,23 +280,23 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
     } else if (days > 7 && days <= 30) {
       label = "This Month";
     }
-    
+
     const highlight = days >= 0 && days <= 7;
-    
-    return { 
-      text: formatDateWithDay(dateStr), 
-      highlight, 
-      label 
+
+    return {
+      text: formatDateWithDay(dateStr),
+      highlight,
+      label
     };
   };
 
   const renderRow = (action: CorporateAction, isHighlighted = false, index: number = 0) => {
     const exDateInfo = formatExDate(action.exDate);
     const urgencyClass = isHighlighted ? getUrgencyClass(action.exDate) : "";
-    
+
     return (
-      <tr 
-        key={`${action.symbol}-${action.exDate}-${index}`} 
+      <tr
+        key={`${action.symbol}-${action.exDate}-${index}`}
         className={`hover:bg-gray-50 dark:hover:bg-slate-800/50 ${isHighlighted ? urgencyClass : ""}`}
       >
         {/* Symbol */}
@@ -194,12 +308,12 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             {action.symbol}
           </Link>
         </td>
-        
+
         {/* Company */}
         <td className="px-4 py-3 text-sm text-gray-900 dark:text-gray-100 max-w-xs truncate font-medium">
           {action.companyName}
         </td>
-        
+
         {/* Type with icon */}
         <td className="px-4 py-3 whitespace-nowrap">
           <span className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-full border ${getTypeColor(action.type)}`}>
@@ -207,7 +321,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             <span>{action.type?.replace('_', ' ')}</span>
           </span>
         </td>
-        
+
         {/* Dividend (₹) */}
         <td className="px-4 py-3 whitespace-nowrap text-sm">
           {action.type === "DIVIDEND" && action.dividendPerShare !== null && action.dividendPerShare !== undefined ? (
@@ -218,7 +332,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             <span className="text-gray-400">-</span>
           )}
         </td>
-        
+
         {/* Yield */}
         <td className="px-4 py-3 whitespace-nowrap text-sm">
           {action.type === "DIVIDEND" && action.dividendYield !== null && action.dividendYield !== undefined ? (
@@ -229,12 +343,12 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             <span className="text-gray-400">-</span>
           )}
         </td>
-        
+
         {/* Subject */}
         <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300 max-w-md truncate">
           {action.subject}
         </td>
-        
+
         {/* Ex Date with enhanced formatting */}
         <td className="px-4 py-3 whitespace-nowrap">
           <div className="flex items-center gap-2">
@@ -243,7 +357,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             </span>
             {exDateInfo.label && (
               <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${
-                exDateInfo.label === "Very Soon!" 
+                exDateInfo.label === "Very Soon!"
                   ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 animate-pulse"
                   : exDateInfo.label === "This Week"
                   ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
@@ -254,17 +368,17 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             )}
           </div>
         </td>
-        
+
         {/* Record Date */}
         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-300">
           {action.recDate && action.recDate.trim() ? formatDateWithDay(action.recDate) : "-"}
         </td>
-        
+
         {/* Face Value */}
         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 dark:text-gray-300 font-mono">
           ₹{action.faceValue}
         </td>
-        
+
         {/* Current Price with trend indicator */}
         <td className="px-4 py-3 whitespace-nowrap text-sm text-right">
           {action.currentPrice ? (
@@ -288,133 +402,12 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
     );
   }
 
-  // Summary statistics component - now clickable to filter
-  const SummaryStats = () => (
-    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-      {Object.entries(typeCounts)
-        .sort((a, b) => b[1] - a[1]) // sort by count descending
-        .map(([type, count]) => (
-          <button
-            key={type}
-            onClick={() => setSelectedType(selectedType === type ? null : type)}
-            className={`p-4 rounded-lg border-2 transition-all duration-200 ${
-              selectedType === type
-                ? "border-blue-500 dark:border-blue-400 ring-2 ring-blue-300 dark:ring-blue-600 bg-blue-50 dark:bg-blue-900/20 scale-105"
-                : "border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600 bg-white dark:bg-gray-800"
-            }`}
-          >
-            <div className="text-3xl font-bold text-gray-900 dark:text-white mb-1">{count}</div>
-            <div className="text-sm font-medium text-gray-600 dark:text-gray-300 flex items-center gap-1">
-              <span>{getTypeIcon(type)}</span>
-              <span>{type}</span>
-            </div>
-          </button>
-        ))}
-      <div className="p-4 rounded-lg border-2 border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-        <div className="text-3xl font-bold text-gray-700 dark:text-gray-300 mb-1">
-          {selectedType ? filteredData.length : total}
-        </div>
-        <div className="text-sm font-medium text-gray-600 dark:text-gray-400">
-          {selectedType ? "Filtered" : "Total"}
-        </div>
-      </div>
-    </div>
-  );
 
-  // Pagination controls
-  const PaginationControls = () => {
-    if (totalPages <= 1) return null;
-
-    const getPageNumbers = () => {
-      const pages: (number | string)[] = [];
-      const showPages = 5; // Maximum page numbers to show
-      
-      if (totalPages <= showPages + 2) {
-        // Show all pages if total is small
-        for (let i = 1; i <= totalPages; i++) {
-          pages.push(i);
-        }
-      } else {
-        // Always show first page
-        pages.push(1);
-        
-        // Calculate start and end of visible range
-        let start = Math.max(2, currentPage - 1);
-        let end = Math.min(totalPages - 1, currentPage + 1);
-        
-        // Adjust if we're near the edges
-        if (currentPage <= 2) {
-          end = Math.min(totalPages - 1, 3);
-        } else if (currentPage >= totalPages - 1) {
-          start = Math.max(2, totalPages - 2);
-        }
-        
-        // Add ellipsis before if needed
-        if (start > 2) {
-          pages.push('...');
-        }
-        
-        // Add middle pages
-        for (let i = start; i <= end; i++) {
-          pages.push(i);
-        }
-        
-        // Add ellipsis after if needed
-        if (end < totalPages - 1) {
-          pages.push('...');
-        }
-        
-        // Always show last page
-        pages.push(totalPages);
-      }
-      
-      return pages;
-    };
-
-    return (
-      <div className="flex items-center justify-center gap-2 mt-6">
-        <button
-          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-          disabled={currentPage === 1}
-          className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
-          ← Previous
-        </button>
-
-        {getPageNumbers().map((page, idx) => (
-          <React.Fragment key={idx}>
-            {page === '...' ? (
-              <span className="px-3 py-2 text-gray-400">...</span>
-            ) : (
-              <button
-                onClick={() => setCurrentPage(page as number)}
-                className={`px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
-                  currentPage === page
-                    ? "bg-blue-600 text-white"
-                    : "text-gray-700 dark:text-gray-300 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700"
-                }`}
-              >
-                {page}
-              </button>
-            )}
-          </React.Fragment>
-        ))}
-
-        <button
-          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-          disabled={currentPage === totalPages}
-          className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
-          Next →
-        </button>
-      </div>
-    );
-  };
 
   return (
     <div className="space-y-6">
       {/* Summary Stats */}
-      <SummaryStats />
+      <SummaryStats typeCounts={typeCounts} selectedType={selectedType} setSelectedType={setSelectedType} filteredDataLength={filteredData.length} total={total} />
 
       {/* Search and Filter Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-gray-200 dark:border-slate-700 p-4">
@@ -469,7 +462,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             )}
           </div>
         </div>
-        
+
         {/* Results count */}
         <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
           {searchTerm && (
@@ -575,11 +568,11 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
            </div>
            {upcoming.length > 5 && (
              <div className="mt-3 text-center">
-               <button 
+               <button
                  onClick={() => setShowAllUpcoming(!showAllUpcoming)}
                  className="text-sm font-medium text-yellow-700 dark:text-yellow-300 hover:underline focus:outline-none focus:ring-2 focus:ring-yellow-500 rounded"
                >
-                 {showAllUpcoming 
+                 {showAllUpcoming
                    ? `▲ Show less (${upcoming.length - 5} hidden)`
                    : `▼ View all ${upcoming.length} upcoming actions`
                  }
@@ -602,7 +595,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
             </p>
           </div>
         </div>
-        
+
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
             <thead className="bg-gray-50 dark:bg-slate-800">
@@ -635,7 +628,7 @@ export function CorporateActionsTable({ data, pageSize = 10 }: Props) {
       </div>
 
       {/* Pagination */}
-      <PaginationControls />
+      <PaginationControls currentPage={currentPage} totalPages={totalPages} setCurrentPage={setCurrentPage} />
     </div>
   );
 }

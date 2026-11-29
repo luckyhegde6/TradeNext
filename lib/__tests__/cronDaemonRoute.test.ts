@@ -54,15 +54,15 @@ jest.mock("@/lib/services/leader", () => ({
   LEADER_STALENESS_MS: 10 * 60_000,
 }));
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as Record<string, any>;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { getCronDaemonStatus: mockGetCronDaemonStatus, isDaemonHeartbeatFresh: mockIsDaemonHeartbeatFresh } =
   require("@/lib/services/worker/cron-daemon") as {
     getCronDaemonStatus: jest.Mock;
     isDaemonHeartbeatFresh: jest.Mock;
   };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { leaderWorkerId: mockLeaderWorkerId } = require("@/lib/services/leader") as {
   leaderWorkerId: jest.Mock;
 };

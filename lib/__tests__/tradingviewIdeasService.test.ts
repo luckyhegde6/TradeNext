@@ -43,7 +43,7 @@ jest.mock("@/lib/prisma", () => ({
 
 import { getNseTradingIdeas } from "@/lib/services/tradingviewIdeasService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   marketCache: {
     findUnique: jest.Mock;

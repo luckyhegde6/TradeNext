@@ -76,7 +76,7 @@ export default function EventsFeedWidget() {
             className="group flex flex-col rounded-lg border border-gray-200 dark:border-slate-800 overflow-hidden hover:shadow-md hover:border-blue-300 dark:hover:border-blue-700 transition-all bg-white dark:bg-slate-900"
           >
             {ev.thumbnailUrl && !imageError[ev.id] ? (
-              // eslint-disable-next-line @next/next/no-img-element
+
               <img
                 src={ev.thumbnailUrl}
                 alt={ev.title}

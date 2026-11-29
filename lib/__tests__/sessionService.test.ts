@@ -52,7 +52,7 @@ import {
   invalidateUserTokens,
 } from "@/lib/services/sessionService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   userSession: {
     create: jest.Mock;

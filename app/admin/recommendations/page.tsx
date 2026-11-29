@@ -358,7 +358,7 @@ export default function AdminRecommendationsPage() {
     }
   };
 
-  const filteredRecommendations = useMemo(() => {
+  const filteredRecommendations = (() => {
     let result = [...recommendations];
 
     if (searchQuery) {
@@ -395,7 +395,7 @@ export default function AdminRecommendationsPage() {
     });
 
     return result;
-  }, [recommendations, searchQuery, filterType, sortField, sortOrder]);
+  })();
 
   const paginatedRecommendations = useMemo(() => {
     const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;

@@ -68,9 +68,9 @@ function makeTVRow(overrides: Record<string, unknown> = {}) {
 // ─── Tests ────────────────────────────────────────────────────────────────
 
 describe("chartinkService", () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const { staticCache } = require("@/lib/cache") as { staticCache: { get: jest.Mock; set: jest.Mock; delete: jest.Mock } };
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const { advancedScan } = require("@/lib/services/tradingview-service") as { advancedScan: jest.Mock };
 
   let savedFetch: typeof global.fetch;

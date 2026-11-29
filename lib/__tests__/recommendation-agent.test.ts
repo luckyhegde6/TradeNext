@@ -108,13 +108,13 @@ function makeAIResponse(stocks: StockAnalysisInput[], overrides: Record<string, 
 
 describe("recommendation-agent", () => {
   // Get mock references AFTER jest.mock() has been applied
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const { directPrompt: mockDirectPrompt } = require("@/lib/services/ai/llm-provider") as { directPrompt: jest.Mock };
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+
   const { trackAiCall: mockTrackAiCall } = require("@/lib/services/ai/ai-monitoring") as { trackAiCall: jest.Mock };
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const llmMock = require("@/lib/services/ai/llm-provider") as { isQuotaExhausted: jest.Mock };
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const quotaMock = require("@/lib/services/ai/quotaLatch") as {
     isAiQuotaExhausted: jest.Mock;
     markAiQuotaExhausted: jest.Mock;

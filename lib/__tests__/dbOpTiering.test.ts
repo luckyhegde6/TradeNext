@@ -12,7 +12,7 @@
 // sqlite.test.ts suite. jest.resetModules() + a fresh globalThis state are used
 // so each describe starts from a clean "not initialized" SQLite layer.
 
-/* eslint-disable @typescript-eslint/no-require-imports */
+
 
 // ── Mock sql.js ──────────────────────────────────────────────────────────
 // A minimal in-memory DB that mirrors the parts sql.js exposes that the SQLite
@@ -125,7 +125,7 @@ function makeSqlJsMock() {
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   return { __esModule: true, default: jest.fn().mockImplementation(async () => ({ Database: MockDatabase as any })) };
 }
 
@@ -164,7 +164,7 @@ import {
   initSqliteBackup,
 } from "../sqlite";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+
 const sqlJsMock = require("sql.js").default;
 
 describe("DB op tiering: daily-price snapshot + SQLite backup/restore", () => {

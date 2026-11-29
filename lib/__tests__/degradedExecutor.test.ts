@@ -100,7 +100,7 @@ describe("degradedExecutor — structural: Prisma must be unreachable", () => {
   it("dispatches exactly the types the registry marks degraded-safe", () => {
     // Registry is the source of truth; a safe type with no executor branch
     // would be a task the queue claims, then fails forever.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+
     const { degradedSafeTaskTypes } = require("@/lib/services/worker/degradedTaskRegistry");
     expect([...DEGRADED_EXECUTOR_TASK_TYPES].sort()).toEqual([...degradedSafeTaskTypes()].sort());
   });

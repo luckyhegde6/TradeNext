@@ -56,7 +56,7 @@ export default function IngestZipPage() {
 
         } catch (e: unknown) {
             setStatus("error");
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
             setMessage((e as any).message || "An error occurred");
         } finally {
             setLoading(false);

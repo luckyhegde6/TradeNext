@@ -28,7 +28,7 @@ export function isNetlifyRuntime(): boolean {
   // Functions runtime region + production combo (Next server-handler keeps
   // AWS_REGION while omitting NETLIFY itself).
   if (env.ENVIRONMENT === "production" && env.AWS_REGION) return true;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const g = globalThis as any;
   if (g && g.netlifyBlobsContext) return true;
   return false;
@@ -40,7 +40,7 @@ export function isNetlifyRuntime(): boolean {
  */
 export function netlifyBlobsContextAvailable(): boolean {
   if (process.env.NETLIFY_BLOBS_CONTEXT) return true;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const g = globalThis as any;
   return !!(g && g.netlifyBlobsContext);
 }

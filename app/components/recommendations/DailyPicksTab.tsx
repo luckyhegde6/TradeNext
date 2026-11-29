@@ -92,6 +92,7 @@ export default function DailyPicksTab({
 }: DailyPicksTabProps) {
   // ─── State ─────────────────────────────────────────────────────────
   const [recFilter, setRecFilter] = useState<string>("all");
+  const [now] = useState(() => Date.now());
   const [timeFilter, setTimeFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortKey>("createdAt");
   const [capFilter, setCapFilter] = useState<CapFilter>("all");
@@ -389,7 +390,7 @@ export default function DailyPicksTab({
 
           // Days since recommendation
           const daysSince = stock.createdAt
-            ? Math.floor((Date.now() - new Date(stock.createdAt).getTime()) / (1000 * 60 * 60 * 24))
+            ? Math.floor((now - new Date(stock.createdAt).getTime()) / (1000 * 60 * 60 * 24))
             : null;
 
           return (

@@ -55,9 +55,9 @@ import {
   formatIssueSize,
 } from "@/lib/services/nseIpoService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { nseFetch } = require("@/lib/nse-client") as { nseFetch: jest.Mock };
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const prisma = require("@/lib/prisma").default as {
   marketCache: {
     findUnique: jest.Mock;

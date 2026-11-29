@@ -38,7 +38,7 @@ export default function CorporateAnnouncementsWidget({ symbol = "NIFTY 50" }: { 
             </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-slate-800 max-h-80">
-                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                { }
                 {announcements?.map((item: any, index: number) => {
                     const symbol = item.symbol;
                     const date = item.an_dt || item.broadcastDateTime;

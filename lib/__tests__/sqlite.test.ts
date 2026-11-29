@@ -3,7 +3,7 @@
 // Tests for the SQLite backup fallback layer.
 // Mocks sql.js with a minimal in-memory implementation + mocks Prisma.
 
-/* eslint-disable @typescript-eslint/no-require-imports */
+
 
 // ── Mock sql.js ──────────────────────────────────────────────────────────
 // The store is a global object so the mock class and test code share it.
@@ -275,7 +275,7 @@ jest.mock("@/lib/prisma", () => ({
   },
 }));
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+
 const mockPrisma = require("@/lib/prisma").default;
 
 // ── Mock leader election ─────────────────────────────────────────────────
@@ -295,7 +295,7 @@ jest.mock("@/lib/services/leader", () => ({
   LEADER_STALENESS_MS: 10 * 60_000,
   LEADER_HEARTBEAT_MS: 300_000,
 }));
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+
 const mockLeader = require("@/lib/services/leader");
 
 // ── Mock @/lib/db-utils (v3.23.x plan-limit breaker) ─────────────────────
@@ -310,7 +310,7 @@ jest.mock("@/lib/db-utils", () => {
     isPlanLimitBreakerOpen: jest.fn().mockReturnValue(false),
   };
 });
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+
 const mockDbUtils = require("@/lib/db-utils") as {
   isPlanLimitBreakerOpen: jest.Mock<boolean, []>;
 };
@@ -763,7 +763,7 @@ describe("SQLite backup fallback", () => {
 
     it("ignores a stale (previous-month) persisted ledger", async () => {
       await resetAndInit();
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       const prismaModule = require("@/lib/prisma");
       const originalKey = prismaModule.getIstDayKey;
 
@@ -877,7 +877,7 @@ describe("SQLite backup fallback", () => {
     });
 
     it("ignores stale (previous-day) persisted counts", async () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       const prismaModule = require("@/lib/prisma");
       const { dbErrorCounts } = await import("@/lib/prisma");
       const prev = { ...dbErrorCounts.counts };
@@ -3191,13 +3191,13 @@ describe("SQLite backup fallback", () => {
       // convention (see the real-WASM schema test above). The module-level
       // jest.mock("sql.js") is hoisted, so require("sql.js") reaches the mock
       // export incl. the __setMirrorExportBytes test control.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       const fs = require("fs") as typeof import("fs");
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       const os = require("os") as typeof import("os");
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       const path = require("path") as typeof import("path");
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+
       const sqlJs = require("sql.js") as unknown as {
         __setMirrorExportBytes: (bytes: Uint8Array | null) => void;
       };
