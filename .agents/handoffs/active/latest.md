@@ -15,7 +15,7 @@ branch: "fix/admin-ai-monitoring-defects"
 - **Headed Playwright audit** (admin, Chromium, 1440×900 + 375px) found: AI Monitoring called removed `/api/admin/decision/monitoring` → 4× 404 → no stats/tabs + raw 404 HTML in error banner; double-highlighted admin sidebar; wrong "Admin Utils" breadcrumb; stale model copy; duplicate `<main>` landmark; skeleton flash on 30s refresh (CLS ~0.10, deferred in TODO).
 - **Fixed** in `app/admin/utils/ai-monitoring/page.tsx`, `app/admin/layout.tsx`, `app/admin/utils/layout.tsx`, `app/admin/ai/page.tsx`; TODO audit section + session `.agents/sessions/2026-11-30-admin-ai-audit/`.
 - **Verified:** headed after = 0 console errors / 0 HTTP 4xx / `MAIN_LANDMARKS=1` / mobile overflow 0 / 2 passed; tsc clean; Jest 127/127 (1965+4); lint 0 errors; quickbuild 198/198. Dev server started for audit and killed after.
-- **Next:** commit + push + PR (user requested); merge/deploy user-controlled.
+- **Shipped:** commit `85c3820` + pushed + **PR #172** (pre-commit gates green). **Next:** merge/deploy user-controlled.
 
 ## Prior — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169) + Prisma P1001 + lint cleanup (PR #170)
 
