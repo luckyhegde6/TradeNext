@@ -6,6 +6,12 @@
 
 ## Rules for This Project
 
+### Netlify P1001: do not run `prisma migrate deploy` in build
+**Issue**: Netlify build fails P1001 `Can't reach database server at pooled.db.prisma.io:5432` during `migrate deploy`.
+**Root Cause**: build-time migration needs DB network reachability + correct direct URL; `prisma generate` + `next build` do not. Pooled `pooled.db.prisma.io` is for queries, not DDL; migrations need direct `DATABASE_URL`/`DIRECT_URL` (`postgres://...@db.prisma.io:5432/...?sslmode=require`) and reachable DB. Netlify env may be missing/wrong.
+**Fix**: Netlify `[build] command = "npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild"`; apply `npx prisma migrate deploy` separately with network access + verified `DATABASE_URL`/`DIRECT_URL`. `prisma.config.ts` uses `datasource.directUrl` when `DIRECT_URL` set. Not silent: separate step must run; prod tables can lag. `npx @prisma/prisma7@7` = `prisma7` bin `@prisma/prisma7@7.10.1`, installed CLI `prisma@7.10.1`; not the blocker.
+**Verify**: local `.env`: `npx prisma validate`, `npx prisma migrate status`, `npx prisma generate`, `npm run quickbuild`; don't print secrets; no `migrate deploy` without permission; remote preview on correct branch.
+
 ### 1. Prisma 7 + Prisma Accelerate on Netlify
 **Issue**: Build/runtime failing with database connection errors
 

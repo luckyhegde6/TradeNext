@@ -1,3 +1,13 @@
+### 2026-11-29 | Fix Netlify P1001 Netlify build (branch `fix/prisma-p1001-netlify-build`)
+
+**Request:** create fix branch + analyze/fix P1001 `Can't reach database server at pooled.db.prisma.io:5432` during `npx @prisma/prisma7@7 migrate deploy`; test locally with `.env`.
+**Root cause:** Netlify build-time `migrate deploy` requires DB network + correct direct URL; `prisma generate`+`next build` don't. Pooled `pooled.db.prisma.io` for queries, not DDL. Local `.env` `localhost` OK. `@prisma/prisma7@7`=`prisma7`@7.10.1; installed `prisma@7.10.1`; not blocker.
+**Change:** `netlify.toml` `[build] command` → `npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild`; removed `npx @prisma/prisma7@7 migrate deploy`. Apply migrations separately `npx prisma migrate deploy` w/ `DATABASE_URL`+`DIRECT_URL` direct `db.prisma.io`. `package.json build` unchanged. No schema/env/DB change.
+**Verified:** `npx prisma validate`; `npx prisma migrate status` 40 up-to-date; `npx @prisma/prisma7@7 migrate status`; `npx prisma generate`; `preserve-mirror` self-skip; `npm run quickbuild` **198/198**; `npx tsc --noEmit` clean; `npm run test` **127/127 (1965+4)**; `check-doc-sizes` OK. No migration applied. Not remote Netlify verified. No commit/deploy.
+**Docs:** v3.61.3 + `.agents/changelog/versions-v3.61.md` + Lesson + session `.agents/sessions/2026-11-29-prisma-p1001/`.
+
+---
+
 ### 2026-11-29 | Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169, docs-only)
 
 **Request:** reconsider SPEC 43 and SPEC 44 + session TODOs; run Playwright **headed** check; update TODOs; commit + push + update PR #169.

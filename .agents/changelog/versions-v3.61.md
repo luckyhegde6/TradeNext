@@ -61,3 +61,27 @@ Branch `feature/spec43-44-auth-otp-perf`, PR #169. **Dependency change** (user-c
 ## Honest scope
 - **The TS7 hard-block is removed. `npm run lint` now RUNS but is NOT green** (exit 1, **254 pre-existing findings**, not introduced by this change): `eslint.config.mjs` registers only `@next/next`+`react`+`react-hooks`(+`@typescript-eslint/parser`), NOT `@typescript-eslint` plugin / `tseslint.configs.recommended` → `Definition for rule '@typescript-eslint/*' was not found` on `eslint-disable` lines; `@typescript-eslint/no-var-requires` renamed `no-require-imports`; `import/no-default-export` (no `eslint-plugin-import`); react-hooks recommended-new `react-hooks/*`; real pre-existing code violations. **Making `npm run lint` green = separate eslint-config + code cleanup**, not part of the TS-version unblock. Lesson 176.
 - No app code changed. No schema. No env. No merge/deploy.
+
+---
+
+# v3.61.3 — Fix Netlify P1001: no `prisma migrate deploy` in Netlify build
+
+Branch `fix/prisma-p1001-netlify-build` from `origin/main`. **Config-only change; no app code; no schema; no env; no DB migration; no commit/deploy.**
+
+## Root cause
+`netlify.toml` `[build] command` ran `npx @prisma/prisma7@7 migrate deploy` first. On Netlify, `migrate deploy` must connect to PostgreSQL; P1001 `Can't reach database server at pooled.db.prisma.io:5432` failed the whole build before `prisma generate` / `next build`. `prisma generate` + `next build` do not need DB connectivity. The same local `.env` (`DATABASE_URL`/`DIRECT_URL` `localhost:5432`, 40 migrations, up to date) passed `npx prisma validate`, `npx prisma migrate status`, `npx @prisma/prisma7@7 migrate status`, `npx prisma generate`, and `npm run quickbuild` (198/198). `@prisma/prisma7@7` resolves to `@prisma/prisma7@7.10.1` bin `prisma7`; installed CLI is `prisma@7.10.1`. Not the blocker.
+
+## Fix (`netlify.toml`)
+- Removed `npx @prisma/prisma7@7 migrate deploy && ` from `[build] command`.
+- New command: `npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild` (`preserve-mirror` self-gates to `CONTEXT=production`, soft-fail; local run self-skips).
+- Migrations must be applied **separately** with `npx prisma migrate deploy` from a network-enabled CI step. Require `DATABASE_URL` set; `DIRECT_URL` for Prisma Postgres migrations; **direct `postgres://...@db.prisma.io:5432/...?sslmode=require` for DDL, not pooled `pooled.db.prisma.io`**; `prisma.config.ts` uses `datasource.directUrl` when `DIRECT_URL` is set. Verify Netlify env keys (not values); DB not paused; IP allowlist. Note: prod tables created by that separate step, not this build. **Not done here.**
+- `package.json` `npm run build` still runs `npx prisma migrate deploy`; unchanged. Netlify uses `netlify.toml` command.
+
+## Files
+`netlify.toml`; session `.agents/sessions/2026-11-29-prisma-p1001/{decisions,flow}.md`.
+
+## Verified
+`npx prisma validate` OK · `npx prisma migrate status` OK (`localhost:5432`, 40 migrations, up to date) · `npx @prisma/prisma7@7 migrate status` OK · `npx prisma generate` OK · `node scripts/predeploy/preserve-mirror.mjs` self-skips locally · `npm run quickbuild` **198/198** · `npx tsc --noEmit` **clean** · `npm run test` **127/127 (1965 passed + 4 skipped; inner baseline FAIL lines are fixtures; Jest passes)** · `node scripts/dev-checks/check-doc-sizes.mjs` OK. **No migration applied; no DB modified.**
+
+## Not done / risk
+Netlify production env (`DATABASE_URL`/`DIRECT_URL`) not inspected (no secrets). Build no longer self-applies migrations; pending production migrations must be run separately or prod tables may lag. Need remote Netlify preview on correct branch to confirm P1001 gone. No merge/deploy.

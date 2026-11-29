@@ -10,7 +10,7 @@ checkpoint: "spec43-44-reconsidered-todos-reset-playwright-headed-verified-docs-
 
 # Live Resume — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169)
 
-> Branch: `feature/spec43-44-auth-otp-perf`. PR #169 → `main`. **Docs-only this session; no app code/schema/packages/env change; no merge/deploy.**
+> Branch: `fix/prisma-p1001-netlify-build` (from `origin/main`). Previous PR #169 context retained. **Fix Netlify P1001; no app code/schema/packages/env change; no DB migration; no merge/deploy.**
 
 ## What this session did
 1. **Reconsidered Spec 43** (`.agents/specs/43-prediction-targets-analysis-mode.md` + plan 43) against repo + git → **DONE / closed**. Merged PR #156 (`6343f53`, `git merge-base --is-ancestor` true); `analysisMode` `"AI Targets"|"Prediction Targets"` in `prisma/schema.prisma` (DailyRecommendationStock / RecommendationTracker / SwingSignal) + SQLite mirror + push sinks; migration `*_add_analysis_mode*`; propagation; no `"AI targets off"` in `app/`; no-HOLD directional daily fallback; swing auto-prediction; per-stock mode; bounded perf backfill; Swing `LONG→BUY`/`SHORT→SELL`/`OBSERVE→HOLD`. Only **stale tracking** corrected.

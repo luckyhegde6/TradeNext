@@ -10,7 +10,7 @@ current_agent: "system"
 next_agent: "human"
 handoff_version: "1.1"
 last_updated: "2026-11-29"
-branch: "feature/spec43-44-auth-otp-perf"
+branch: "fix/prisma-p1001-netlify-build"
 pr: "https://github.com/luckyhegde6/TradeNext/pull/169"
 feature: "Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
 ```

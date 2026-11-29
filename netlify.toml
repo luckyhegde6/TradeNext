@@ -1,11 +1,15 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
 [build]
-  # Migrations run FIRST — quickbuild skips `prisma migrate deploy`, and without
-  # it prod tables (e.g. google_sheets_config/ledger) never get created. Then the
-  # predeploy guard (self-gates to CONTEXT=production; soft-fail), client regen,
-  # and the quickbuild.
-  command = "npx @prisma/prisma7@7 migrate deploy && node scripts/predeploy/preserve-mirror.mjs && npx prisma generate && npm run quickbuild"
+  # P1001: Netlify build runners cannot always reach the pooled Prisma Postgres
+  # host, so do NOT run `prisma migrate deploy` in build. `prisma generate` +
+  # `next build` need no DB connectivity. Apply migrations separately with
+  # `npx prisma migrate deploy` from a network-enabled CI step, using reachable
+  # DATABASE_URL + DIRECT_URL (direct db.prisma.io for DDL, not pooled.db.prisma.io).
+  # Keep the predeploy guard (self-gates to CONTEXT=production; soft-fail),
+  # client regen, and quickbuild. Prod tables are created by that separate
+  # `migrate deploy`, not this build step.
+  command = "npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild"
   publish = ".next"
   # Pin reproducible, lockfile-exact installs: `npm ci` deletes node_modules +
   # fresh-installs from package-lock.json (faster, no cache drift, no lock
