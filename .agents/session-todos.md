@@ -4,7 +4,8 @@
 - [x] **Fix:** `lib/services/ai/intelligence.ts` (sentinel filter, chain with primary, break-on-parse, same-model simplified retry, `sawQuotaExhausted`) + `intelligence-prompt.ts` (`parseAnalysisJson` guard). No schema/env/package changes.
 - [x] **Tests:** NEW `lib/__tests__/intelligenceFallback.test.ts` (6, TDD RED 5/1 → GREEN); targeted 42/42; full Jest **128/128 (1971+4)**; tsc clean; lint **0 errors / 89 warnings**; quickbuild **198/198**; doc-size OK. Live OpenRouter smoke confirmed sentinel shapes.
 - [x] **Docs:** v3.61.5 AGENTS/CHANGELOG/Primer/agent-memory/Lessons 178/HANDOFF/latest + session `.agents/sessions/2026-11-30-ad75661/` + NEW reusable `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md`.
-- [ ] **Pending:** commit + push + PR (user requested); merge/deploy user-controlled; post-deploy verify prod AI analysis returns generated (not 500) for a previously failing symbol.
+- [x] **Committed + pushed + PR #171** (`28a1dad`, user requested). Pre-commit checks passed (tsc-baseline OK, Jest OK, doc-size OK, secret/forbidden-pattern gates OK).
+- [ ] **Pending:** merge/deploy user-controlled; post-deploy verify prod AI analysis returns generated (not 500) for a previously failing symbol.
 
 ## Current (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 

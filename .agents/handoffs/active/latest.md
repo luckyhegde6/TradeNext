@@ -5,7 +5,7 @@ agent: "system"
 timestamp: "2026-11-29"
 status: "in_progress"
 priority: "medium"
-checkpoint: "ai-analysis-500-fallback-rca-fix-tests-docs-commit-pr-pending"
+checkpoint: "ai-analysis-500-fallback-rca-fix-tests-docs-commit-pr171"
 branch: "fix/ai-analysis-fallback-500"
 ---
 
@@ -15,7 +15,7 @@ branch: "fix/ai-analysis-fallback-500"
 - **RCA:** `directPrompt()` never throws — OpenRouter 429/404/402 return `"AI request failed (HTTP nnn)…"` sentinel strings. `getInvestmentIntelligence()` accepted the 429 string as AI content, `break`ed the fallback chain, then the simplified retry called `directPrompt(simplifiedPrompt)` with no config → global default model → 404 ZDR → `status:"failed"` → 500. Secondary: `modelFallbackChain()` no primary; parser default-fills `{"error":…}` into a fake analysis.
 - **Fix:** `lib/services/ai/intelligence.ts` + `lib/services/ai/intelligence-prompt.ts`; NEW `lib/__tests__/intelligenceFallback.test.ts` (6, TDD RED→GREEN); NEW `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` (user-requested reusable flow).
 - **Verified:** targeted 42/42 · full Jest 128 suites / 1971 pass / 4 skip / 0 fail · tsc clean · lint 0 errors / 89 warnings · quickbuild 198/198 · doc-size OK · live OpenRouter sentinel smoke. No schema/env/packages; no merge/deploy.
-- **Next:** commit + push + PR (user requested); merge/deploy remain user-controlled. Docs v3.61.5 + Lesson 178 + session `.agents/sessions/2026-11-30-ad75661/`.
+- **Shipped:** commit `28a1dad` + pushed + **PR #171** (pre-commit gates green). **Next:** merge/deploy remain user-controlled; verify prod AI analysis for a previously failing symbol after deploy. Docs v3.61.5 + Lesson 178 + session `.agents/sessions/2026-11-30-ad75661/`.
 
 ## Prior — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169) + Prisma P1001 + lint cleanup (PR #170)
 

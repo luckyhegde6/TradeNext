@@ -11,7 +11,7 @@ next_agent: "human"
 handoff_version: "1.1"
 last_updated: "2026-11-30"
 branch: "fix/ai-analysis-fallback-500"
-pr: "pending creation (AI analysis 500 fix)"
+pr: "https://github.com/luckyhegde6/TradeNext/pull/171"
 feature: "v3.61.5 — AI analysis 'Request failed (500)' fix: provider-error sentinel strings were accepted as AI answers so the model fallback chain never ran; now filtered, primary included, simplified retry on the answering model, parser rejects error envelopes. NEW .agents/workflows/bugfix/BUGFIX_WORKFLOW.md. No schema/env/packages; commit+PR requested, no merge/deploy. Prior: Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
 ```
 
