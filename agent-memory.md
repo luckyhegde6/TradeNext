@@ -1,3 +1,21 @@
+### 2026-11-29 | Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169, docs-only)
+
+**Request:** reconsider SPEC 43 and SPEC 44 + session TODOs; run Playwright **headed** check; update TODOs; commit + push + update PR #169.
+
+**Reconsideration (verified vs repo + git):** **Spec 43 DONE** — re-read spec/plan; merged PR #156 `6343f53` (`git merge-base --is-ancestor` true); `analysisMode` `"AI Targets"|"Prediction Targets"` in `prisma/schema.prisma` (DailyRecommendationStock L1435 / RecommendationTracker L1498 / SwingSignal L1579) + SQLite mirror + push sinks; migration `*_add_analysis_mode*`; no `"AI targets off"` in `app/`; no-HOLD directional daily fallback; swing auto-prediction; per-stock mode; bounded perf backfill; Swing `LONG→BUY`/`SHORT→SELL`/`OBSERVE→HOLD`. Only stale tracking → corrected `TODO.md` (Spec43 "pending approval"→done; `waitUntil:'commit'`→done, commit `7efa5d9`), `.agents/session-todos.md`, `HANDOFF.md`, `.agents/handoffs/active/latest.md`. **Spec 44 re-validated still GATED** — Prisma 8 `8.0.0-rc.34` planning done, no runtime/schema/dependency code; actual Prisma `^7.10.1`/installed `7.10.1`; blocked on human approval + Option A/B + non-prod rehearsal + freeze + no prod changes/installs/migrations. **Session TODOs reconsidered + rewritten** (carried-forward/blocked preserved; contradictions removed; PR #169 commits refreshed; lint/quickbuild states updated).
+
+**Versions corrected:** Prisma `README` badge 7.9.1→**7.10.1**. **TypeScript drift:** package `typescript ^7.0.2`, **installed TS 7.0.2**, `npx tsc` clean; docs said **5.9.3** → README + AGENTS → **TypeScript 7.0**. 
+
+**Playwright headed (verified):** `npx playwright test --headed --project=chromium --project=chromium-logged-out --project=Mobile*` on clean dev server **36 passed / 8 skipped / 0 failed** (44); first run on churned server 1 load-flaky + pattern skips; isolated `opens the templates panel` 2/2 + full `advanced-screener` **5/5** re-runs green; `ECONNRESET`/`MissingCSRF` server noise not failures. Dev server killed after.
+
+**Verification:** `npx tsc --noEmit` **clean** · `npm run test` **127/127 suites, 1965 passed + 4 skipped** · `npm run quickbuild` **198/198** (killed dev server first) · `node scripts/dev-checks/check-doc-sizes.mjs` **OK**.
+
+**Finding / blocked:** `npm run lint` **BLOCKED pre-existing** — `typescript-eslint@8.74.0 does not support TS 7.0`; package `overrides` pin TS 5.9.3 for typescript-eslint but `node_modules` not reconciled; fix = permission-gated `npm ci` OR separate dependency change; **not** introduced here. **Lesson 176** + v3.61.1 + CHANGELOG + Primer + HANDOFF + latest.md. **No app code changed; no schema/packages/env; no merge/deploy.**
+
+**PR #169:** docs committed + pushed; PR body updated; **merge/deploy remain user-only.**
+
+---
+
 ### 2026-11-29 | OTP login timeout + function crash + Spec 43 perf mapping
 
 **Request:** Create branch from main; implement item 1 (OTP login), start Spec 43/44 work, load to session TODOs; check env via Netlify MCP/CLI and Prisma Remote; debug pages timing out/crashing.

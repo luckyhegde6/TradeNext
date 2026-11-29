@@ -9,21 +9,22 @@ status: "in_progress"
 current_agent: "system"
 next_agent: "human"
 handoff_version: "1.1"
-last_updated: "2026-11-15T17:35:00Z"
-feature: "Spec 43 (v3.58.0) prediction targets & analysisMode on feature/spec-43-prediction-targets: per-stock AI/Prediction targets across Swing+Daily (schema+migration, mirror/push sinks, fallback/agents, services/APIs/UI, Telegram/exports/Sheets, bounded perf backfill). Gates: targeted Jest 174/174, lint 0 errors, tsc 46 baseline-aware, doc budget OK, quickbuild 202/202. Spec 43 commit requested by user (pending in this session). Post-commit sequence: Track 1 outbound notification tracking, Track 2/3 unified notifications + admin UI/history, Track 4 sync prepare-for-deploy with worker_tasks + workers visibility fix."
-``
+last_updated: "2026-11-29"
+branch: "feature/spec43-44-auth-otp-perf"
+pr: "https://github.com/luckyhegde6/TradeNext/pull/169"
+feature: "Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
+```
 
-## Handoff Required?
+## Current State (reconsidered 2026-11-29; see `.agents/session-todos.md` + `.agents/changelog/versions-v3.61.md` v3.61.1)
 
-**CURRENT — Spec 42 on `feature/spec-42-durable-worker-cron-v2`.** PR #154 merged 2026-11-07 (merge a5daee935f4ef7740d4f8d4d10f6131414d7449e); latest main at branch creation is 10337d956cafc943c3e97f73121e1038330d86af. A clean v2 branch was created directly from latest main. Revised Spec 42 + Plan 42 contain production findings, solutions, acceptance criteria and detailed phase-by-phase implementation plan. Existing worker docs now describe the target standalone Netlify Scheduled/Background Functions model. Reapplied optional failOpen=false to leader acquire/renew/heartbeat and added tests. Remaining: safe fencing/lease expiry and durable task checkpoint schema decision; function handlers + WORKER_DISPATCH_SECRET; bounded runner; Daily Recommendations checkpointing (25–35m > 15m platform limit); Netlify instrumentation split; DB Health timeline; comprehensive tests and all required gates. No merge/deploy or production secret configuration.
-
-**Branch cleanup:** earlier `feature/spec-42-durable-worker-cron` was a preliminary branch; `feature/spec-42-durable-worker-cron-pr154` was based on pre-merge PR head. Both superseded by v2. They have not been deleted; current GitHub connector does not expose branch deletion. Delete via GitHub UI/API after v2 is pushed and verified.
+- **Spec 43 (`.agents/specs/43-*`, plan 43): DONE.** Merged PR #156 (`6343f53`); `analysisMode` schema/mirror/sinks/propagation; no "AI targets off"; no-HOLD directional fallback; swing auto-prediction; bounded perf backfill; Swing status align. Nothing to re-execute. Stale tracking corrected in `TODO.md`/`session-todos`/`HANDOFF`/`latest.md`.
+- **Spec 44 (`.agents/specs/44-*`, plan 44): PLANNING DONE, IMPLEMENTATION GATED.** Prisma `7.10.1` → `8.0.0-rc.34`; no runtime/schema/dependency change; blocked on human approval + Option A vs B + non-prod rehearsal + freeze + no prod changes/installs/migrations + PR-only. Keep Phase 0 analysis-only. (Spec 44 ≠ TypeScript; TS is `7.0.2`.)
+- **Spec 42 (durable worker/cron) NOT implemented** in current code — v3.60.0 removed standalone Netlify Scheduled/Background worker chain + `WORKER_DISPATCH_SECRET`; worker/task/cron **in-process on Node.js**. Spec 42 doc remains a draft; old `WORKER_DISPATCH_SECRET`/`feature/spec-42-*` notes are stale.
+- **Session TODOs:** reconsidered + rewritten `.agents/session-todos.md`; blocked/carried-forward preserved; PR #169 refreshed; `TODO.md` corrected.
+- **No WORKER_DISPATCH_SECRET** required (removed). No prod env change in this session.
 
 ## Verification and safety
 
-- All checks passed: npm run test (2144 pass / 4 skip / 0 fail), npx tsc --noEmit (0 production errors), npm run lint (0 errors), npm run quickbuild (202/202 pages).
-- No schema/migration, package or env changes (no-schema-change approach approved by user).
-- No commit/push/PR yet — ready for user to commit/push/create PR.
-- No merge or production deployment. User controls merge/deploy.
-- WORKER_DISPATCH_SECRET not configured — must be set in Netlify dashboard before deploy.
-- See `.agents/handoffs/active/latest.md` and `.agents/session-todos.md` for details.
+- `npx tsc --noEmit` **clean** · `npm run test` **127/127 (1965 passed + 4 skipped)** · `npm run quickbuild` **198/198** · Playwright **headed 36 passed / 8 skipped / 0 failed** · doc-size **OK**. **`npm run lint` BLOCKED pre-existing** (`typescript-eslint@8.74.0` vs **TypeScript 7.0.2**; `npm ci` reconcile needs permission; Lesson 176).
+- No schema/migration, package or env changes. **No merge or production deployment; user controls merge/deploy.** Commit/push/PR-update on explicit user request (PR #169).
+- See `.agents/handoffs/active/latest.md` and `.agents/session-todos.md`.

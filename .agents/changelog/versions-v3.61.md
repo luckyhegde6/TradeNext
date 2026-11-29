@@ -19,3 +19,27 @@ Branch `feature/spec43-44-auth-otp-perf` (from `main@8e1be88`).
 
 ## Not done
 No Netlify env change (pooled URL not available), no deploy, no Spec 44 implementation beyond Phase 0. AI Analysis root cause needs its own log window. Lesson 175.
+
+---
+
+# v3.61.1 — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only)
+
+Branch `feature/spec43-44-auth-otp-perf`, PR #169. **No app/schema/package/env change.**
+
+## Reconsideration
+- **Spec 43 (`.agents/specs/43-*.md` + plan 43):** re-read + verified against repo/git. **DONE**: merged PR #156 (`6343f53`, `git merge-base --is-ancestor` true); `analysisMode` `"AI Targets"|"Prediction Targets"` nullable string in `prisma/schema.prisma` `DailyRecommendationStock`/`RecommendationTracker`/`SwingSignal` + SQLite mirror + push sinks; migration `*_add_analysis_mode*`; propagation (lib/services ~72 refs, app ~22, sqlite ~11); no `"AI targets off"` in `app/`; no-HOLD directional daily fallback; swing auto-prediction; per-stock mode; bounded perf backfill; Swing `LONG→BUY`/`SHORT→SELL`/`OBSERVE→HOLD`. Only **stale tracking** corrected. `TODO.md` "IMPLEMENTATION AWAITING USER APPROVAL" → **done/merged**; `waitUntil:'commit'` e2e guard (commit `7efa5d9`, `e2e/navigation.spec.ts`) → done; `.agents/session-todos.md` contradictions cleaned; `HANDOFF.md` + `.agents/handoffs/active/latest.md` stale pre-merge notes corrected.
+- **Spec 44 (`.agents/specs/44-*.md` + plan 44):** re-read + verified. **PLANNING DONE; IMPLEMENTATION GATED**. Prisma **8.0.0-rc.34** target; no runtime/schema/dependency code; blocked on human approval + Option A vs B + non-prod rehearsal + freeze + no prod changes/installs/migrations + PR-only. Keep Phase 0 analysis-only.
+- **Versions corrected:** actual Prisma `^7.10.1`/installed `7.10.1` (README badge was 7.9.1); `README` Prisma→7.10.1. **TypeScript drift found + corrected:** package `typescript ^7.0.2`, **installed TS 7.0.2**, `npx tsc` clean; docs said TS 5.9.3 → README/AGENTS → TypeScript 7.0. Spec 44 is **Prisma 8**, not TS.
+- **Session TODOs (`.agents/session-todos.md`):** current section rewritten accurate; older sections kept; **all blocked/carried-forward items preserved** (nothing dropped silently); Spec 43 duplicates removed; `lint blocked` + `quickbuild pending` updated; PR #169 commit list refreshed.
+
+## Finding
+`npm run lint` **BLOCKED pre-existing**: `typescript-eslint@8.74.0 does not support TS 7.0`. package.json `overrides` pin TS 5.9.3 for typescript-eslint but installed `node_modules` not reconciled; fix = permission-gated `npm ci` (reconcile overrides) **or** separate dependency change (pin `typescript` to a typescript-eslint-supported major / upgrade typescript-eslint) — **not** part of this session; not caused by these edits. Lesson 176.
+
+## Evidence (this session, fresh)
+- `npx tsc --noEmit` **clean**.
+- `npm run test` **127/127 suites; 1965 passed + 4 skipped** (inner script unit-test FAIL lines are fixtures; Jest passes).
+- `npm run quickbuild` **198/198**, kill dev server first; `node scripts/dev-checks/check-doc-sizes.mjs` **OK**.
+- **Playwright headed**: `npx playwright test --headed --project=chromium --project=chromium-logged-out --project=Mobile*` on clean server **36 passed / 8 skipped / 0 failed** (44); first run on churned server 1 load-flaky + pattern skips; isolated `opens the templates panel` 2/2 + full `advanced-screener` 5/5 re-runs green; `ECONNRESET`/`MissingCSRF` server noise not test failures. `npx tsc --noEmit` re-clean after.
+
+## Not done
+No commit content beyond docs/todos/version-strings; no `npm run lint` green (pre-existing TS7); no `npm ci`; no Spec 44; no schema/packages/env; **no merge/deploy**. Pre-commit hook may re-run Jest/quickbuild; commit content is docs-only.
