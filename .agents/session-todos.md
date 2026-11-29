@@ -1,3 +1,11 @@
+## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; commit + PR requested)
+
+- [x] Headed Playwright audit of `/admin/ai` + `/admin/utils/ai-monitoring` (admin login, 1440×900 + 375px, screenshots + console/network). Defects written to `TODO.md`.
+- [x] Fixed critical: removed dead `/api/admin/decision/monitoring` calls/UI; sanitized error text (no raw HTML); silent 30s auto-refresh. Re-verified headed: stats/tabs render, 0 console errors, 0 HTTP 4xx.
+- [x] Fixed admin sidebar double-highlight + utils breadcrumb prefix bugs (exact/longest-prefix), duplicate `<main>` landmark (→ `<div>`), stale model copy (derived from config).
+- [x] Verification: `npx tsc --noEmit` clean · `npm run test` **127/127 (1965+4)** · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · headed 2 passed / 0 console errors / 0 HTTP 4xx.
+- [ ] Pending: commit + push + PR; merge/deploy user-controlled. Deferred in TODO: CLS ~0.10 (reserved-height skeletons), no dark-mode toggle in app.
+
 ## Current (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 
 - [x] **Fix P1001:** `netlify.toml` no `prisma migrate deploy` in Netlify build; `npx prisma generate && preserve-mirror && quickbuild`. Separate `npx prisma migrate deploy` with `DATABASE_URL`+`DIRECT_URL`. Local `.env` validate/status/generate/quickbuild green; tsc clean; Jest 127/127. No schema/env/DB change.

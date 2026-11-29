@@ -6,6 +6,8 @@
 
 ## Last Updated
 
+2026-11-30 — **Admin AI UX audit + fixes (branch `fix/admin-ai-monitoring-defects`, v3.62.0)**: headed Playwright uncovered AI Monitoring calling removed `/api/admin/decision/monitoring` (404 → dead page + raw HTML in error banner); dead decision UI removed, errors sanitized, auto-refresh silent. Admin sidebar double-highlight + breadcrumb prefix bugs fixed; nested `<main>` → `<div>`; stale model copy derived from config. TODO audit section + session folder. Headed 2 passed / 0 console errors / 0 HTTP 4xx; tsc clean · Jest **127/127 (1965+4)** · lint 0 errors · quickbuild **198/198**. No merge/deploy. Lesson 179.
+
 2026-11-30 — **Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)**: register `@typescript-eslint`; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; fix `react-hooks/static-components`, `preserve-manual-memoization`, `refs`, `set-state-in-render`, `purity`, `import/no-default-export`; `eslint --fix` + whitespace. `npm run lint` **0 errors / 89 warnings** exit 0; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise; initial webServer timeout retried green. No PII/secrets; no schema/env. v3.61.4.
 
 2026-11-29 — **Fix Netlify P1001 (branch `fix/prisma-p1001-netlify-build`)**: `netlify.toml` no longer runs `prisma migrate deploy` in build; `npx prisma generate && preserve-mirror && quickbuild` only. Migrations separate with `npx prisma migrate deploy` + reachable `DATABASE_URL`/`DIRECT_URL` (direct `db.prisma.io`, not pooled `pooled.db.prisma.io`). Local `.env` `migrate status` OK; `prisma generate`+quickbuild **198/198**; `npx tsc` clean; Jest **127/127 (1965+4)**. No schema/env/DB change; no commit/deploy. v3.61.3.
@@ -20,7 +22,7 @@
 
 ## Current Status
 
-- **Branch:** `feature/spec43-44-auth-otp-perf` (OTP/crash/perf fixes; no commit/merge/deploy by agent). `main` remains v3.60.0 fix; user deploys.
+- **Branch:** `fix/admin-ai-monitoring-defects` (v3.62.0 admin AI UX fixes; commit/PR requested, no merge/deploy). `main` at `ad75661`. Parallel open PR #171 holds the AI-analysis 500 fix.
 - **Spec 43:** spec/plan approved; implementation present (schema+migration, persistence, fallback/agents, daily+swing propagation, APIs/UI, Telegram/exports/Sheets, perf backfill) + targeted verification green.
 - **Next (approved sequence):** commit Spec 43, then Track 1 (outbound notification tracking) → Track 2/3 (unified notifications + admin UI/history) → Track 4 (sync prepare-for-deploy with `worker_tasks` + workers visibility fix) with PR screenshots.
 - **Blocked/carry-forward:** user must merge/deploy the v3.60.0 fix to recover prod 500 (agent does not deploy); verify prod HTTP 200 + function logs after deploy; S2 prod Prisma-Remote diagnostics; no merge/deploy without explicit request.

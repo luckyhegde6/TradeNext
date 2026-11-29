@@ -1,3 +1,10 @@
+### 2026-11-30 | Admin AI Agents + AI Monitoring headed UX audit & fixes (branch `fix/admin-ai-monitoring-defects`, v3.62.0)
+
+**Request:** headed Playwright verification of AI Agents + AI Monitoring; note defects in TODO; fix them.
+**Found (visual + network evidence):** AI Monitoring called removed `/api/admin/decision/monitoring` (4× 404) → `Promise.all` rejected → no stats/tabs and a red banner with the raw Next 404 HTML document; admin sidebar highlighted Dashboard + AI Agents; utils breadcrumb said "Admin Utils"; `/admin/ai` claimed stale default model "openrouter/free" and 2 built-ins (actual 3); two nested `<main>` landmarks; 30s auto-refresh flashed skeletons (CLS ~0.10, deferred to TODO).
+**Fix:** monitoring dead decision UI/fetches removed + error text sanitized + silent auto-refresh; exact/longest-prefix active nav and breadcrumb; admin content wrappers `<div>`; model copy derived from config.
+**Verified:** headed Chromium before/after (screenshots, `0 console errors`, `0 HTTP 4xx`, `MAIN_LANDMARKS=1`, 375px overflow 0, 2 passed) · `npx tsc --noEmit` clean · Jest **127 suites / 1965 pass / 4 skip / 0 fail** · lint **0 errors / 89 warnings** · quickbuild **198/198** · doc-size OK. No schema/env/packages; no merge/deploy. Docs: v3.62.0 AGENTS/CHANGELOG/Primer/Lessons 179/HANDOFF/latest/session-todos/TODO + session `.agents/sessions/2026-11-30-admin-ai-audit/`.
+
 ### 2026-11-30 | Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)
 
 **Request:** run tests + verify UI/UX; update docs with no PII/secrets; commit + push + update PR.
