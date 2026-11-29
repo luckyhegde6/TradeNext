@@ -2,7 +2,7 @@
 
 - [x] **Fix P1001:** `netlify.toml` no `prisma migrate deploy` in Netlify build; `npx prisma generate && preserve-mirror && quickbuild`. Separate `npx prisma migrate deploy` with `DATABASE_URL`+`DIRECT_URL`. Local `.env` validate/status/generate/quickbuild green; tsc clean; Jest 127/127. No schema/env/DB change.
 - [x] **Lint cleanup:** `@typescript-eslint` registered; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; `react-hooks/static-components`/`preserve-manual-memoization`/`refs`/`set-state-in-render`/`purity` + `import/no-default-export` fixed; `eslint --fix` + whitespace. `npm run lint` **0 errors / 89 warnings** exit 0; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise. **No PII/secrets added; no `.env*` staged; no secret values printed.**
-- [ ] **Committed + pushed + PR #170 updated** (`fix/prisma-p1001-netlify-build`, user request). No merge/deploy.
+- [x] **Committed + pushed + PR #170 updated** (`fix/prisma-p1001-netlify-build`, user request). No merge/deploy.
 - [ ] **Remaining:** verify remote Netlify preview on `fix/prisma-p1001-netlify-build`; verify Netlify `DATABASE_URL`/`DIRECT_URL` (no secrets); run `npx prisma migrate deploy` separately if pending prod migrations; fix `react-hooks/set-state-in-effect`/`immutability` later or `--max-warnings=0` still fails; merge/deploy user-only.
 
 ## Previous (2026-11-29 — branch `feature/spec43-44-auth-otp-perf` — OTP login timeout + Spec 43/44 work + PR #169)
