@@ -25,6 +25,6 @@ feature: "Spec 43/44 reconsideration + session-TODO reset + Playwright headed ve
 
 ## Verification and safety
 
-- `npx tsc --noEmit` **clean** · `npm run test` **127/127 (1965 passed + 4 skipped)** · `npm run quickbuild` **198/198** · Playwright **headed 36 passed / 8 skipped / 0 failed** · doc-size **OK**. **`npm run lint` BLOCKED pre-existing** (`typescript-eslint@8.74.0` vs **TypeScript 7.0.2**; `npm ci` reconcile needs permission; Lesson 176).
+- `npx tsc --noEmit` **clean** (TS **5.9.3**) · `npm run test` **127/127 (1965 passed + 4 skipped)** · `npm run quickbuild` **198/198** · Playwright **headed 36 passed / 8 skipped / 0 failed** · doc-size **OK**. **`npm run lint` TS7 hard-block FIXED** — `typescript` pinned **5.9.3** + `npm install`; `typescript-eslint@8.74.0` peer `<6.1.0`; BUT `npm run lint` **not green**: 254 pre-existing (`eslint.config.mjs` doesn't register `@typescript-eslint` plugin + react-hooks recommended + `import/no-default-export` + code); separate cleanup. Lesson 176.
 - No schema/migration, package or env changes. **No merge or production deployment; user controls merge/deploy.** Commit/push/PR-update on explicit user request (PR #169).
 - See `.agents/handoffs/active/latest.md` and `.agents/session-todos.md`.

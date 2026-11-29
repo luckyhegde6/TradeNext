@@ -43,3 +43,21 @@ Branch `feature/spec43-44-auth-otp-perf`, PR #169. **No app/schema/package/env c
 
 ## Not done
 No commit content beyond docs/todos/version-strings; no `npm run lint` green (pre-existing TS7); no `npm ci`; no Spec 44; no schema/packages/env; **no merge/deploy**. Pre-commit hook may re-run Jest/quickbuild; commit content is docs-only.
+
+---
+
+# v3.61.2 — Fix `npm run lint` TS7 block: pin `typescript` 5.9.3 (Lesson 176)
+
+Branch `feature/spec43-44-auth-otp-perf`, PR #169. **Dependency change** (user-chosen): `"typescript": "^7.0.2"` → **`"typescript": "5.9.3"`** + `npm install` (package-lock regenerated; `prisma generate` postinstall re-ran). 
+
+## What changed
+- `package.json` `typescript` pinned to `5.9.3`; package-lock reconciled.
+- Root cause: `typescript-eslint@8.74.0` peer `typescript >=4.8.4 <6.1.0` vs installed TS7.0.2; **no typescript-eslint stable/prerelease supports TS 7.0.2** (`npm view typescript-eslint version` = `8.74.0` latest stable; `8.74.1-alpha.*` still `<6.1.0`; `@typescript-eslint/typescript-estree` `@typescript/native` peer wants TS7.1, not 7.0.2). "Upgrade typescript-eslint" can't fix it. package.json `overrides` (TS5.9.3 for typescript-eslint) were never applied in `node_modules`. Fix = pin TS to a supported major (user choice: global TS5.9.3; also removes TS7-native binaries, relevant to Spec 45 Netlify 250MB).
+- Version docs corrected back to **TypeScript 5.9.3** (v3.61.1 had briefly said TS7.0.2): `README`, `AGENTS.md`. Prisma stays `^7.10.1`. Spec 44 ≠ TS.
+
+## Verified (fresh)
+`npx tsc --version` **5.9.3** · `npx tsc --noEmit` **clean** · `npm ls typescript` **no invalid** · `npm run test` **127/127 (1965 passed + 4 skipped)** · `npm run quickbuild` **198/198** · `node scripts/dev-checks/check-doc-sizes.mjs` OK.
+
+## Honest scope
+- **The TS7 hard-block is removed. `npm run lint` now RUNS but is NOT green** (exit 1, **254 pre-existing findings**, not introduced by this change): `eslint.config.mjs` registers only `@next/next`+`react`+`react-hooks`(+`@typescript-eslint/parser`), NOT `@typescript-eslint` plugin / `tseslint.configs.recommended` → `Definition for rule '@typescript-eslint/*' was not found` on `eslint-disable` lines; `@typescript-eslint/no-var-requires` renamed `no-require-imports`; `import/no-default-export` (no `eslint-plugin-import`); react-hooks recommended-new `react-hooks/*`; real pre-existing code violations. **Making `npm run lint` green = separate eslint-config + code cleanup**, not part of the TS-version unblock. Lesson 176.
+- No app code changed. No schema. No env. No merge/deploy.
