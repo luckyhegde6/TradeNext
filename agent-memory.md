@@ -1,3 +1,10 @@
+### 2026-11-30 | Daily Recommendations all-HOLD UX (v3.62.0)
+
+**Request:** explain why admin run `completed/100 AI-analyzed` did not match public `/recommendations` (`0 Buy/100 Hold/Showing 0 of 0`); update UI/UX if needed.
+**RCA (read-only DB queries):** latest run row `aiProcessed=100` but its 100 Prisma stock rows still had null verdict/confidence/analysisMode/aiSuccess — pre-AI rows not yet pushed from the per-instance SQLite mirror (6h leader-gated outbox; drained at 07:10 UTC with 11538 rows, after which API served 32 BUY/68 SELL). Public API maps null→HOLD, so missing verdicts looked like a real all-HOLD day in page + Telegram.
+**Fix:** `DailyPicksTab.tsx` renders an amber `no-actionable-notice` with HOLD count and one-click "View HOLDs"; omitted the misleading "showing 0 after filters" line for all-HOLD runs. New `DailyPicksTab.test.tsx` (2 tests) + headed Playwright visual check (mocked all-HOLD payload) passed.
+**Verified:** tsc clean · Jest 128 suites / 1967 pass / 4 skip / 0 fail · lint 0 errors · quickbuild 198/198. No DB writes, no schema/env/packages. Pending (needs design/approval): durable Prisma writes without 6h lag; stop null→HOLD fabrication.
+
 ### 2026-11-30 | Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)
 
 **Request:** run tests + verify UI/UX; update docs with no PII/secrets; commit + push + update PR.

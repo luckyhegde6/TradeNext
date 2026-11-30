@@ -4,6 +4,11 @@
 
 ## Quick Reference
 
+### Daily Recommendations audit — 2026-11-30 (admin run vs public `/recommendations`)
+- [x] **RCA:** admin run `9b217d53` (30 Nov 08:51 IST) reports `completed / aiProcessed=100`, but its 100 `DailyRecommendationStock` rows in Prisma still have `aiRecommendation=null, confidence=null, analysisMode=null, aiSuccess=false, tokens=0` (read-only DB query). The public API maps `null → "HOLD"` (`app/api/recommendations/route.ts:189-190`), so the page/Telegram summary shows `0 Buy / 100 Hold` and `Showing 0 of 0`. Older runs that were pushed correctly show explicit HOLD verdicts; the 30 Nov AI results lived in the SQLite mirror and had not reached Prisma yet (6h outbox push / per-instance mirror). Dev-server log confirms `Outbox drained on resync tick, synced=11538, failed=0` at 07:10 UTC; after that the public API served `32 BUY / 68 SELL` from Prisma. **No DB writes performed by the agent.**
+- [x] **UI/UX fix:** all-HOLD runs now show an explicit amber notice ("No actionable BUY/SELL picks…", HOLD count, "View HOLDs" one-click expand) and the misleading "showing 0 after filters" line is omitted when there are no actionable picks. New `DailyPicksTab.test.tsx` + headed Playwright visual check (mocked all-HOLD payload) green.
+- [ ] **Pending (needs separate design/approval):** make AI results durable in Prisma without waiting for the 6h SQLite→Prisma outbox (per-instance mirror/leader gap); stop mapping missing verdicts to a fabricated "HOLD" in the API contract.
+
 Current branch — **`feature/spec43-44-auth-otp-perf`** (PR #169). Spec 43 merged; Spec 44=Phase 0 only. Local Docker DB + dev verified; headed Playwright nav 8/8, alerts + Google Sheets specs green after the wait fix. No merge/deploy without explicit user request.
 
 ### UI/UX audit — 2026-11-29 (headed Playwright, demo user, Chromium)

@@ -12,6 +12,12 @@
 **Fix**: Netlify `[build] command = "npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild"`; apply `npx prisma migrate deploy` separately with network access + verified `DATABASE_URL`/`DIRECT_URL`. `prisma.config.ts` uses `datasource.directUrl` when `DIRECT_URL` set. Not silent: separate step must run; prod tables can lag. `npx @prisma/prisma7@7` = `prisma7` bin `@prisma/prisma7@7.10.1`, installed CLI `prisma@7.10.1`; not the blocker.
 **Verify**: local `.env`: `npx prisma validate`, `npx prisma migrate status`, `npx prisma generate`, `npm run quickbuild`; don't print secrets; no `migrate deploy` without permission; remote preview on correct branch.
 
+### All-HOLD day can be missing verdicts, not a real analysis outcome
+**Issue**: admin daily-recommendation run showed `completed / 100 AI-analyzed` while public `/recommendations` and Telegram showed `0 Buy / 100 Hold / Showing 0 of 0`.
+**Root Cause**: read-only DB query found the run's 100 Prisma stock rows still had null verdict/confidence/analysisMode/aiSuccess — pre-AI rows delayed by the per-instance SQLite→Prisma outbox push (drained later, 11538 rows). `app/api/recommendations/route.ts` maps null→HOLD, turning missing data into a believable all-HOLD day.
+**Fix**: Today's Picks now shows an explicit "No actionable BUY/SELL picks" notice with HOLD count and a one-click "View HOLDs" expander; the misleading "showing 0 after filters" line is omitted when there are no actionable picks.
+**Verify**: component test + headed Playwright (mocked all-HOLD payload); tsc clean, Jest 128/128 (1967+4), lint 0 errors, quickbuild 198/198. Detail `.agents/changelog/versions-v3.62.md`.
+
 ### 1. Prisma 7 + Prisma Accelerate on Netlify
 **Issue**: Build/runtime failing with database connection errors
 

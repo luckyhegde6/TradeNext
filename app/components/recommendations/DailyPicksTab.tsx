@@ -258,7 +258,29 @@ export default function DailyPicksTab({
           {holdStocks.length > 0 && (
             <> &bull; <span className="text-gray-400">{holdStocks.length} Hold</span></>
           )}
-          &bull; showing {processedStocks.length} after filters
+          {actionableStocks.length > 0 && <> &bull; showing {processedStocks.length} after filters</>}
+        </div>
+      )}
+
+      {/* All-HOLD runs are not an error: explain why the grid is empty and put
+          the HOLD list one click away instead of a hidden collapsed footer. */}
+      {stocks.length > 0 && actionableStocks.length === 0 && (
+        <div
+          className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+          data-testid="no-actionable-notice"
+        >
+          <p className="font-medium">No actionable BUY/SELL picks in this run</p>
+          <p className="mt-1 text-amber-200/80">
+            All {holdStocks.length} analysed stocks were marked HOLD. HOLDs are kept for History &amp;
+            Performance — they are not trade suggestions.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowHolds(true)}
+            className="mt-2 rounded border border-amber-400/40 px-2.5 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-400/10"
+          >
+            View HOLDs ({holdStocks.length})
+          </button>
         </div>
       )}
 
