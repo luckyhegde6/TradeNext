@@ -15,7 +15,7 @@ branch: "fix/openrouter-integration-audit"
 - Four approved workstreams from live docs/API audit: model catalog refreshed (default `openrouter/free` per user decision), screener tool prompt/route fixed, `session_id` + real OpenRouter usage/generation audit, opt-in reasoning/server-tools/JSON-healing flags. Spec + plan 45.
 - OpenRouter MCP added globally per official guide; status `needs authentication` — user must run `/mcps` → openrouter → Authenticate.
 - Verified: tsc clean · Jest 131/131 (1978+4) · lint 0 errors · quickbuild 198/198 · live default call 429 not 404. Commits `ca35855`, `9c35f42`, `090d2c1`, `bf1c75c`.
-- Next: docs commit + push + PR; merge/deploy user-controlled. Account has no credits — leave billable web tools off until funded.
+- Shipped: docs + push + **PR #173** (stacked on #172). Next: merge/deploy user-controlled; user must authenticate OpenRouter MCP via `/mcps`; account has no credits — leave billable web tools off until funded.
 
 ## Prior — Admin AI UX audit/fixes (v3.62.0) + PR #169/#170
 

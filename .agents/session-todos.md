@@ -3,7 +3,8 @@
 - [x] OpenRouter MCP added globally per official OpenCode guide; `opencode mcp list` → `needs authentication` (user action: `/mcps` → Authenticate).
 - [x] Spec/plan 45 + four TDD workstreams: model catalog/default `openrouter/free`; screener tools; session_id + real usage audit; opt-in features.
 - [x] Gates: tsc clean · Jest **131/131 (1978+4)** · lint 0 errors · quickbuild **198/198** · pre-commit green on each commit.
-- [ ] Pending: docs commit + push + PR; merge/deploy user-controlled. Account has no credits → leave `AI_SERVER_TOOLS` web tools off until funded.
+- [x] Docs + push + **PR #173** (stacked on PR #172) — pre-commit gates green.
+- [ ] Pending: merge/deploy user-controlled; OpenRouter MCP OAuth sign-in (`/mcps`); account has no credits → leave `AI_SERVER_TOOLS` web tools off until funded.
 
 ## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; PR #172)
 
