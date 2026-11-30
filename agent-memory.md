@@ -1,3 +1,10 @@
+### 2026-11-30 | Daily picks BUY/SELL only (spec/plan 46, v3.62.0)
+
+**Request:** user rejected the explanatory "no actionable picks" notice (PR #174 closed) — daily recommendations must produce BUY/SELL, no HOLD.
+**RCA:** `recommendation-agent` mapped any AI HOLD/invalid verdict to HOLD with `success:true`; historic rows and UI/Telegram then showed HOLDs.
+**Fix:** prompt requires BUY/SELL only; `analyzeBatch` replaces HOLD with `calculateFallbackRecommendation` + `analysisMode="Prediction Targets"` + audit error; Today's Picks filters to BUY|SELL and drops HOLD section + Hold summary card.
+**Verified:** TDD red→green (agent suite 42/42, new no-HOLD component test), headed Playwright mock → 2 cards / 0 HOLD mentions; tsc clean, Jest 128 suites / 1967 pass / 4 skip / 0 fail, lint 0 errors, quickbuild 198/198. No DB writes/schema/env/packages. Docs v3.62.0 + spec/plan 46 + session. Outbox lag/null→HOLD API mapping tracked separately.
+
 ### 2026-11-30 | Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)
 
 **Request:** run tests + verify UI/UX; update docs with no PII/secrets; commit + push + update PR.

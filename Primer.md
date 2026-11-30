@@ -6,6 +6,8 @@
 
 ## Last Updated
 
+2026-11-30 — **Daily Recommendations BUY/SELL only (v3.62.0, spec/plan 46)**: AI HOLD/invalid verdict → directional prediction target (`Prediction Targets`); prompt forbids HOLD; Today's Picks drops HOLD section + card. TDD + headed Playwright (0 HOLD mentions). tsc clean · Jest **128/128 (1967+4)** · lint 0 errors · quickbuild **198/198**. No schema/env/packages; no merge/deploy. Lesson 182.
+
 2026-11-30 — **Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)**: register `@typescript-eslint`; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; fix `react-hooks/static-components`, `preserve-manual-memoization`, `refs`, `set-state-in-render`, `purity`, `import/no-default-export`; `eslint --fix` + whitespace. `npm run lint` **0 errors / 89 warnings** exit 0; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise; initial webServer timeout retried green. No PII/secrets; no schema/env. v3.61.4.
 
 2026-11-29 — **Fix Netlify P1001 (branch `fix/prisma-p1001-netlify-build`)**: `netlify.toml` no longer runs `prisma migrate deploy` in build; `npx prisma generate && preserve-mirror && quickbuild` only. Migrations separate with `npx prisma migrate deploy` + reachable `DATABASE_URL`/`DIRECT_URL` (direct `db.prisma.io`, not pooled `pooled.db.prisma.io`). Local `.env` `migrate status` OK; `prisma generate`+quickbuild **198/198**; `npx tsc` clean; Jest **127/127 (1965+4)**. No schema/env/DB change; no commit/deploy. v3.61.3.

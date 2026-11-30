@@ -185,7 +185,6 @@ const [latestRunInfo, setLatestRunInfo] = useState<LatestRunInfo | null>(null);
 
   // Summary stats
   const buyCount = stocks.filter(s => s.aiRecommendation === "BUY").length;
-  const holdCount = stocks.filter(s => s.aiRecommendation === "HOLD").length;
   const sellCount = stocks.filter(s => s.aiRecommendation === "SELL").length;
 
   return (
@@ -204,7 +203,7 @@ const [latestRunInfo, setLatestRunInfo] = useState<LatestRunInfo | null>(null);
 
         {/* Summary Cards — only on Today's Picks */}
         {activeTab === "picks" && !loading && stocks.length > 0 && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
             <div className="bg-gray-800/50 border border-gray-700/50 rounded-lg p-3 text-center">
               <div className="text-2xl font-bold text-white">{stocks.length}</div>
               <div className="text-xs text-gray-400">Total Stocks</div>
@@ -212,10 +211,6 @@ const [latestRunInfo, setLatestRunInfo] = useState<LatestRunInfo | null>(null);
             <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 text-center">
               <div className="text-2xl font-bold text-emerald-400">{buyCount}</div>
               <div className="text-xs text-gray-400">Buy</div>
-            </div>
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-center">
-              <div className="text-2xl font-bold text-amber-400">{holdCount}</div>
-              <div className="text-xs text-gray-400">Hold</div>
             </div>
             <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-center">
               <div className="text-2xl font-bold text-red-400">{sellCount}</div>

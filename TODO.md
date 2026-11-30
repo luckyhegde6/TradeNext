@@ -4,6 +4,11 @@
 
 ## Quick Reference
 
+### Daily Recommendations — no HOLD (spec/plan 46, 2026-11-30)
+- [x] AI HOLD / invalid verdict is converted to a directional prediction target with `analysisMode="Prediction Targets"` (`lib/services/ai/recommendation-agent.ts`); prompt now requires BUY/SELL only.
+- [x] Today's Picks shows only BUY/SELL cards; HOLD section + Hold summary card removed. New agent + component tests, headed Playwright mock (0 HOLD mentions). PR #174 (explanatory notice) closed as superseded.
+- [ ] Mirror→Prisma outbox lag and API `null→HOLD` mapping remain tracked separately — not part of this behavior change.
+
 Current branch — **`feature/spec43-44-auth-otp-perf`** (PR #169). Spec 43 merged; Spec 44=Phase 0 only. Local Docker DB + dev verified; headed Playwright nav 8/8, alerts + Google Sheets specs green after the wait fix. No merge/deploy without explicit user request.
 
 ### UI/UX audit — 2026-11-29 (headed Playwright, demo user, Chromium)

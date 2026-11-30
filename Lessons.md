@@ -12,6 +12,12 @@
 **Fix**: Netlify `[build] command = "npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild"`; apply `npx prisma migrate deploy` separately with network access + verified `DATABASE_URL`/`DIRECT_URL`. `prisma.config.ts` uses `datasource.directUrl` when `DIRECT_URL` set. Not silent: separate step must run; prod tables can lag. `npx @prisma/prisma7@7` = `prisma7` bin `@prisma/prisma7@7.10.1`, installed CLI `prisma@7.10.1`; not the blocker.
 **Verify**: local `.env`: `npx prisma validate`, `npx prisma migrate status`, `npx prisma generate`, `npm run quickbuild`; don't print secrets; no `migrate deploy` without permission; remote preview on correct branch.
 
+### Daily picks must be actionable — never HOLD
+**Issue**: daily recommendations showed `0 Buy / 100 Hold` and the user explicitly rejected an explanatory HOLD notice; they want BUY/SELL picks.
+**Root Cause**: `recommendation-agent` mapped any AI HOLD/invalid verdict to HOLD with `success:true`, persisting/broadcasting non-actionable rows.
+**Fix**: prompt asks BUY/SELL only; HOLD is converted to the existing directional prediction target with `Prediction Targets` mode; Today's Picks shows only BUY/SELL cards (no HOLD section/card).
+**Verify**: agent + component tests RED→GREEN, headed Playwright mock with 0 HOLD mentions; tsc clean, Jest 128/128 (1967+4), lint 0 errors, quickbuild 198/198. Spec/plan 46; detail `.agents/changelog/versions-v3.62.md`.
+
 ### 1. Prisma 7 + Prisma Accelerate on Netlify
 **Issue**: Build/runtime failing with database connection errors
 
