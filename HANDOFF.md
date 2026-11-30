@@ -10,9 +10,9 @@ current_agent: "system"
 next_agent: "human"
 handoff_version: "1.1"
 last_updated: "2026-11-30"
-branch: "fix/admin-ai-monitoring-defects"
-pr: "https://github.com/luckyhegde6/TradeNext/pull/172"
-feature: "v3.62.0 — admin AI UX fixes from headed Playwright audit: AI Monitoring no longer calls removed decision endpoints (404/raw HTML error banner); nav/breadcrumb prefix bugs, nested <main>, stale model copy fixed; silent auto-refresh. TODO audit section + session. No schema/env/packages; commit+PR requested, no merge/deploy. Prior: Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
+branch: "fix/openrouter-integration-audit"
+pr: "pending creation (OpenRouter hardening)"
+feature: "v3.63.0 — OpenRouter hardening (spec/plan 45): default model openrouter/free, live-catalog refresh, truthful screener tools, session_id + real usage audit, opt-in server tools/healing/reasoning; OpenRouter MCP added globally (needs /mcps auth). No schema/env/packages; commit+PR requested, no merge/deploy. Prior: v3.62.0 admin AI UX fixes from headed Playwright audit: AI Monitoring no longer calls removed decision endpoints (404/raw HTML error banner); nav/breadcrumb prefix bugs, nested <main>, stale model copy fixed; silent auto-refresh. TODO audit section + session. No schema/env/packages; commit+PR requested, no merge/deploy. Prior: Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
 ```
 
 ## Current State (reconsidered 2026-11-29; see `.agents/session-todos.md` + `.agents/changelog/versions-v3.61.md` v3.61.1)

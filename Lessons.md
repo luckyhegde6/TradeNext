@@ -18,6 +18,12 @@
 **Fix**: delete dead decision fetches/UI/tab; sanitize errors to JSON `error`/`message` (≤200 chars) or `HTTP nnn`; `fetchData(silent)` so auto-refresh keeps current data; exact/longest-prefix matching for active nav + breadcrumb; admin content wrappers `<div>`; derive model text from `config.envModel` / `config.builtinModelIds`.
 **Verify**: headed Chromium before/after screenshots + console listeners (`0 console errors`, `0 HTTP 4xx`, `MAIN_LANDMARKS=1`, 375px overflow 0); tsc clean · Jest 127/127 · lint 0 errors · quickbuild 198/198. Session `.agents/sessions/2026-11-30-admin-ai-audit/`, TODO audit section, v3.62.0.
 
+### OpenRouter models drift; audit needs real usage, not estimates
+**Issue**: default AI model returned HTTP 404 (ZDR guardrail), 6/9 configured free IDs absent from live catalog; screener prompt advertised a tool that did not exist and called an API route that did not exist; AI monitoring showed estimated tokens with no generation id or cache/cost data.
+**Root Cause**: model catalog copied from a 2026-08 snapshot without a live-catalog check; provider `directPrompt()` discarded `data.id`/`data.usage`; `trackAiCall` stored `estimateTokens()` values. OpenRouter server tools/prompt caching/reasoning/healing were never wired.
+**Fix**: default `openrouter/free` with admin-config-selected concrete model; builtins/catalog/fallback synced to live free tool-capable models; truthful screener tools; `session_id` + bounded usage bridge + real usage merged into audit; opt-in env flags for reasoning/server-tools/JSON-mode/healing (costly tools default off). OpenRouter MCP added globally per official OpenCode guide.
+**Verify**: `npx tsc --noEmit` clean · Jest 131/131 (1978+4) · lint 0 errors · quickbuild 198/198 · live default call 429 instead of 404. Spec/plan 45; session `.agents/sessions/2026-11-30-openrouter-hardening/`.
+
 ### 1. Prisma 7 + Prisma Accelerate on Netlify
 **Issue**: Build/runtime failing with database connection errors
 

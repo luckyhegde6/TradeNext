@@ -1,4 +1,11 @@
-## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; commit + PR requested)
+## Current (2026-11-30 — branch `fix/openrouter-integration-audit` — OpenRouter hardening v3.63.0; PR pending)
+
+- [x] OpenRouter MCP added globally per official OpenCode guide; `opencode mcp list` → `needs authentication` (user action: `/mcps` → Authenticate).
+- [x] Spec/plan 45 + four TDD workstreams: model catalog/default `openrouter/free`; screener tools; session_id + real usage audit; opt-in features.
+- [x] Gates: tsc clean · Jest **131/131 (1978+4)** · lint 0 errors · quickbuild **198/198** · pre-commit green on each commit.
+- [ ] Pending: docs commit + push + PR; merge/deploy user-controlled. Account has no credits → leave `AI_SERVER_TOOLS` web tools off until funded.
+
+## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; PR #172)
 
 - [x] Headed Playwright audit of `/admin/ai` + `/admin/utils/ai-monitoring` (admin login, 1440×900 + 375px, screenshots + console/network). Defects written to `TODO.md`.
 - [x] Fixed critical: removed dead `/api/admin/decision/monitoring` calls/UI; sanitized error text (no raw HTML); silent 30s auto-refresh. Re-verified headed: stats/tabs render, 0 console errors, 0 HTTP 4xx.

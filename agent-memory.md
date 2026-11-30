@@ -1,3 +1,10 @@
+### 2026-11-30 | OpenRouter integration hardening (spec/plan 45, v3.63.0)
+
+**Request:** use OpenRouter MCP guide; audit whether OpenRouter features and audit logs are configured/used properly; implement all four approved workstreams.
+**Found (live docs + `/api/v1` probes):** default model 404 (ZDR), 6/9 catalog IDs gone, no credits, 11 server tools unused, no `session_id`/reasoning/healing, audit used estimated tokens with no generation id, screener prompt advertised a phantom tool and called a nonexistent route.
+**Fix:** `DEFAULT_MODEL = openrouter/free` (user decision), builtins/catalog/fallback refreshed; screener prompt+route fixed; `AIConfig.sessionId` → request `session_id`, structured usage logging + bounded session-keyed `usageCapture`, `trackAiCall` merges real tokens/cost/cache/server-tool use; opt-in env flags `AI_REASONING_EFFORT`/`AI_SERVER_TOOLS`/`AI_JSON_MODE`/`AI_RESPONSE_HEALING`; admin calls fetch timeframe. OpenRouter MCP added globally (`opencode mcp add openrouter --global --url https://mcp.openrouter.ai/mcp`) — status `needs authentication` (user must `/mcps` → Authenticate).
+**Verified:** TDD red→green; 5 new/updated suites; `npx tsc --noEmit` clean · Jest **131 suites / 1978 pass / 4 skip / 0 fail** · lint **0 errors / 89 warnings** · `npm run quickbuild` **198/198**; live default-model call now 429 (not 404 dead model). No `.env` edits, no secrets printed. Docs: v3.63.0 AGENTS/CHANGELOG/Primer/Lessons 180/handoffs/session-todos/TODO + session `.agents/sessions/2026-11-30-openrouter-hardening/`.
+
 ### 2026-11-30 | Admin AI Agents + AI Monitoring headed UX audit & fixes (branch `fix/admin-ai-monitoring-defects`, v3.62.0)
 
 **Request:** headed Playwright verification of AI Agents + AI Monitoring; note defects in TODO; fix them.
