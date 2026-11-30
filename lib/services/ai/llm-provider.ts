@@ -141,6 +141,13 @@ export async function directPrompt(
         max_tokens: cfg.maxTokens,
         // OpenRouter: sticky routing + request grouping in the Sessions view.
         ...(cfg.sessionId ? { session_id: cfg.sessionId.slice(0, 256) } : {}),
+        // Opt-in beta features — never sent unless explicitly configured.
+        ...(cfg.reasoning ? { reasoning: cfg.reasoning } : {}),
+        ...(cfg.serverTools?.length
+          ? { tools: cfg.serverTools.map((tool) => ({ type: `openrouter:${tool}` })) }
+          : {}),
+        ...(cfg.jsonMode ? { response_format: { type: "json_object" } } : {}),
+        ...(cfg.responseHealing ? { plugins: [{ id: "response-healing" }] } : {}),
       }),
       signal: AbortSignal.timeout(
         Math.max(1_000, timeoutMs ?? getPromptTimeoutMs()),

@@ -102,6 +102,18 @@ export interface AIConfig {
   enabled: boolean;
   /** OpenRouter session_id: sticky routing + Logs/Sessions grouping (≤256 chars). */
   sessionId?: string;
+  /** OpenRouter reasoning controls (billed output tokens; opt-in). */
+  reasoning?: {
+    effort?: "max" | "xhigh" | "high" | "medium" | "low" | "minimal" | "none";
+    max_tokens?: number;
+    exclude?: boolean;
+  };
+  /** Opt-in server tools (beta); mapped to openrouter:* tool entries. */
+  serverTools?: Array<"datetime" | "web_search" | "web_fetch">;
+  /** Request a JSON object response (required for response-healing plugin). */
+  jsonMode?: boolean;
+  /** OpenRouter response-healing plugin — repairs malformed JSON (non-streaming). */
+  responseHealing?: boolean;
 }
 
 /**
@@ -116,10 +128,21 @@ export function getDefaultConfig(): AIConfig {
     apiKey: process.env.OPENROUTERKEY || process.env.OPENROUTER_API_KEY || "",
     temperature: 0.3,
     // 8192 output tokens: a 5-stock analysis batch + JSON reasoning easily
-    // exceeds 2048 (observed truncated JSON → HOLD defaults). The nvidia
-    // default model has a 1M context window, so this is safe.
+    // exceeds 2048 (observed truncated JSON → HOLD defaults).
     maxTokens: 8192,
     enabled: true,
+    // Opt-in OpenRouter features (spec 45) — off unless env asks for them.
+    reasoning: process.env.AI_REASONING_EFFORT
+      ? ({ effort: process.env.AI_REASONING_EFFORT } as AIConfig["reasoning"])
+      : undefined,
+    serverTools: (process.env.AI_SERVER_TOOLS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s): s is NonNullable<AIConfig["serverTools"]>[number] =>
+        s === "datetime" || s === "web_search" || s === "web_fetch",
+      ),
+    jsonMode: process.env.AI_JSON_MODE === "1",
+    responseHealing: process.env.AI_RESPONSE_HEALING === "1",
   };
 }
 
