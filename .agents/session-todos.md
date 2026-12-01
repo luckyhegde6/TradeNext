@@ -9,7 +9,7 @@
 - [x] S1 docs + OpenAPI; `tasks-cron-workers.md` fix; `v3.62.1`. 
 - [ ] **S2/S3 (needs schema/spec approval):** Spec 42 durable Netlify + fencing + chunking + async runNow + `recordSystemRunOutcome` on `/execute`. 
 - [ ] **S0 (unproven):** live prod DB/env/leader verification. 
-- [ ] **Commit requested by user; hardening verification in progress; not pushing/deploying.** 
+- [x] **Committed `5033ebb`** on `fix/daily-no-hold-picks` (23 files +549/-39); pre-commit passed (tsc clean, tsc-baseline OK, forbidden-patterns OK, swagger OK, logger OK, Jest OK, budget OK; quickbuild gate skipped unless `PRECOMMIT_FULL=1`, e2e skipped); **not pushed, not deployed.** 
 
 ## Previous (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 

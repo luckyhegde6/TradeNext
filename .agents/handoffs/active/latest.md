@@ -8,7 +8,10 @@ priority: "medium"
 checkpoint: "spec43-44-reconsidered-todos-reset-playwright-headed-verified-docs-pushed"
 ---
 
-# Live Resume — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169) + Prisma P1001 + lint cleanup (PR #170)
+# Live Resume — **2026-12-01 worker/cron durability v3.62.1 committed `5033ebb`** (not pushed/deployed; see `.agents/sessions/2026-12-01-worker-durability/`; Spec42/fencing/chunking + S0 pending)
+
+---
+previous_session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
 
 > Branch: `fix/prisma-p1001-netlify-build` (from `origin/main`). Previous PR #169 context retained. **Fix Netlify P1001; no app code/schema/packages/env change; no DB migration; no merge/deploy.**
 
