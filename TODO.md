@@ -2,6 +2,17 @@
 
 > **Reference:** See `.agents/PRD.md` for detailed product requirements and `.agents/TODO.md` for implementation checklist
 
+## Worker/cron durability (v3.62.1, SRE; no schema/pkg/prod; no commit/deploy)
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept, atomic `updateMany` gate). 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered). 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker). 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic claim + `zod completed|failed` + retry kept. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI. 
+- [ ] **S2/S3:** Spec 42 durable Netlify scheduled+background + **fencing schema** + **chunking** (`recommendations`,`historical_price_sync`,`recommendation_performance`,swing,`deploy_prep`,`google_sheets_rescan`) + async `runNow` + `recordSystemRunOutcome` on `/execute` + reduce admin-poll/leader ops — needs explicit schema/spec approval + can't verify prod. 
+- [ ] **S0:** live prod DB hold/op-budget + `DATABASE_URL`/`DIRECT_URL` pooling + `SELECT 1` + `registeredJobs=5` + no leader flapping + confirm `tradenext6`→`TradeNext/Tradenext` + concrete `$BASE`+admin. 
+
 ## Quick Reference
 
 ### Daily Recommendations — no HOLD (spec/plan 46, 2026-11-30)

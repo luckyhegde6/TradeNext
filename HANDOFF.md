@@ -15,6 +15,10 @@ pr: "https://github.com/luckyhegde6/TradeNext/pull/170"
 feature: "Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (docs-only, PR #169). Spec 43 DONE (merged PR #156 6343f53; analysisMode). Spec 44 still GATED (Prisma 8 planning done; no code). Prior on this branch (v3.61.0): OTP login 2.5s bounded writes, startCronDaemon catch, Swing LONG->BUY/SHORT->SELL/OBSERVE->HOLD, AI provider-429 fallback, pooled-TCP DATABASE_URL. Netlify 250MB + Spec42-standalone removal = v3.60.0 on main. No app code/schema/package/env change; no merge/deploy."
 ```
 
+## Current State (2026-12-01 — worker/cron durability v3.62.1; see `.agents/session-todos.md` + `.agents/changelog/versions-v3.62.md`)
+
+- **Prod = Netlify serverless `tradenext6`** (CLI/MCP verified; corrected earlier "persistent host" premise; `@netlify/plugin-nextjs`; no standalone fns; **no Spec 42**). Scheduled tasks stuck `pending` root cause + SRE analysis; **C1/C2/C3/C4 + `/api/admin/workers/execute` + `worker_status` take cap implemented no-schema**; tsc clean · lint 0 · quickbuild 198/198 · full Jest re-run. **S0 unproven; S2/S3 (Spec42/fencing/chunking) not done; no prod mutation; no commit/deploy.** Lesson 183. `WORKER_DISPATCH_SECRET` not added. 
+
 ## Current State (reconsidered 2026-11-29; see `.agents/session-todos.md` + `.agents/changelog/versions-v3.61.md` v3.61.1)
 
 - **Spec 43 (`.agents/specs/43-*`, plan 43): DONE.** Merged PR #156 (`6343f53`); `analysisMode` schema/mirror/sinks/propagation; no "AI targets off"; no-HOLD directional fallback; swing auto-prediction; bounded perf backfill; Swing status align. Nothing to re-execute. Stale tracking corrected in `TODO.md`/`session-todos`/`HANDOFF`/`latest.md`.

@@ -1,4 +1,17 @@
-## Current (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
+## Current (2026-12-01 — worker/cron durability hardening v3.62.1 SRE; no schema/pkg/prod; no commit/deploy)
+
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept; atomic `updateMany` gate); `lib/services/leader.ts`, `instrumentation.ts`, `app/api/admin/workers/engine/route.ts`, `worker-engine.ts`. 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered); `STALE_MS` env. 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker); `reapStaleWorkerTasks`. 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic `updateMany` claim + `zod completed|failed` + retry kept; new `workersExecuteRoute.test.ts`. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI; `tasks-cron-workers.md` fix; `v3.62.1`. 
+- [ ] **S2/S3 (needs schema/spec approval):** Spec 42 durable Netlify + fencing + chunking + async runNow + `recordSystemRunOutcome` on `/execute`. 
+- [ ] **S0 (unproven):** live prod DB/env/leader verification. 
+- [ ] **Commit requested by user; hardening verification in progress; not pushing/deploying.** 
+
+## Previous (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 
 - [x] **Fix P1001:** `netlify.toml` no `prisma migrate deploy` in Netlify build; `npx prisma generate && preserve-mirror && quickbuild`. Separate `npx prisma migrate deploy` with `DATABASE_URL`+`DIRECT_URL`. Local `.env` validate/status/generate/quickbuild green; tsc clean; Jest 127/127. No schema/env/DB change.
 - [x] **Lint cleanup:** `@typescript-eslint` registered; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; `react-hooks/static-components`/`preserve-manual-memoization`/`refs`/`set-state-in-render`/`purity` + `import/no-default-export` fixed; `eslint --fix` + whitespace. `npm run lint` **0 errors / 89 warnings** exit 0; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise. **No PII/secrets added; no `.env*` staged; no secret values printed.**

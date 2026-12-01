@@ -22,11 +22,13 @@ async function autoStartEngine() {
 
     try {
         const leader = await import("@/lib/services/leader");
-        const workerLeader = await leader.acquireLeaderLock("worker");
+        // C (durability hardening): fail-closed leadership on the worker/cron
+        // path — a DB-unavailable instance must not self-promote to leader.
+        const workerLeader = await leader.acquireLeaderLock("worker", { failOpen: false });
         if (workerLeader) {
             startWorker(30_000); // v3.20.1: 30s polling (was 5s — saves ~14,400 DB reads/day)
         }
-        const cronLeader = await leader.acquireLeaderLock("cron-daemon");
+        const cronLeader = await leader.acquireLeaderLock("cron-daemon", { failOpen: false });
         if (cronLeader) {
             // v3.20.1: Legacy scheduler removed — cron daemon handles scheduling
             // (avoids duplicate cronJob.findMany queries every 60s).
@@ -52,11 +54,12 @@ export async function POST(req: Request) {
 
         if (action === "start") {
             const leader = await import("@/lib/services/leader");
-            const workerLeader = await leader.acquireLeaderLock("worker");
+            // C (durability hardening): fail-closed leadership on worker/cron.
+            const workerLeader = await leader.acquireLeaderLock("worker", { failOpen: false });
             if (workerLeader) {
                 startWorker(30_000); // v3.20.1: 30s polling (was 5s)
             }
-            const cronLeader = await leader.acquireLeaderLock("cron-daemon");
+            const cronLeader = await leader.acquireLeaderLock("cron-daemon", { failOpen: false });
             if (cronLeader) {
                 // v3.20.1: Legacy scheduler removed — cron daemon handles scheduling
                 await startCronDaemon(); // v3.11.0: node-cron scheduler daemon

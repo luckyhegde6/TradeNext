@@ -1212,13 +1212,43 @@ This API is designed for programmatic access. Key endpoints:
         },
 
         // ==================== ADMIN - WORKERS ====================
+        '/api/admin/workers/execute': {
+            get: {
+                summary: 'Atomically claim next pending task (admin; standalone external-worker API)',
+                tags: ['Admin - Workers'],
+                security: securityAdmin,
+                parameters: [
+                    { name: 'workerId', in: 'query', required: true, schema: { type: 'string' } }
+                ],
+                responses: {
+                    '200': { description: 'task=... claimed (atomic updateMany pending->running) OR task=null (no pending / lost race / already claimed); does NOT execute; completion via PUT' },
+                    '400': { description: 'Missing workerId' },
+                    '401': { description: 'Unauthorized (admin session required — previously no auth)' }
+                }
+            },
+            put: {
+                summary: 'Report task completion/failure (admin; standalone external-worker API)',
+                tags: ['Admin - Workers'],
+                security: securityAdmin,
+                requestBody: {
+                    required: true,
+                    content: { 'application/json': { schema: { type: 'object', properties: { taskId: { type: 'string' }, status: { type: 'string', enum: ['completed', 'failed'] }, result: {}, error: { type: 'string' } }, required: ['taskId', 'status'] } } }
+                },
+                responses: {
+                    '200': { description: 'Updated; on failed + retryCount<maxRetries requeues pending + retryCount++' },
+                    '400': { description: 'Validation error (status constrained to completed|failed)' },
+                    '401': { description: 'Unauthorized (admin session required — previously no auth)' }
+                }
+            }
+        },
         '/api/admin/workers/status': {
             get: {
                 summary: 'List worker heartbeats (admin)',
                 tags: ['Admin - Workers'],
                 security: securityAdmin,
                 parameters: [
-                    { name: 'includeOffline', in: 'query', schema: { type: 'boolean', default: false } }
+                    { name: 'includeOffline', in: 'query', schema: { type: 'boolean', default: false } },
+                    { name: 'limit', in: 'query', schema: { type: 'integer', default: 200, maximum: 1000 }, description: 'Cap on rows read (ordered by lastHeartbeat desc); SRE hardening against unbounded worker_status reads' }
                 ],
                 responses: { '200': { description: 'Worker status rows (workers without a heartbeat in the last 5 min are dropped unless includeOffline=true); falls back to the SQLite mirror during a DB outage' } }
             },
