@@ -24,6 +24,13 @@ branch: "fix/openrouter-integration-audit"
 - **Fixed** in `app/admin/utils/ai-monitoring/page.tsx`, `app/admin/layout.tsx`, `app/admin/utils/layout.tsx`, `app/admin/ai/page.tsx`; TODO audit section + session `.agents/sessions/2026-11-30-admin-ai-audit/`.
 - **Verified:** headed after = 0 console errors / 0 HTTP 4xx / `MAIN_LANDMARKS=1` / mobile overflow 0 / 2 passed; tsc clean; Jest 127/127 (1965+4); lint 0 errors; quickbuild 198/198. Dev server started for audit and killed after.
 - **Shipped:** commit `85c3820` + pushed + **PR #172** (pre-commit gates green). **Next:** merge/deploy user-controlled.
+- **Merge 2026-12-02:** `origin/main` (v3.61.5) merged in; conflicts were doc-only; see below.
+
+## Merged from main (2026-11-30) — AI analysis "Request failed (500)" (v3.61.5, `fix/ai-analysis-fallback-500`, PR #171)
+- **RCA:** `directPrompt()` never throws — OpenRouter 429/404/402 return `"AI request failed (HTTP nnn)…"` sentinel strings. `getInvestmentIntelligence()` accepted the 429 string as AI content, `break`ed the fallback chain, then the simplified retry called `directPrompt(simplifiedPrompt)` with no config → global default model → 404 ZDR → `status:"failed"` → 500. Secondary: `modelFallbackChain()` no primary; parser default-fills `{"error":…}` into a fake analysis.
+- **Fix:** `lib/services/ai/intelligence.ts` + `lib/services/ai/intelligence-prompt.ts`; NEW `lib/__tests__/intelligenceFallback.test.ts` (6, TDD RED→GREEN); NEW `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` (user-requested reusable flow).
+- **Verified:** targeted 42/42 · full Jest 128 suites / 1971 pass / 4 skip / 0 fail · tsc clean · lint 0 errors / 89 warnings · quickbuild 198/198 · doc-size OK · live OpenRouter sentinel smoke. No schema/env/packages; no merge/deploy.
+- **Shipped:** commit `28a1dad` + pushed + **PR #171** (pre-commit gates green). **Next:** merge/deploy remain user-controlled; verify prod AI analysis for a previously failing symbol after deploy. Docs v3.61.5 + Lesson 178 + session `.agents/sessions/2026-11-30-ad75661/`.
 
 ## Prior — Spec 43/44 reconsideration + session-TODO reset + Playwright headed verification (PR #169) + Prisma P1001 + lint cleanup (PR #170)
 

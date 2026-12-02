@@ -107,3 +107,24 @@ Branch `fix/prisma-p1001-netlify-build`. No schema/env/DB change; no PII/secrets
 
 ## Not done
 `react-hooks/set-state-in-effect` **47** + `react-hooks/immutability` **42** remain warnings; `--max-warnings=0` would fail. Not fully clean UI/UX; Playwright `1 flaky`, not noise-free. Production Netlify/schema drift unchanged.
+
+---
+
+# v3.61.5 — Fix AI analysis "Request failed (500)": provider-error strings treated as AI answers
+
+Branch `fix/ai-analysis-fallback-500` from `main@ad75661`. **User request:** investigate failing AI analyses from prod logs, find RCA, fix, verify locally, document, commit, PR; add a reusable bugfix workflow folder. No schema/migration/env/package change; no merge/deploy.
+
+## RCA (evidence: prod log window 2026-11-29 20:56 UTC)
+UI "Analysis unavailable / Request failed (500)" ← `CompanyIntelligence.tsx:66` ← `app/api/company/[ticker]/intelligence` status map (`failed`→500) ← `getInvestmentIntelligence()` (`lib/services/ai/intelligence.ts`). `directPrompt()` (llm-provider.ts:147-164) **never throws** — on OpenRouter HTTP 429/404/402 it returns a sentinel string `"AI request failed (HTTP nnn)… [<provider body>]"`. Old orchestrator only rejected `"AI is not configured…"`; the 429 string was accepted as an answer → fallback loop `break`ed → parse failed → simplified retry called `directPrompt(simplifiedPrompt)` with **no config** (global default model) → 404 ZDR violation → `status:"failed"` → 500. Secondary: `modelFallbackChain()` had no primary (`openrouter/free`/`auto`/nvidia only) and `parseStockAnalysisResponse()` default-filled ANY JSON object including `{"error":…}` (fabricated verdict risk). Concurrent Prisma 120s timeouts / leader-election / NSE lines in the same log are background noise, not the 500 path.
+
+## Fix
+- `lib/services/ai/intelligence.ts`: `isProviderErrorResponse()` filter; `modelFallbackChain(baseConfig.model)`; break only on a response that actually parses; simplified retry with `modelConfig` (same model) + sentinel/quota filter; `sawQuotaExhausted` → `quota_exhausted` only for account-wide signals, else `failed` with honest audit metadata.
+- `lib/services/ai/intelligence-prompt.ts`: new `parseAnalysisJson()` rejects non-object JSON and `{"error":…}` envelopes before `normalizeAnalysis`.
+- NEW `lib/__tests__/intelligenceFallback.test.ts` (6 tests, exact prod 429/404/ZDR/daily-quota shapes).
+- NEW `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` (user-requested reusable flow).
+
+## Verified (fresh)
+TDD RED 5 failed / 1 passed → GREEN **42/42** targeted · `npx tsc --noEmit` clean · `npm run test` **128 suites / 1971 passed / 4 skipped / 0 failed** · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · `check-doc-sizes` OK. Live OpenRouter smoke (local key, no secret printed): `google/gemma-4-31b-it:free` 429 upstream, `nvidia/nemotron-3-ultra-550b-a55b:free` 404 ZDR, `openrouter/free` 429, `openrouter/auto` 402 credits — sentinel shapes + `isQuotaExhausted` behavior confirmed; local workspace has no working free route so end-to-end `generated` is covered by the regression suite, not live. Lesson 178.
+
+## Not done
+No prod deploy/merge; user controls. Local provider state (no credits + ZDR guardrails) still means no free model works end-to-end here — retry/credits are external user action, not code.

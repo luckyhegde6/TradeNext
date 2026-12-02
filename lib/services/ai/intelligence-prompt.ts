@@ -361,16 +361,29 @@ export function parseStockAnalysisResponse(raw: string): IntelligenceAnalysis | 
   const jsonStr = extractJson(raw);
   if (!jsonStr) return null;
   try {
-    return normalizeAnalysis(JSON.parse(jsonStr));
+    return parseAnalysisJson(jsonStr);
   } catch {
     try {
       const cleaned = extractJson(String(raw).replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
       if (!cleaned) return null;
-      return normalizeAnalysis(JSON.parse(cleaned));
+      return parseAnalysisJson(cleaned);
     } catch {
       return null;
     }
   }
+}
+
+/**
+ * Parse + normalize a JSON string into an analysis. Returns null for non-object
+ * JSON and for provider ERROR envelopes ({"error": …}) — those are transport
+ * failures, never a fabricated analysis (`normalizeAnalysis` would otherwise
+ * happily fill defaults and invent a verdict).
+ */
+function parseAnalysisJson(jsonStr: string): IntelligenceAnalysis | null {
+  const parsed: unknown = JSON.parse(jsonStr);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if ("error" in parsed) return null;
+  return normalizeAnalysis(parsed as Record<string, unknown>);
 }
 
 // ─── JSON extraction ───────────────────────────────────────────────────────────
