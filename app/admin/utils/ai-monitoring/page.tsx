@@ -215,7 +215,7 @@ export default function AiMonitoringPage() {
     try {
       const [statsRes, callsRes] = await Promise.all([
         fetch(`/api/admin/ai/monitoring?type=stats&timeframe=${timeframe}`),
-        fetch(`/api/admin/ai/monitoring?type=calls&limit=100`),
+        fetch(`/api/admin/ai/monitoring?type=calls&limit=100&timeframe=${timeframe}`),
       ]);
 
       if (!statsRes.ok || !callsRes.ok) {

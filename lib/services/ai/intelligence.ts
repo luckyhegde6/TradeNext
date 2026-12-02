@@ -146,7 +146,7 @@ export async function getInvestmentIntelligence(
   let sawQuotaExhausted = false;
 
   for (const model of models) {
-    const modelConfig = { ...baseConfig, model };
+    const modelConfig = { ...baseConfig, model, sessionId: `intel:${upperSymbol}` };
 
     let raw: string;
     try {

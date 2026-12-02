@@ -489,8 +489,8 @@ describe("dailyRecommendationService", () => {
         mockRunAiConnectionTest.mockResolvedValue({
           testedAt: new Date().toISOString(),
           status: "ok",
-          configuredModel: "nvidia/nemotron-3-ultra-550b-a55b:free",
-          primary: { model: "nvidia/nemotron-3-ultra-550b-a55b:free", ok: true, responseTimeMs: 120 },
+          configuredModel: "openrouter/free",
+          primary: { model: "openrouter/free", ok: true, responseTimeMs: 120 },
           fallbacks: [],
         });
 
@@ -500,7 +500,7 @@ describe("dailyRecommendationService", () => {
         expect(mockRunAiConnectionTest).toHaveBeenCalledWith(120_000);
         expect(mockAnalyzeStocks).toHaveBeenCalledWith(
           expect.any(Array),
-          expect.objectContaining({ model: "nvidia/nemotron-3-ultra-550b-a55b:free" }),
+          expect.objectContaining({ model: "openrouter/free" }),
         );
         expect(result.aiProcessed).toBe(1);
       } finally {
@@ -516,8 +516,8 @@ describe("dailyRecommendationService", () => {
         mockRunAiConnectionTest.mockResolvedValue({
           testedAt: new Date().toISOString(),
           status: "fallback",
-          configuredModel: "nvidia/nemotron-3-ultra-550b-a55b:free",
-          primary: { model: "nvidia/nemotron-3-ultra-550b-a55b:free", ok: false, responseTimeMs: 120, error: "timeout" },
+          configuredModel: "google/gemma-4-31b-it:free",
+          primary: { model: "google/gemma-4-31b-it:free", ok: false, responseTimeMs: 120, error: "timeout" },
           fallbacks: [{ model: "openrouter/free", ok: true, responseTimeMs: 10 }],
           recommendedModel: "openrouter/free",
         });
@@ -541,8 +541,8 @@ describe("dailyRecommendationService", () => {
         mockRunAiConnectionTest.mockResolvedValue({
           testedAt: new Date().toISOString(),
           status: "failed",
-          configuredModel: "nvidia/nemotron-3-ultra-550b-a55b:free",
-          primary: { model: "nvidia/nemotron-3-ultra-550b-a55b:free", ok: false, responseTimeMs: 120, error: "timeout" },
+          configuredModel: "google/gemma-4-31b-it:free",
+          primary: { model: "google/gemma-4-31b-it:free", ok: false, responseTimeMs: 120, error: "timeout" },
           fallbacks: [],
         });
 
@@ -581,8 +581,8 @@ describe("dailyRecommendationService", () => {
         mockRunAiConnectionTest.mockResolvedValue({
           testedAt: new Date().toISOString(),
           status: "failed",
-          configuredModel: "nvidia/nemotron-3-ultra-550b-a55b:free",
-          primary: { model: "nvidia/nemotron-3-ultra-550b-a55b:free", ok: false, responseTimeMs: 120, error: "timeout" },
+          configuredModel: "google/gemma-4-31b-it:free",
+          primary: { model: "google/gemma-4-31b-it:free", ok: false, responseTimeMs: 120, error: "timeout" },
           fallbacks: [],
         });
 
@@ -604,8 +604,8 @@ describe("dailyRecommendationService", () => {
         mockRunAiConnectionTest.mockResolvedValue({
           testedAt: new Date().toISOString(),
           status: "failed",
-          configuredModel: "nvidia/nemotron-3-ultra-550b-a55b:free",
-          primary: { model: "nvidia/nemotron-3-ultra-550b-a55b:free", ok: false, responseTimeMs: 120, error: "timeout" },
+          configuredModel: "google/gemma-4-31b-it:free",
+          primary: { model: "google/gemma-4-31b-it:free", ok: false, responseTimeMs: 120, error: "timeout" },
           fallbacks: [],
         });
 

@@ -14,6 +14,16 @@
 - [x] Responsive: 375px — zero horizontal overflow on both pages. (Dark/light contrast not yet toggled in this audit.)
 - [ ] **CLS `needs-improvement` (~0.10)** reported by Web Vitals on both admin pages — skeleton → content layout shift. Not blocking; deferred (needs reserved-height skeletons, separate perf pass).
 
+### OpenRouter integration audit — 2026-11-30 (official guides + live API probes)
+- [x] **OpenRouter MCP added globally** per https://openrouter.ai/docs/guides/overview/mcp-server#opencode (`opencode mcp add openrouter --global --url https://mcp.openrouter.ai/mcp`). Status `needs authentication` — user must sign in via `/mcps` → openrouter → Authenticate (dedicated 7-day key; not done by agent).
+- [x] **CRITICAL — dead model catalog fixed:** old `nvidia/nemotron-3-ultra-550b-a55b:free` default 404'd (ZDR). Per user decision, `DEFAULT_MODEL` is now **`openrouter/free`** (admin config/env picks the concrete model from what's available). Builtins = `openrouter/free`, `openrouter/auto`, `google/gemma-4-31b-it:free`; editable catalog = gemma-26b only (the only 2 free tool-capable models in live catalog). `modelChain.ts` + catalog/admin tests updated; 6 stale IDs removed. Account still has **no credits**, so `openrouter/auto` will 402 until credits are added.
+- [x] **Tool calling mismatch fixed:** removed the phantom `search_stocks` tool from `SCREENER_SYSTEM_PROMPT`; `get_stock_quote` now calls the real `/api/nse/stock/[symbol]/quote`. New `screenerTools.test.ts` pins prompt/tool contract + URL.
+- [x] **`session_id` added:** `AIConfig.sessionId` → top-level `session_id` in Chat Completions requests (≤256 chars). Set for intelligence (`intel:<symbol>`), recommendation/swing batches, and screener agent. Enables sticky routing + grouping in OpenRouter Logs/Sessions.
+- [x] **Reasoning tokens opt-in:** `AI_REASONING_EFFORT` (e.g. `low|medium|high`) sends OpenRouter `reasoning.effort`. Off by default — tokens are billed and count against `max_tokens`.
+- [x] **Server tools + JSON healing opt-in (spec 45):** `AI_SERVER_TOOLS=datetime,web_search,web_fetch` → `openrouter:*` tool entries; `AI_JSON_MODE=1` → `response_format:{type:"json_object"}`; `AI_RESPONSE_HEALING=1` → response-healing plugin (use with jsonMode). All off by default; Fusion/Advisor/Subagent/Shell/Bash/Image/Apply-Patch deliberately excluded (cost + ZDR + Responses-API-only). Note: web tools bill per call and account currently has **no credits** — enable only when ready to pay.
+- [x] **Real usage audited:** `directPrompt` logs `generationId` + real usage (input/output/cached tokens, cost, server-tool use) and stores it in a bounded session-keyed bridge; `trackAiCall` merges it into memory + SQLite/Prisma logs (real token counts replace caller estimates). New `aiUsageCapture.test.ts` + `llmProviderSession.test.ts`.
+- [x] **Monitoring timeframe mismatch fixed:** calls fetch now sends the selected `timeframe` so the list matches the stats cards.
+
 Current branch — **`feature/spec43-44-auth-otp-perf`** (PR #169). Spec 43 merged; Spec 44=Phase 0 only. Local Docker DB + dev verified; headed Playwright nav 8/8, alerts + Google Sheets specs green after the wait fix. No merge/deploy without explicit user request.
 
 ### UI/UX audit — 2026-11-29 (headed Playwright, demo user, Chromium)

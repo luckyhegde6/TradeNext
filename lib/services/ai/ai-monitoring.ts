@@ -12,6 +12,7 @@
  */
 import logger from "@/lib/logger";
 import prisma from "@/lib/prisma";
+import { takeAiUsage } from "./usageCapture";
 import { randomUUID } from "crypto";
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -32,6 +33,15 @@ export interface AiCallEntry {
   result?: string;
   /** User email/name for identification */
   userLabel?: string;
+  /** OpenRouter session_id used for sticky routing + Logs/Sessions grouping */
+  sessionId?: string;
+  /** Real audited values from the OpenRouter response (not estimates) */
+  generationId?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedTokens?: number;
+  cost?: number;
+  serverToolUse?: Record<string, number>;
 }
 
 export interface AiStats {
@@ -76,8 +86,20 @@ function getBuffer(): AiCallEntry[] {
  * (background workers) may ignore the promise.
  */
 export function trackAiCall(entry: AiCallEntry): Promise<void> {
+  // Merge real OpenRouter usage captured by directPrompt for this session.
+  // Callers may pass estimated tokens; the API's counts win when available.
+  const usage = takeAiUsage(entry.sessionId);
+  const record: AiCallEntry = usage
+    ? {
+        ...entry,
+        ...usage,
+        tokensUsed:
+          (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) || entry.tokensUsed,
+      }
+    : entry;
+
   const buffer = getBuffer();
-  buffer.push(entry);
+  buffer.push(record);
 
   // Trim to max size
   if (buffer.length > MAX_CALLS) {
@@ -85,20 +107,22 @@ export function trackAiCall(entry: AiCallEntry): Promise<void> {
   }
 
   // Log to the main logger
-  const logLevel = entry.status === "error" ? "warn" : "info";
+  const logLevel = record.status === "error" ? "warn" : "info";
   logger[logLevel]({
-    msg: `AI call: ${entry.action}`,
-    action: entry.action,
-    model: entry.model,
-    status: entry.status,
-    tokens: entry.tokensUsed,
-    responseTimeMs: entry.responseTimeMs,
-    error: entry.error,
+    msg: `AI call: ${record.action}`,
+    action: record.action,
+    model: record.model,
+    status: record.status,
+    tokens: record.tokensUsed,
+    responseTimeMs: record.responseTimeMs,
+    error: record.error,
+    generationId: record.generationId,
+    cachedTokens: record.cachedTokens,
   });
 
   // Persist to DB (awaited by request handlers so the write survives handler
   // completion; safe to ignore in worker contexts).
-  return persistAiCallToDb(entry);
+  return persistAiCallToDb(record);
 }
 
 // ─── Query functions ────────────────────────────────────────────────────
@@ -194,6 +218,13 @@ export async function persistAiCallToDb(entry: AiCallEntry): Promise<void> {
           result: entry.result,
           userLabel: entry.userLabel,
           timestamp: entry.timestamp,
+          sessionId: entry.sessionId,
+          generationId: entry.generationId,
+          inputTokens: entry.inputTokens,
+          outputTokens: entry.outputTokens,
+          cachedTokens: entry.cachedTokens,
+          cost: entry.cost,
+          serverToolUse: entry.serverToolUse,
         }),
       });
     });
@@ -259,6 +290,14 @@ export async function getPersistedAiCalls(
       if (m.prompt) entry.prompt = String(m.prompt);
       if (m.result) entry.result = String(m.result);
       if (m.userLabel) entry.userLabel = String(m.userLabel);
+      if (m.sessionId) entry.sessionId = String(m.sessionId);
+      if (m.generationId) entry.generationId = String(m.generationId);
+      if (m.inputTokens !== undefined) entry.inputTokens = Number(m.inputTokens);
+      if (m.outputTokens !== undefined) entry.outputTokens = Number(m.outputTokens);
+      if (m.cachedTokens !== undefined) entry.cachedTokens = Number(m.cachedTokens);
+      if (m.cost !== undefined) entry.cost = Number(m.cost);
+      if (m.serverToolUse && typeof m.serverToolUse === "object")
+        entry.serverToolUse = m.serverToolUse as Record<string, number>;
       entries.push(entry);
     }
   } catch (err) {
@@ -303,6 +342,16 @@ export async function getPersistedAiCalls(
         prompt: m.prompt ? String(m.prompt) : undefined,
         result: m.result ? String(m.result) : undefined,
         userLabel: m.userLabel ? String(m.userLabel) : undefined,
+        sessionId: m.sessionId ? String(m.sessionId) : undefined,
+        generationId: m.generationId ? String(m.generationId) : undefined,
+        inputTokens: m.inputTokens !== undefined ? Number(m.inputTokens) : undefined,
+        outputTokens: m.outputTokens !== undefined ? Number(m.outputTokens) : undefined,
+        cachedTokens: m.cachedTokens !== undefined ? Number(m.cachedTokens) : undefined,
+        cost: m.cost !== undefined ? Number(m.cost) : undefined,
+        serverToolUse:
+          m.serverToolUse && typeof m.serverToolUse === "object"
+            ? (m.serverToolUse as Record<string, number>)
+            : undefined,
       });
     }
   } catch (err) {

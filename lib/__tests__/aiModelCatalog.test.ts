@@ -7,11 +7,17 @@ import {
   BUILTIN_MODELS,
   BUILTIN_MODEL_IDS,
   AVAILABLE_MODELS,
+  DEFAULT_MODEL,
   isValidModel,
 } from "@/lib/services/ai/config";
 import { AI_FALLBACK_MODELS } from "@/lib/services/ai/modelChain";
 
 describe("AI model catalog — builtins vs editable catalog", () => {
+  it("default model exists in the live OpenRouter catalog", () => {
+    expect(DEFAULT_MODEL).toBe("openrouter/free");
+    expect([...BUILTIN_MODEL_IDS, ...AVAILABLE_MODELS.map((m) => m.id)]).toContain(DEFAULT_MODEL);
+  });
+
   it("sync-guard: BUILTIN_MODEL_IDS matches the AI fallback chain", () => {
     expect([...BUILTIN_MODEL_IDS].sort()).toEqual([...AI_FALLBACK_MODELS].sort());
   });
@@ -21,7 +27,7 @@ describe("AI model catalog — builtins vs editable catalog", () => {
     expect(BUILTIN_MODEL_IDS).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
     for (const m of BUILTIN_MODELS) {
       expect(m.id).toBeTruthy();
@@ -37,9 +43,11 @@ describe("AI model catalog — builtins vs editable catalog", () => {
     for (const builtin of BUILTIN_MODEL_IDS) {
       expect(catalogIds).not.toContain(builtin);
     }
-    // Keep the reviewed free-model catalog at its current size (7 entries;
-    // nvidia/nemotron-3-ultra-550b-a55b:free moved to BUILTIN_MODELS)
-    expect(AVAILABLE_MODELS).toHaveLength(7);
+    // Only one free tool-capable model remains in the live catalog besides the
+    // built-ins — gemma-31b is builtin, gemma-26b stays editable.
+    expect(AVAILABLE_MODELS.map((m) => m.id)).toEqual([
+      "google/gemma-4-26b-a4b-it:free",
+    ]);
   });
 
   it("isValidModel accepts builtins and catalog ids, rejects everything else", () => {

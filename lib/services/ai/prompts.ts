@@ -6,7 +6,6 @@ export const SCREENER_SYSTEM_PROMPT = `You are an expert Indian stock market ana
 
 You have access to the following tools:
 - get_stock_quote(symbol) - Get real-time quote for a stock
-- search_stocks(query) - Search for stocks by name or symbol
 - get_top_gainers() - Get top gaining stocks today
 - get_top_losers() - Get top losing stocks today
 - get_market_indices() - Get NSE index data

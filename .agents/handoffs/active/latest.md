@@ -5,11 +5,19 @@ agent: "system"
 timestamp: "2026-11-29"
 status: "in_progress"
 priority: "medium"
-checkpoint: "admin-ai-ux-audit-headed-playwright-fixes-docs-commit-pr-pending"
-branch: "fix/admin-ai-monitoring-defects"
+checkpoint: "openrouter-hardening-spec45-tests-docs-commit-pr-pending"
+branch: "fix/openrouter-integration-audit"
 ---
 
-# Live Resume — Admin AI UX audit/fixes (v3.62.0) + prior PR #169/#170 context
+# Live Resume — OpenRouter integration hardening (v3.63.0) + prior contexts
+
+## Current session (2026-11-30) — OpenRouter hardening
+- Four approved workstreams from live docs/API audit: model catalog refreshed (default `openrouter/free` per user decision), screener tool prompt/route fixed, `session_id` + real OpenRouter usage/generation audit, opt-in reasoning/server-tools/JSON-healing flags. Spec + plan 45.
+- OpenRouter MCP added globally per official guide; status `needs authentication` — user must run `/mcps` → openrouter → Authenticate.
+- Verified: tsc clean · Jest 131/131 (1978+4) · lint 0 errors · quickbuild 198/198 · live default call 429 not 404. Commits `ca35855`, `9c35f42`, `090d2c1`, `bf1c75c`.
+- Shipped: docs + push + **PR #173** (stacked on #172). Next: merge/deploy user-controlled; user must authenticate OpenRouter MCP via `/mcps`; account has no credits — leave billable web tools off until funded.
+
+## Prior — Admin AI UX audit/fixes (v3.62.0) + PR #169/#170
 
 ## Current session (2026-11-30) — admin AI Agents + AI Monitoring
 - **Headed Playwright audit** (admin, Chromium, 1440×900 + 375px) found: AI Monitoring called removed `/api/admin/decision/monitoring` → 4× 404 → no stats/tabs + raw 404 HTML in error banner; double-highlighted admin sidebar; wrong "Admin Utils" breadcrumb; stale model copy; duplicate `<main>` landmark; skeleton flash on 30s refresh (CLS ~0.10, deferred in TODO).

@@ -196,6 +196,8 @@ async function analyzeSwingBatch(
 ): Promise<SwingAnalysisResult[]> {
   const prompt = buildSwingAnalysisPrompt(stocks);
   const batchDeadline = Date.now() + BATCH_TIMEOUT_MS;
+  const batchSessionId =
+    `swing-${stocks.length}-${stocks[0]?.symbol ?? "batch"}-${batchDeadline}`.slice(0, 256);
   // Model fallback chain (v3.10.1): primary gets RETRY_MAX attempts, each
   // fallback route one attempt — a dead primary no longer kills the batch.
   const chain = modelFallbackChain(config?.model);
@@ -206,8 +208,11 @@ async function analyzeSwingBatch(
   for (const model of chain) {
     // Primary uses the caller's config as-is; fallbacks swap the model only.
     // analyzeSwingStocks guards hasValidConfig(config) before this runs.
-    const modelConfig =
-      model === config?.model ? config : { ...(config as AIConfig), model };
+    const modelConfig: AIConfig = {
+      ...(config as AIConfig),
+      model,
+      sessionId: batchSessionId,
+    };
     const attempts = model === config?.model ? RETRY_MAX : 1;
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -258,6 +263,7 @@ async function analyzeSwingBatch(
         await trackAiCall({
           timestamp: new Date().toISOString(),
           action: "swing_analysis_batch",
+          sessionId: batchSessionId,
           model,
           status: "error",
           tokensUsed: 0,
@@ -302,6 +308,7 @@ async function analyzeSwingBatch(
       await trackAiCall({
         timestamp: new Date().toISOString(),
         action: "swing_analysis_batch",
+        sessionId: batchSessionId,
         model: usedModel || "unknown",
         status: "success",
         tokensUsed: batchResults.reduce((sum, r) => sum + r.tokensUsed, 0),
