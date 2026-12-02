@@ -210,7 +210,7 @@ async function main() {
     console.log(`\n  v3.3.0 tables present: ${existing.length}/${v330Tables.length}`);
     if (missing.length > 0) {
       console.log(`  Missing tables: ${missing.join(', ')}`);
-      console.log(`  → Run 'npx prisma migrate deploy' after cleanup to create them`);
+      console.log(`  → Run 'npx prisma db migrate' after cleanup to create them`);
     }
   } catch (e: any) {
     console.log(`  Error: ${e.message?.substring(0, 100)}`);

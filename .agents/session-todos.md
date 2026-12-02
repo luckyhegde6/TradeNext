@@ -1,4 +1,46 @@
-## Current (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
+## Current (2026-12-02 — Decision Engine current math; no provider/Laya; no production)
+
+### Done
+- [x] User selected **current math engine**, not stale Spec 16/17/18 provider-agnostic system-one/Laya plans.
+- [x] `.agents/specs/47-decision-engine-current-math.md` + `.agents/plans/47-decision-engine-current-math.md`.
+- [x] `riskStats` no NaN/Infinity; empty/one/flat/non-positive/no-loss safe; `maxDrawdownPct` clamped.
+- [x] `ema` seed SMA of first `period`, then subsequent closes `k=2/(period+1)`.
+- [x] `runTechnicalAnalysis(closes, bars?)` optional full `OHLCV` for ATR; close-only callers preserved; `analyzeStock` passes NSE bars.
+- [x] Fundamental `marginTrend` no longer invented from F-score object keys; removed unnecessary `getFinancialScore` call.
+- [x] TDD RED→GREEN; targeted Jest **2/2, 12/12**; `npx tsc --noEmit` clean.
+- [x] No provider, no Laya, no `@typesafe-ai/sdk`, no `onnxruntime-node`, no `@huggingface/tokenizers`, no package/env/schema/API/UI/production changes.
+
+### Not done / follow-up
+- [x] `npm run test` **129/129, 1975+4, 0 fail**; `npm run lint` **0 errors / 89 warnings**; `npm run quickbuild` **198/198**; `npx tsc --noEmit` clean; `git diff --check` clean.
+- [ ] No daily/swing/intelligence wiring yet; separate output-contract review.
+- [ ] No admin routes/monitoring/OpenAPI changes.
+- [ ] Spec 16/17/18 remain historical/stale for current implementation; not used for this slice.
+
+## Current (2026-12-02 — branch `feature/prisma-8-upgrade` — Prisma 8 Option A; local only, no production cutover)
+
+### Done
+- [x] Option A selected; corrected pins approved: `prisma@8.0.0-rc.34`, `@prisma/orm-postgres@8.0.0-rc.24`, `@prisma/orm-toolchain@8.0.0-rc.24`, `@prisma/cli-engine@0.10.0`, `temporal-polyfill@1.0.8`.
+- [x] `prisma.config.ts` migrated to `definePrismaConfig`, `@prisma/orm-postgres/config`, `prisma7Schema`, `DIRECT_URL`, `prisma/generated`.
+- [x] `npx prisma contract emit` → `prisma/generated/contract.json` + `contract.d.ts`.
+- [x] `npx prisma db verify --schema-only --db postgresql://postgres:postgres@localhost:5432/tradenext` → Docker DB schema satisfies contract; no prod.
+- [x] `npx tsc --noEmit` clean; `npm run test` **128/128, 1971+4, 0 fail**; `npm run lint` **0 errors / 89 warnings**; `npm run quickbuild` **198/198**; `npm ls` valid.
+- [x] Scripts/CI updated away from removed Prisma 7 commands (`prisma generate`, `prisma migrate deploy`, `prisma migrate dev`, `prisma db seed`) toward `prisma contract emit`, `prisma db migrate`, direct seed; Netlify P1001 no build-time production migration retained.
+- [x] `npm run build` uses `prisma contract emit && prisma db migrate`; not run; no production DB.
+- [x] Plan 44 + rollback recorded in `.agents/plans/44-prisma-8-upgrade.md`.
+
+### Not complete / production cutover blocked
+- [ ] **Complete Option A runtime migration:** replace Prisma 7 `@prisma/client` runtime in `lib/prisma.ts` with `@prisma/orm-postgres`; migrate all `prisma.<model>` call sites to `db.orm...`; remove `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation`; retain no dual runtime.
+- [ ] **Preserve `lib/prisma.ts` behavior:** `$allOperations`, ops counting, IST day, `createMany=1 op`, write budget, plan-limit breaker `P6003`/`hold on your account`/`planLimitReached`, timeout, error classification, P2002, query logging, OTel, URL selection, singleton, `$extends`, `$transaction`, raw SQL, Accelerate cache parity.
+- [ ] **Migration rehearsal on isolated Docker DB:** snapshot/copy, `prisma contract infer` if needed, `contract emit`, `db sign`, `migration plan`, `db migrate`, `db verify --strict`, migration ref/ledger, no schema drift, no production.
+- [ ] **SQLite mirror/outbox parity:** `lib/sqlite.ts`, `lib/sqlitePushSinks.ts`, `analysisMode`, `swing_analysis_jobs`, recommendations, intelligence cache, worker/cron; run full tests + integration smoke.
+- [ ] **Full verification:** `npm ci`, `npx prisma contract emit`, `npx tsc --noEmit`, `npm run test`, `npm run lint`, `npm run quickbuild`, Netlify preview, raw SQL/transaction tests, recommendations/swing/AI intelligence tests, no `npx prisma generate`, no `prisma migrate deploy`.
+- [ ] **Production cutover requires separate explicit approval:** verified `DATABASE_URL`, non-pooled `DIRECT_URL`, reachable DB, `npm ci`, `contract emit`, `db sign`, `migration plan`, `db migrate`, `db verify`, backup/snapshot, rollback, migration ledger, schema freeze, `P1001` no Netlify build migration, no secrets.
+- [ ] **Prisma-Remote production use:** currently no production Prisma-Remote calls; local Docker used. Re-read/list before any remote read-only; ask approval before any remote write.
+- [ ] **Decision Engine next:** only after Prisma 8 Option A complete and green; separate branch; re-review Spec 16/17/18 + plans.
+- [ ] **Rollback:** see Plan 44 Option A; revert code/package lock before merge; restore DB snapshot + migration ledger; never auto-rollback prod; redeploy prior Prisma 7 only if schema-compatible.
+- [ ] No commit/push/merge/production deploy requested.
+
+## Previous (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
 
 - [x] **RCA:** prod "Analysis unavailable / Request failed (500)" traced UI → route (`failed`→500) → `getInvestmentIntelligence()`. `directPrompt()` never throws; HTTP 429/404/402 return sentinel strings that were accepted as AI content → fallback `break` → parse fail → simplified retry with no config (global default model) → 404 ZDR → 500. Secondary: no primary in `modelFallbackChain()`; parser accepts `{"error":…}`.
 - [x] **Fix:** `lib/services/ai/intelligence.ts` (sentinel filter, chain with primary, break-on-parse, same-model simplified retry, `sawQuotaExhausted`) + `intelligence-prompt.ts` (`parseAnalysisJson` guard). No schema/env/package changes.

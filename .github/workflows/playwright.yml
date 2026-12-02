@@ -45,11 +45,11 @@ jobs:
         cache: npm
     - name: Install dependencies
       run: npm ci
-      # postinstall runs `prisma generate`, so the client is ready after this step
+      # postinstall runs `prisma contract emit`, so the contract is ready after this step
     - name: Apply database migrations
-      run: npx prisma migrate deploy
+      run: npx prisma db migrate
     - name: Seed database (demo user + sample data)
-      run: npx prisma db seed
+      run: npx tsx prisma/seed.ts
     - name: Install Playwright Browsers
       run: npx playwright install --with-deps
     # The playwright.config.ts webServer block starts `npm run dev` on CI and

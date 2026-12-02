@@ -43,7 +43,7 @@ export async function analyzeStock(symbol: string): Promise<DecisionConclusion> 
 
   const [fundamentals, tech, risk] = await Promise.all([
     runFundamentalAnalysis(symbol),
-    runTechnicalAnalysis(closes),
+    runTechnicalAnalysis(closes, bars),
     riskStats(closes),
   ]);
 

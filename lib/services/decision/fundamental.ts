@@ -34,13 +34,7 @@ export async function runFundamentalAnalysis(symbol: string): Promise<IBFundamen
   } catch {
     /* fundamentals are optional — never throw */
   }
-  try {
-    const { getFinancialScore } = await import("@/lib/services/fscore-service");
-    const f = await getFinancialScore(symbol);
-    if (f) out.marginTrend = Object.keys(f).length > 0 ? "margins computed via F-score" : "margins weak";
-  } catch {
-    /* optional */
-  }
+  // Do not invent `marginTrend`; it remains absent until a real margin field is mapped.
   return out;
 }
 
