@@ -5,6 +5,13 @@
 **Fix:** monitoring dead decision UI/fetches removed + error text sanitized + silent auto-refresh; exact/longest-prefix active nav and breadcrumb; admin content wrappers `<div>`; model copy derived from config.
 **Verified:** headed Chromium before/after (screenshots, `0 console errors`, `0 HTTP 4xx`, `MAIN_LANDMARKS=1`, 375px overflow 0, 2 passed) · `npx tsc --noEmit` clean · Jest **127 suites / 1965 pass / 4 skip / 0 fail** · lint **0 errors / 89 warnings** · quickbuild **198/198** · doc-size OK. No schema/env/packages; no merge/deploy. Docs: v3.62.0 AGENTS/CHANGELOG/Primer/Lessons 179/HANDOFF/latest/session-todos/TODO + session `.agents/sessions/2026-11-30-admin-ai-audit/`.
 
+### 2026-11-30 | AI analysis "Request failed (500)" fix (branch `fix/ai-analysis-fallback-500`, v3.61.5)
+
+**Request:** new fix branch → investigate a few failing AI analyses from prod logs → RCA → fix → verify locally → document workflow in a new folder → commit + PR.
+**RCA:** `directPrompt()` (`lib/services/ai/llm-provider.ts`) never throws; HTTP 429/404/402 return sentinel strings. `getInvestmentIntelligence()` (`lib/services/ai/intelligence.ts`) accepted a 429 string as an answer, `break`ed the fallback chain, then its simplified retry called `directPrompt(simplifiedPrompt)` with no config → global default model → 404 ZDR → `status:"failed"` → 500. Secondary: `modelFallbackChain()` no primary + `parseStockAnalysisResponse()` accepts `{"error":…}` via default-filling.
+**Fix:** provider-error sentinel filter; configured primary in chain; break only on parseable content; simplified retry on answering model; `sawQuotaExhausted` honest status; parser rejects non-object/error envelopes. NEW `lib/__tests__/intelligenceFallback.test.ts` (6, exact prod 429/404 shapes, TDD RED→GREEN) + NEW `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md`.
+**Verified:** targeted **42/42** · full Jest **128 suites / 1971 passed / 4 skipped / 0 failed** · `npx tsc --noEmit` clean · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · `check-doc-sizes` OK. Live OpenRouter smoke confirmed 429/404/402 sentinel shapes (no secret printed/staged). No schema/env/packages; no merge/deploy. Docs: AGENTS/v3.61.5 + CHANGELOG + Primer + Lessons 178 + HANDOFF/latest + session-todos + session `.agents/sessions/2026-11-30-ad75661/`.
+
 ### 2026-11-30 | Lint cleanup (branch `fix/prisma-p1001-netlify-build`, PR #170)
 
 **Request:** run tests + verify UI/UX; update docs with no PII/secrets; commit + push + update PR.

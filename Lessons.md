@@ -18,6 +18,12 @@
 **Fix**: delete dead decision fetches/UI/tab; sanitize errors to JSON `error`/`message` (≤200 chars) or `HTTP nnn`; `fetchData(silent)` so auto-refresh keeps current data; exact/longest-prefix matching for active nav + breadcrumb; admin content wrappers `<div>`; derive model text from `config.envModel` / `config.builtinModelIds`.
 **Verify**: headed Chromium before/after screenshots + console listeners (`0 console errors`, `0 HTTP 4xx`, `MAIN_LANDMARKS=1`, 375px overflow 0); tsc clean · Jest 127/127 · lint 0 errors · quickbuild 198/198. Session `.agents/sessions/2026-11-30-admin-ai-audit/`, TODO audit section, v3.62.0.
 
+### Provider-error strings are NOT AI content (AI analysis 500)
+**Issue**: `/api/company/[ticker]/intelligence` returned 500 "Request failed (500)" for a few symbols while logs showed OpenRouter `429 upstream` → `Intelligence parse failed, retrying with simplified prompt` → `404 ZDR violation`.
+**Root Cause**: `directPrompt()` never throws — on HTTP 429/404/402 it RETURNS `"AI request failed (HTTP xxx)… [<provider body>]"`. `getInvestmentIntelligence()` only rejected strings starting with `"AI is not configured"`, so the provider-error string was accepted as an AI answer, the model fallback loop `break`ed immediately, parsing failed, and the simplified retry called `directPrompt(simplifiedPrompt)` with **no config** → global default model → another provider error → `status:"failed"` → HTTP 500. Two secondary defects: `modelFallbackChain()` was called without the configured primary (all other agents pass `config?.model`), and `parseStockAnalysisResponse()` accepts ANY object (`{"error":…}`) via `normalizeAnalysis` default-filling — a fabricated-verdict risk. See `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` + session `.agents/sessions/2026-11-30-ad75661/`.
+**Fix**: reject provider-error sentinels before parsing; advance the chain until a response actually PARSES; run the simplified retry on the same model that answered; include the configured primary in the chain; `sawQuotaExhausted` distinguishes account-wide quota from transient provider errors; parser rejects non-object/`error` envelopes.
+**Verify**: `lib/__tests__/intelligenceFallback.test.ts` (6 tests, exact prod error shapes) RED→GREEN + full Jest 128 suites / 1971 pass · tsc clean · lint 0 errors · quickbuild 198/198. Live smoke confirmed 429/404/402 sentinel shapes with a real OpenRouter key (no secret printed/staged).
+
 ### 1. Prisma 7 + Prisma Accelerate on Netlify
 **Issue**: Build/runtime failing with database connection errors
 
