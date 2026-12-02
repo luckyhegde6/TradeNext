@@ -1,3 +1,12 @@
+## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; commit + PR requested)
+
+- [x] Headed Playwright audit of `/admin/ai` + `/admin/utils/ai-monitoring` (admin login, 1440×900 + 375px, screenshots + console/network). Defects written to `TODO.md`.
+- [x] Fixed critical: removed dead `/api/admin/decision/monitoring` calls/UI; sanitized error text (no raw HTML); silent 30s auto-refresh. Re-verified headed: stats/tabs render, 0 console errors, 0 HTTP 4xx.
+- [x] Fixed admin sidebar double-highlight + utils breadcrumb prefix bugs (exact/longest-prefix), duplicate `<main>` landmark (→ `<div>`), stale model copy (derived from config).
+- [x] Verification: `npx tsc --noEmit` clean · `npm run test` **127/127 (1965+4)** · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · headed 2 passed / 0 console errors / 0 HTTP 4xx.
+- [x] Committed `85c3820` + pushed + **PR #172** (pre-commit gates green).
+- [ ] Pending: merge/deploy user-controlled. Deferred in TODO: CLS ~0.10 (reserved-height skeletons), no dark-mode toggle in app.
+
 ## Current (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
 
 - [x] **RCA:** prod "Analysis unavailable / Request failed (500)" traced UI → route (`failed`→500) → `getInvestmentIntelligence()`. `directPrompt()` never throws; HTTP 429/404/402 return sentinel strings that were accepted as AI content → fallback `break` → parse fail → simplified retry with no config (global default model) → 404 ZDR → 500. Secondary: no primary in `modelFallbackChain()`; parser accepts `{"error":…}`.

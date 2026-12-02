@@ -4,6 +4,16 @@
 
 ## Quick Reference
 
+### UI/UX audit — 2026-11-30 (headed Playwright, admin user, Chromium — AI Agents + AI Monitoring)
+- [x] `/admin/ai` renders config when warm (API key Connected, Model Settings, model library) — first-load skeleton only while dev server compiles.
+- [x] **CRITICAL — AI Monitoring was unusable:** `app/admin/utils/ai-monitoring/page.tsx` fetched `/api/admin/decision/monitoring` (stats+traces), removed with the Decision Engine (v3.45+). Both calls 404 → `Promise.all` rejected → no stats/tabs; error banner dumped the raw 404 HTML document. Fixed: dead decision fetches/types/tab/Clear button removed; error text now sanitized (JSON `error`/`message` or `HTTP nnn` only); auto-refresh no longer flashes skeletons. Re-verified headed: stats + Breakdown/Recent Calls render, 0 console errors, 0 HTTP 4xx.
+- [x] **Admin sidebar double-highlight:** `app/admin/layout.tsx` marked `/admin` active on every `/admin/*` route (`"/admin/ai".startsWith("/admin/")`) → Dashboard + AI Agents both blue. Fixed: Dashboard item exact-match only; longest-prefix wins for nested admin routes.
+- [x] **Wrong breadcrumb title:** `app/admin/utils/layout.tsx` matched `/admin/utils` by prefix before the exact AI Monitoring entry → breadcrumb read "Admin Utils". Fixed: exact match first, then longest prefix.
+- [x] **Stale model text on `/admin/ai`:** helper said "Default: openrouter/free" while selector/env showed nvidia nemotron; Model Library listed only 2 built-ins although `BUILTIN_MODELS` has 3. Fixed: both derived from `config.envModel` / `config.builtinModelIds`.
+- [x] **Duplicate `<main>` landmark:** root `app/layout.tsx` has `<main>`, and both admin layouts nested another `<main>` (Playwright strict-mode violation; a11y defect). Fixed: admin layout content wrappers are `<div>`.
+- [x] Responsive: 375px — zero horizontal overflow on both pages. (Dark/light contrast not yet toggled in this audit.)
+- [ ] **CLS `needs-improvement` (~0.10)** reported by Web Vitals on both admin pages — skeleton → content layout shift. Not blocking; deferred (needs reserved-height skeletons, separate perf pass).
+
 Current branch — **`feature/spec43-44-auth-otp-perf`** (PR #169). Spec 43 merged; Spec 44=Phase 0 only. Local Docker DB + dev verified; headed Playwright nav 8/8, alerts + Google Sheets specs green after the wait fix. No merge/deploy without explicit user request.
 
 ### UI/UX audit — 2026-11-29 (headed Playwright, demo user, Chromium)
