@@ -39,6 +39,7 @@
 - [ ] **Decision Engine next:** only after Prisma 8 Option A complete and green; separate branch; re-review Spec 16/17/18 + plans.
 - [ ] **Rollback:** see Plan 44 Option A; revert code/package lock before merge; restore DB snapshot + migration ledger; never auto-rollback prod; redeploy prior Prisma 7 only if schema-compatible.
 - [ ] No commit/push/merge/production deploy requested.
+- [x] **Prisma-7 `@prisma/client` generation fix (`fix(prisma)`)**: PR #179 removed `prisma generate` + Prisma-8 CLI has none, but `lib/prisma.ts` still uses `@prisma/client@7.10.1` → `.prisma/client/default` missing → `tsc`/`tsc-baseline`/Jest `Cannot find module` + `next build` page-data + `functions<250MB` + Quality Gate + Playwright failing. NEW `prisma7.config.ts` + `package.json` `postinstall` `npx prisma contract emit && npx prisma@7.10.1 generate --schema=prisma/schema.prisma --config=prisma7.config.ts`. `npm ci` reproducible; `npx tsc` clean; `check-tsc-baseline` 0/0; lint 0 errors; Jest 135/135 (2008+4); quickbuild 198/198. No schema/DB/prod/`npm run build`.
 
 ## Previous (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
 ## Current (2026-12-01 — worker/cron durability hardening v3.62.1 SRE; no schema/pkg/prod; no commit/deploy)
