@@ -87,7 +87,7 @@ jest.mock("@/lib/services/ai/llm-provider", () => ({ resetLLM: jest.fn() }));
 const mockAuth = jest.mocked(auth);
 const mockResetLLM = jest.mocked(resetLLM);
 
-const CATALOG_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
+const CATALOG_MODEL = "google/gemma-4-26b-a4b-it:free";
 
 const jsonRequest = (path: string, method: string, payload: unknown) =>
   new Request(`http://localhost${path}`, {
@@ -120,11 +120,11 @@ describe("Admin AI model management (config + custom-models routes)", () => {
     expect(body.builtinModelIds).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
     expect(body.availableModels[0].id).toBe("openrouter/free");
     expect(body.availableModels[1].id).toBe("openrouter/auto");
-    expect(body.availableModels).toHaveLength(10); // 2 builtins + 8 catalog
+    expect(body.availableModels).toHaveLength(4); // 3 builtins + 1 catalog (live free models only)
     expect(body.customModels).toEqual([]);
   });
 

@@ -394,7 +394,7 @@ export default function AdminAIPage() {
                 )}
               </select>
               <p className="text-xs text-gray-400 mt-1">
-                Default: openrouter/free (uses OpenRouter's free tier model)
+                Env default: {config.envModel || "none configured"} (override saved above when set)
               </p>
             </div>
 
@@ -510,7 +510,7 @@ export default function AdminAIPage() {
           <div className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-gray-200 dark:border-slate-700 space-y-4">
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Model Library</h3>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              Built-in models (<code>openrouter/free</code>, <code>openrouter/auto</code>) cannot be removed.
+              Built-in models ({(config.builtinModelIds ?? []).join(", ") || "none"}) cannot be removed.
               All catalog and custom models below are removable. Add any OpenRouter model
               (e.g., <code>openrouter/auto-beta</code>, <code>nvidia/nemotron-3-embed-1b:free</code>, <code>tencent/hy3:free</code>)
             </p>

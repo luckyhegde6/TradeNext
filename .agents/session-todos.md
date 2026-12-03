@@ -12,6 +12,33 @@
 - [x] **Committed `5033ebb`** on `fix/daily-no-hold-picks` (23 files +549/-39); pre-commit passed (tsc clean, tsc-baseline OK, forbidden-patterns OK, swagger OK, logger OK, Jest OK, budget OK; quickbuild gate skipped unless `PRECOMMIT_FULL=1`, e2e skipped); **not pushed, not deployed.** 
 
 ## Previous (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
+## Current (2026-11-30 — branch `fix/openrouter-integration-audit` — OpenRouter hardening v3.63.0; PR pending)
+
+- [x] OpenRouter MCP added globally per official OpenCode guide; `opencode mcp list` → `needs authentication` (user action: `/mcps` → Authenticate).
+- [x] Spec/plan 45 + four TDD workstreams: model catalog/default `openrouter/free`; screener tools; session_id + real usage audit; opt-in features.
+- [x] Gates: tsc clean · Jest **131/131 (1978+4)** · lint 0 errors · quickbuild **198/198** · pre-commit green on each commit.
+- [x] Docs + push + **PR #173** (stacked on PR #172) — pre-commit gates green.
+- [ ] Pending: merge/deploy user-controlled; OpenRouter MCP OAuth sign-in (`/mcps`); account has no credits → leave `AI_SERVER_TOOLS` web tools off until funded.
+
+## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; PR #172)
+
+- [x] Headed Playwright audit of `/admin/ai` + `/admin/utils/ai-monitoring` (admin login, 1440×900 + 375px, screenshots + console/network). Defects written to `TODO.md`.
+- [x] Fixed critical: removed dead `/api/admin/decision/monitoring` calls/UI; sanitized error text (no raw HTML); silent 30s auto-refresh. Re-verified headed: stats/tabs render, 0 console errors, 0 HTTP 4xx.
+- [x] Fixed admin sidebar double-highlight + utils breadcrumb prefix bugs (exact/longest-prefix), duplicate `<main>` landmark (→ `<div>`), stale model copy (derived from config).
+- [x] Verification: `npx tsc --noEmit` clean · `npm run test` **127/127 (1965+4)** · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · headed 2 passed / 0 console errors / 0 HTTP 4xx.
+- [x] Committed `85c3820` + pushed + **PR #172** (pre-commit gates green).
+- [ ] Pending: merge/deploy user-controlled. Deferred in TODO: CLS ~0.10 (reserved-height skeletons), no dark-mode toggle in app.
+
+## Current (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
+
+- [x] **RCA:** prod "Analysis unavailable / Request failed (500)" traced UI → route (`failed`→500) → `getInvestmentIntelligence()`. `directPrompt()` never throws; HTTP 429/404/402 return sentinel strings that were accepted as AI content → fallback `break` → parse fail → simplified retry with no config (global default model) → 404 ZDR → 500. Secondary: no primary in `modelFallbackChain()`; parser accepts `{"error":…}`.
+- [x] **Fix:** `lib/services/ai/intelligence.ts` (sentinel filter, chain with primary, break-on-parse, same-model simplified retry, `sawQuotaExhausted`) + `intelligence-prompt.ts` (`parseAnalysisJson` guard). No schema/env/package changes.
+- [x] **Tests:** NEW `lib/__tests__/intelligenceFallback.test.ts` (6, TDD RED 5/1 → GREEN); targeted 42/42; full Jest **128/128 (1971+4)**; tsc clean; lint **0 errors / 89 warnings**; quickbuild **198/198**; doc-size OK. Live OpenRouter smoke confirmed sentinel shapes.
+- [x] **Docs:** v3.61.5 AGENTS/CHANGELOG/Primer/agent-memory/Lessons 178/HANDOFF/latest + session `.agents/sessions/2026-11-30-ad75661/` + NEW reusable `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md`.
+- [x] **Committed + pushed + PR #171** (`28a1dad`, user requested). Pre-commit checks passed (tsc-baseline OK, Jest OK, doc-size OK, secret/forbidden-pattern gates OK).
+- [ ] **Pending:** merge/deploy user-controlled; post-deploy verify prod AI analysis returns generated (not 500) for a previously failing symbol.
+
+## Current (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 
 - [x] **Fix P1001:** `netlify.toml` no `prisma migrate deploy` in Netlify build; `npx prisma generate && preserve-mirror && quickbuild`. Separate `npx prisma migrate deploy` with `DATABASE_URL`+`DIRECT_URL`. Local `.env` validate/status/generate/quickbuild green; tsc clean; Jest 127/127. No schema/env/DB change.
 - [x] **Lint cleanup:** `@typescript-eslint` registered; `@typescript-eslint/no-explicit-any` off; `react-hooks/set-state-in-effect` + `react-hooks/immutability` warn; `react-hooks/static-components`/`preserve-manual-memoization`/`refs`/`set-state-in-render`/`purity` + `import/no-default-export` fixed; `eslint --fix` + whitespace. `npm run lint` **0 errors / 89 warnings** exit 0; `npx tsc --noEmit` clean; Jest **127/127 (1965+4)**; quickbuild **198/198**; Playwright **97 passed / 24 skipped / 1 flaky** + `ECONNRESET`/`MissingCSRF` noise. **No PII/secrets added; no `.env*` staged; no secret values printed.**

@@ -52,10 +52,11 @@ function getPageTitle(pathname: string): string {
         "/admin/utils/tasks": "Tasks",
         "/admin/utils/monitoring": "Monitoring",
     };
-    // Find exact match or partial match
-    for (const [path, title] of Object.entries(map)) {
-        if (pathname === path) return title;
-        // For subpaths like /admin/utils/ingest-csv/...
+    // Exact match first, then longest prefix — otherwise "/admin/utils"
+    // wins for every /admin/utils/* page and the breadcrumb says "Admin Utils".
+    if (map[pathname]) return map[pathname];
+    const prefixes = Object.entries(map).sort((a, b) => b[0].length - a[0].length);
+    for (const [path, title] of prefixes) {
         if (pathname.startsWith(path + "/")) return title;
     }
     return "Admin Utils";
@@ -97,8 +98,8 @@ export default function AdminUtilsLayout({
                 </div>
             </aside>
 
-            {/* Main Content */}
-            <main className="flex-1 overflow-auto bg-gray-50/50 dark:bg-[#020617] p-8 transition-colors duration-300">
+            {/* Main Content — div: the root layout already provides the <main> landmark */}
+            <div className="flex-1 overflow-auto bg-gray-50/50 dark:bg-[#020617] p-8 transition-colors duration-300">
                 {/* Breadcrumb */}
                 <nav className="flex mb-6" aria-label="Breadcrumb">
                     <ol className="inline-flex items-center space-x-1 md:space-x-3">
@@ -140,7 +141,7 @@ export default function AdminUtilsLayout({
                 </nav>
 
                 {children}
-            </main>
+            </div>
         </div>
     );
 }

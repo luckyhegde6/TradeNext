@@ -14,7 +14,7 @@
 export const AI_FALLBACK_MODELS = [
   "openrouter/free",
   "openrouter/auto",
-  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "google/gemma-4-31b-it:free",
 ] as const;
 
 /**

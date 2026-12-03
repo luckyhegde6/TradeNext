@@ -285,6 +285,8 @@ async function analyzeBatch(
   // timeout is clamped to the remaining budget so a single call cannot
   // overrun the cap.
   const batchDeadline = Date.now() + BATCH_TIMEOUT_MS;
+  const batchSessionId =
+    `rec-${stocks.length}-${stocks[0]?.symbol ?? "batch"}-${batchDeadline}`.slice(0, 256);
   const chain = modelFallbackChain(config?.model);
   let lastError: string | undefined;
   let attemptsMade = 0;
@@ -294,8 +296,11 @@ async function analyzeBatch(
     // Primary uses the caller's config as-is; fallbacks swap the model only.
     // analyzeStocks guards hasValidConfig(config) before this runs, so config
     // is always populated here (the cast is for TS narrowing only).
-    const modelConfig =
-      model === config?.model ? config : { ...(config as AIConfig), model };
+    const modelConfig: AIConfig = {
+      ...(config as AIConfig),
+      model,
+      sessionId: batchSessionId,
+    };
     const attempts = model === config?.model ? RETRY_MAX : 1;
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -357,6 +362,7 @@ async function analyzeBatch(
         await trackAiCall({
           timestamp: new Date().toISOString(),
           action: "recommendation_batch",
+          sessionId: batchSessionId,
           model,
           status: "error",
           tokensUsed: 0,
@@ -421,6 +427,7 @@ async function analyzeBatch(
       await trackAiCall({
         timestamp: new Date().toISOString(),
         action: "recommendation_batch",
+        sessionId: batchSessionId,
         model: usedModel || "unknown",
         status: "success",
         tokensUsed: batchResults.reduce((sum, r) => sum + r.tokensUsed, 0),

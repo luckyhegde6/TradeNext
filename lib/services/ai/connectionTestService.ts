@@ -35,7 +35,7 @@ import { isAiCreditExhaustionMessage } from "./quotaLatch";
 export const CONNECTION_TEST_ACTION = "connection_test";
 
 const TEST_PROMPT = "Reply with exactly one word: OK";
-// 60s: the free-tier models (e.g. nvidia/nemotron-3-ultra-550b-a55b:free) can
+// 60s: the free-tier models (e.g. google/gemma-4-31b-it:free) can
 // take 30-60s+ to start generating under load; 20s produced false failures.
 const TEST_TIMEOUT_MS = 60_000;
 

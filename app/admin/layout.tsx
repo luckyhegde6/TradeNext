@@ -77,8 +77,10 @@ export default function AdminLayout({
       "/admin/rebalance": "Rebalancer",
       "/admin/corporate-actions": "Corporate Actions",
     };
-    for (const [path, title] of Object.entries(map)) {
-      if (p === path) return title;
+    // Longest prefix wins: "/admin" must not win for every /admin/* page.
+    if (map[p]) return map[p];
+    const prefixes = Object.entries(map).sort((a, b) => b[0].length - a[0].length);
+    for (const [path, title] of prefixes) {
       if (p.startsWith(path + "/")) return title;
     }
     return "Admin";
@@ -107,7 +109,9 @@ export default function AdminLayout({
           <nav className="flex-1 px-4 space-y-1">
             {navItems.map((item) => {
               const isActive =
-                pathname === item.href || pathname.startsWith(item.href + "/");
+                item.href === "/admin"
+                  ? pathname === "/admin"
+                  : pathname === item.href || pathname.startsWith(item.href + "/");
               return (
                 <Link
                   key={item.name}
@@ -126,10 +130,10 @@ export default function AdminLayout({
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 overflow-auto bg-gray-50/50 dark:bg-[#020617] p-8 transition-colors duration-300">
+      {/* Main Content — div: the root layout already provides the <main> landmark */}
+      <div className="flex-1 overflow-auto bg-gray-50/50 dark:bg-[#020617] p-8 transition-colors duration-300">
         {children}
-      </main>
+      </div>
     </div>
   );
 }

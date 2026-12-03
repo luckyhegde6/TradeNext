@@ -8,7 +8,7 @@ describe("modelChain (v3.10.1)", () => {
     expect(AI_FALLBACK_MODELS).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
   });
 
@@ -18,7 +18,7 @@ describe("modelChain (v3.10.1)", () => {
       "nvidia/primary",
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
   });
 
@@ -27,7 +27,7 @@ describe("modelChain (v3.10.1)", () => {
     expect(chain).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
   });
 
@@ -35,12 +35,12 @@ describe("modelChain (v3.10.1)", () => {
     expect(modelFallbackChain(undefined)).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
     expect(modelFallbackChain("")).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
   });
 
@@ -53,12 +53,12 @@ describe("modelChain (v3.10.1)", () => {
       "primary",
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
     expect(AI_FALLBACK_MODELS).toEqual([
       "openrouter/free",
       "openrouter/auto",
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "google/gemma-4-31b-it:free",
     ]);
   });
 });
