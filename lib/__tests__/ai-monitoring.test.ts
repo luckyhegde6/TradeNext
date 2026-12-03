@@ -56,7 +56,7 @@ describe("getPersistedAiCalls two-tier merge (AI Monitoring visibility)", () => 
         createdAt: new Date("2026-09-03T03:00:00Z"),
         metadata: {
           action: "recommendation_batch",
-          model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+          model: "google/gemma-4-31b-it:free",
           status: "error",
           tokensUsed: 512,
           responseTimeMs: 41000,
@@ -76,7 +76,7 @@ describe("getPersistedAiCalls two-tier merge (AI Monitoring visibility)", () => 
           level: "info",
           metadata: JSON.stringify({
             action: "recommendation_batch",
-            model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+            model: "google/gemma-4-31b-it:free",
             status: "success",
             tokensUsed: 1024,
             responseTimeMs: 38000,
@@ -228,7 +228,7 @@ describe("getAiCallsMerged memory-buffer timeframe filter (v3.38.1)", () => {
     await trackAiCall({
       timestamp: freshTs,
       action: "recommendation_batch",
-      model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+      model: "google/gemma-4-31b-it:free",
       status: "success",
       tokensUsed: 1024,
       responseTimeMs: 38000,

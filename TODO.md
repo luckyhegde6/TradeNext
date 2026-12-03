@@ -2,7 +2,42 @@
 
 > **Reference:** See `.agents/PRD.md` for detailed product requirements and `.agents/TODO.md` for implementation checklist
 
+## Worker/cron durability (v3.62.1, SRE; no schema/pkg/prod; no commit/deploy)
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept, atomic `updateMany` gate). 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered). 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker). 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic claim + `zod completed|failed` + retry kept. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI. 
+- [ ] **S2/S3:** Spec 42 durable Netlify scheduled+background + **fencing schema** + **chunking** (`recommendations`,`historical_price_sync`,`recommendation_performance`,swing,`deploy_prep`,`google_sheets_rescan`) + async `runNow` + `recordSystemRunOutcome` on `/execute` + reduce admin-poll/leader ops — needs explicit schema/spec approval + can't verify prod. 
+- [ ] **S0:** live prod DB hold/op-budget + `DATABASE_URL`/`DIRECT_URL` pooling + `SELECT 1` + `registeredJobs=5` + no leader flapping + confirm `tradenext6`→`TradeNext/Tradenext` + concrete `$BASE`+admin. 
+
 ## Quick Reference
+
+### Daily Recommendations — no HOLD (spec/plan 46, 2026-11-30)
+- [x] AI HOLD / invalid verdict is converted to a directional prediction target with `analysisMode="Prediction Targets"` (`lib/services/ai/recommendation-agent.ts`); prompt now requires BUY/SELL only.
+- [x] Today's Picks shows only BUY/SELL cards; HOLD section + Hold summary card removed. New agent + component tests, headed Playwright mock (0 HOLD mentions). PR #174 (explanatory notice) closed as superseded.
+- [ ] Mirror→Prisma outbox lag and API `null→HOLD` mapping remain tracked separately — not part of this behavior change.
+### UI/UX audit — 2026-11-30 (headed Playwright, admin user, Chromium — AI Agents + AI Monitoring)
+- [x] `/admin/ai` renders config when warm (API key Connected, Model Settings, model library) — first-load skeleton only while dev server compiles.
+- [x] **CRITICAL — AI Monitoring was unusable:** `app/admin/utils/ai-monitoring/page.tsx` fetched `/api/admin/decision/monitoring` (stats+traces), removed with the Decision Engine (v3.45+). Both calls 404 → `Promise.all` rejected → no stats/tabs; error banner dumped the raw 404 HTML document. Fixed: dead decision fetches/types/tab/Clear button removed; error text now sanitized (JSON `error`/`message` or `HTTP nnn` only); auto-refresh no longer flashes skeletons. Re-verified headed: stats + Breakdown/Recent Calls render, 0 console errors, 0 HTTP 4xx.
+- [x] **Admin sidebar double-highlight:** `app/admin/layout.tsx` marked `/admin` active on every `/admin/*` route (`"/admin/ai".startsWith("/admin/")`) → Dashboard + AI Agents both blue. Fixed: Dashboard item exact-match only; longest-prefix wins for nested admin routes.
+- [x] **Wrong breadcrumb title:** `app/admin/utils/layout.tsx` matched `/admin/utils` by prefix before the exact AI Monitoring entry → breadcrumb read "Admin Utils". Fixed: exact match first, then longest prefix.
+- [x] **Stale model text on `/admin/ai`:** helper said "Default: openrouter/free" while selector/env showed nvidia nemotron; Model Library listed only 2 built-ins although `BUILTIN_MODELS` has 3. Fixed: both derived from `config.envModel` / `config.builtinModelIds`.
+- [x] **Duplicate `<main>` landmark:** root `app/layout.tsx` has `<main>`, and both admin layouts nested another `<main>` (Playwright strict-mode violation; a11y defect). Fixed: admin layout content wrappers are `<div>`.
+- [x] Responsive: 375px — zero horizontal overflow on both pages. (Dark/light contrast not yet toggled in this audit.)
+- [ ] **CLS `needs-improvement` (~0.10)** reported by Web Vitals on both admin pages — skeleton → content layout shift. Not blocking; deferred (needs reserved-height skeletons, separate perf pass).
+
+### OpenRouter integration audit — 2026-11-30 (official guides + live API probes)
+- [x] **OpenRouter MCP added globally** per https://openrouter.ai/docs/guides/overview/mcp-server#opencode (`opencode mcp add openrouter --global --url https://mcp.openrouter.ai/mcp`). Status `needs authentication` — user must sign in via `/mcps` → openrouter → Authenticate (dedicated 7-day key; not done by agent).
+- [x] **CRITICAL — dead model catalog fixed:** old `nvidia/nemotron-3-ultra-550b-a55b:free` default 404'd (ZDR). Per user decision, `DEFAULT_MODEL` is now **`openrouter/free`** (admin config/env picks the concrete model from what's available). Builtins = `openrouter/free`, `openrouter/auto`, `google/gemma-4-31b-it:free`; editable catalog = gemma-26b only (the only 2 free tool-capable models in live catalog). `modelChain.ts` + catalog/admin tests updated; 6 stale IDs removed. Account still has **no credits**, so `openrouter/auto` will 402 until credits are added.
+- [x] **Tool calling mismatch fixed:** removed the phantom `search_stocks` tool from `SCREENER_SYSTEM_PROMPT`; `get_stock_quote` now calls the real `/api/nse/stock/[symbol]/quote`. New `screenerTools.test.ts` pins prompt/tool contract + URL.
+- [x] **`session_id` added:** `AIConfig.sessionId` → top-level `session_id` in Chat Completions requests (≤256 chars). Set for intelligence (`intel:<symbol>`), recommendation/swing batches, and screener agent. Enables sticky routing + grouping in OpenRouter Logs/Sessions.
+- [x] **Reasoning tokens opt-in:** `AI_REASONING_EFFORT` (e.g. `low|medium|high`) sends OpenRouter `reasoning.effort`. Off by default — tokens are billed and count against `max_tokens`.
+- [x] **Server tools + JSON healing opt-in (spec 45):** `AI_SERVER_TOOLS=datetime,web_search,web_fetch` → `openrouter:*` tool entries; `AI_JSON_MODE=1` → `response_format:{type:"json_object"}`; `AI_RESPONSE_HEALING=1` → response-healing plugin (use with jsonMode). All off by default; Fusion/Advisor/Subagent/Shell/Bash/Image/Apply-Patch deliberately excluded (cost + ZDR + Responses-API-only). Note: web tools bill per call and account currently has **no credits** — enable only when ready to pay.
+- [x] **Real usage audited:** `directPrompt` logs `generationId` + real usage (input/output/cached tokens, cost, server-tool use) and stores it in a bounded session-keyed bridge; `trackAiCall` merges it into memory + SQLite/Prisma logs (real token counts replace caller estimates). New `aiUsageCapture.test.ts` + `llmProviderSession.test.ts`.
+- [x] **Monitoring timeframe mismatch fixed:** calls fetch now sends the selected `timeframe` so the list matches the stats cards.
 
 Current branch — **`feature/spec43-44-auth-otp-perf`** (PR #169). Spec 43 merged; Spec 44=Phase 0 only. Local Docker DB + dev verified; headed Playwright nav 8/8, alerts + Google Sheets specs green after the wait fix. No merge/deploy without explicit user request.
 

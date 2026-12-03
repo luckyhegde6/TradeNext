@@ -99,10 +99,18 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const includeOffline = searchParams.get("includeOffline") === "true";
+    // SRE hardening: bound the read. Prod `worker_status` accumulates one row
+    // per ephemeral instance/leader; an unbounded findMany + JS filter returned
+    // ~1.5k rows/call × ~1.6k calls/day. orderBy lastHeartbeat desc + `take`
+    // keeps the freshest workers; `filterWorkers` still applies 5-min liveness.
+    // `limit` query param (capped); default 200. No schema change.
+    const rawLimit = parseInt(searchParams.get("limit") || "200", 10);
+    const take = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 200;
 
     try {
       const workers = await prisma.workerStatus.findMany({
         orderBy: { lastHeartbeat: "desc" },
+        take,
       });
       return NextResponse.json(filterWorkers(workers, includeOffline));
     } catch (error) {

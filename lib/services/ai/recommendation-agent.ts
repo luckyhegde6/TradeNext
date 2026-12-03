@@ -87,7 +87,7 @@ const SYSTEM_PROMPT = `You are a senior Indian stock market analyst for NSE-list
 
 RULES:
 1. For each stock, respond with a JSON object containing exactly these fields: recommendation, confidence, targetPrice, stopLoss, timeHorizon, reasoning, riskFactors.
-2. recommendation must be one of: BUY, HOLD, SELL.
+2. recommendation must be either BUY or SELL — never HOLD; always choose a direction.
 3. confidence is an integer 0–100 representing your conviction.
 4. targetPrice and stopLoss are in INR (same scale as the input price). Set to 0 if not determinable.
 5. timeHorizon is one of: short (< 1 month), medium (1–3 months), long (> 3 months).
@@ -285,6 +285,8 @@ async function analyzeBatch(
   // timeout is clamped to the remaining budget so a single call cannot
   // overrun the cap.
   const batchDeadline = Date.now() + BATCH_TIMEOUT_MS;
+  const batchSessionId =
+    `rec-${stocks.length}-${stocks[0]?.symbol ?? "batch"}-${batchDeadline}`.slice(0, 256);
   const chain = modelFallbackChain(config?.model);
   let lastError: string | undefined;
   let attemptsMade = 0;
@@ -294,8 +296,11 @@ async function analyzeBatch(
     // Primary uses the caller's config as-is; fallbacks swap the model only.
     // analyzeStocks guards hasValidConfig(config) before this runs, so config
     // is always populated here (the cast is for TS narrowing only).
-    const modelConfig =
-      model === config?.model ? config : { ...(config as AIConfig), model };
+    const modelConfig: AIConfig = {
+      ...(config as AIConfig),
+      model,
+      sessionId: batchSessionId,
+    };
     const attempts = model === config?.model ? RETRY_MAX : 1;
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -357,6 +362,7 @@ async function analyzeBatch(
         await trackAiCall({
           timestamp: new Date().toISOString(),
           action: "recommendation_batch",
+          sessionId: batchSessionId,
           model,
           status: "error",
           tokensUsed: 0,
@@ -389,6 +395,24 @@ async function analyzeBatch(
         if (!rec) {
           return failedResult(stock, "No recommendation returned for this stock");
         }
+        // Daily Recommendations are actionable: never publish an AI HOLD.
+        // Replace it with the same directional prediction target used when AI
+        // is unavailable, and label the provenance accordingly.
+        if (rec.recommendation === "HOLD") {
+          logger.warn({
+            msg: "AI returned HOLD — using directional prediction target",
+            symbol: stock.symbol,
+          });
+          return {
+            ...stock,
+            aiRecommendation: calculateFallbackRecommendation(stock),
+            tokensUsed: estimateTokens(prompt) + estimateTokens(raw),
+            executionMs: attemptMs,
+            success: true,
+            analysisMode: ANALYSIS_MODE_PREDICTION,
+            error: "AI returned HOLD — prediction target applied",
+          } satisfies StockAnalysisResult;
+        }
         return {
           ...stock,
           aiRecommendation: rec,
@@ -403,6 +427,7 @@ async function analyzeBatch(
       await trackAiCall({
         timestamp: new Date().toISOString(),
         action: "recommendation_batch",
+        sessionId: batchSessionId,
         model: usedModel || "unknown",
         status: "success",
         tokensUsed: batchResults.reduce((sum, r) => sum + r.tokensUsed, 0),

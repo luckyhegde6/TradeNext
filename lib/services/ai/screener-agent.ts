@@ -6,7 +6,7 @@ import { tool, stepCountIs } from "@openrouter/agent";
 import { z } from "zod";
 import { getClient } from "./llm-provider";
 import { SCREENER_SYSTEM_PROMPT, getScreenerUserPrompt } from "./prompts";
-import type { AIConfig } from "./config";
+import { getDefaultConfig, type AIConfig } from "./config";
 import logger from "@/lib/logger";
 
 // ─── Helper: fetch internal API ──────────────────────────────────────────
@@ -33,7 +33,7 @@ const stockQuoteTool = tool({
   execute: async ({ symbol }) => {
     logger.info({ msg: "Agent tool: get_stock_quote", symbol });
     try {
-      return await fetchJSON(`/api/nse/stock?symbol=${encodeURIComponent(symbol)}`);
+      return await fetchJSON(`/api/nse/stock/${encodeURIComponent(symbol)}/quote`);
     } catch (err) {
       logger.error({ msg: "get_stock_quote tool failed", symbol, error: err });
       return `Error fetching data for ${symbol}`;
@@ -129,7 +129,11 @@ export async function runScreenerAgent(
   config?: AIConfig
 ): Promise<ScreenerAgentResult> {
   const startTime = Date.now();
-  const client = getClient(config);
+  const client = getClient({
+    ...getDefaultConfig(),
+    ...config,
+    sessionId: `screener:${query.slice(0, 40)}`,
+  });
   const model = config?.model || "openrouter/free";
 
   try {

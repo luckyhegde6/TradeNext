@@ -257,8 +257,14 @@ export async function releaseLeaderLock(role: LeaderRole): Promise<void> {
 /**
  * Is this process currently the leader for `role`? Reads the row; true if it
  * exists AND belongs to us. Used by the SQLite sync gate and helpers.
+ *
+ * C (durability hardening): on a DB-unavailable error, default `failOpen:true`
+ * preserves the existing local-leader degrade for persistent-Node callers, but
+ * `failOpen:false` (used on the worker/cron path) returns NOT-leader so a
+ * serverless instance can never act as leader when it cannot prove shared
+ * ownership. Single-execution is still enforced by the atomic WorkerTask claim.
  */
-export async function isLeader(role: LeaderRole): Promise<boolean> {
+export async function isLeader(role: LeaderRole, options: { failOpen?: boolean } = {}): Promise<boolean> {
   const workerId = leaderWorkerId(role);
   try {
     const row = await prisma.workerStatus.findUnique({
@@ -267,8 +273,8 @@ export async function isLeader(role: LeaderRole): Promise<boolean> {
     return row?.workerName === LEADER_SELF;
   } catch (error) {
     if (isDbUnavailableError(error)) {
-      // DB down — we degraded to local leader, so treat ourselves as leader.
-      return true;
+      // DB down — fail-open degrades to local leader; fail-closed does not.
+      return options.failOpen !== false;
     }
     return false;
   }
@@ -359,12 +365,16 @@ function newWatchStatus(role: LeaderRole): LeaderWatchStatus {
  *
  * Returns a stop() that clears the probe timer AND stops the heartbeat.
  */
-export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers = {}): () => void {
+export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers = {}, options: { failOpen?: boolean } = {}): () => void {
   const status = (getLeaderWatchStatuses()[role] ??= newWatchStatus(role));
   let phase: "standby" | "leader" = "standby";
   let stopped = false;
   let probeTimer: NodeJS.Timeout | null = null;
   let heartbeatStop: (() => void) | null = null;
+  // C (durability hardening): default fail-open is preserved for existing
+  // callers; worker/cron pass failOpen:false so DB-down never promotes this
+  // instance to leader (no duplicate execution on ephemeral serverless).
+  const failOpen = options.failOpen !== false;
 
   const syncStatus = () => {
     status.phase = phase;
@@ -415,7 +425,7 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
     status.claimAttempts += 1;
     let acquired = false;
     try {
-      acquired = await acquireLeaderLock(role);
+      acquired = await acquireLeaderLock(role, { failOpen });
     } catch (error) {
       logger.error({
         msg: "watchLeaderRole claim failed — staying standby",
@@ -449,7 +459,7 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
       self: LEADER_SELF,
     });
     handlers.onAcquired?.(role);
-    heartbeatStop = startLeaderHeartbeat(role, onLost);
+    heartbeatStop = startLeaderHeartbeat(role, onLost, { failOpen });
   };
 
   // Kick off the loop immediately (same timing as the old boot-time acquire).

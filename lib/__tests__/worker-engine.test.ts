@@ -257,6 +257,29 @@ describe("reapStaleWorkerTasks", () => {
     });
   });
 
+  // C (durability hardening): auto-fail stale PENDING tasks.
+  it("auto-fails stale pending tasks past PENDING_STALE_MS (not requeued, not counted as reaped-running, no ledger)", async () => {
+    // No stale `running`, but one stale `pending`.
+    (prisma.workerTask.findMany as jest.Mock).mockImplementation((args: any) =>
+      args?.where?.status === "pending" ? [{ id: "p1" }] : [],
+    );
+    (prisma.workerTask.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+    const result = await reapStaleWorkerTasks();
+
+    expect(result).toEqual({ reapedTasks: 0, reapedRuns: 0 });
+    expect(prisma.workerTask.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: "pending", createdAt: expect.objectContaining({ lte: expect.any(Date) }) }) }),
+    );
+    expect(prisma.workerTask.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: ["p1"] }, status: "pending" }),
+        data: expect.objectContaining({ status: "failed", completedAt: expect.any(Date), error: expect.stringContaining("pending") }),
+      }),
+    );
+    expect(mockRecordSystemRunOutcome).not.toHaveBeenCalled();
+  });
+
   // ── v3.12.0 heartbeat awareness ──────────────────────────────────────────
 
   it("does NOT reap tasks whose owner worker has a fresh heartbeat", async () => {

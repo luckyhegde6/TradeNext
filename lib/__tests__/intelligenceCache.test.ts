@@ -54,7 +54,7 @@ const sampleReport: IntelligenceReport = {
     news: null,
     peers: null,
   },
-  modelUsed: "nvidia/nemotron-3-ultra-550b-a55b:free",
+  modelUsed: "google/gemma-4-31b-it:free",
   generatedAt: new Date().toISOString(),
   version: 1,
   isCacheHit: false,

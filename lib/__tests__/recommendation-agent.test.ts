@@ -297,7 +297,10 @@ describe("recommendation-agent", () => {
       mockDirectPrompt.mockResolvedValue(response);
 
       const results = await analyzeStocks([stock], VALID_AI_CONFIG);
-      expect(results[0].aiRecommendation.recommendation).toBe("HOLD");
+      // Spec 46: daily picks are directional — a HOLD verdict is replaced by
+      // a prediction target, never published as HOLD.
+      expect(results[0].aiRecommendation.recommendation).toMatch(/^(BUY|SELL)$/);
+      expect(results[0].analysisMode).toBe("Prediction Targets");
     });
 
     test("fails a batch when the response is unparseable (no silent all-HOLD)", async () => {
@@ -372,14 +375,15 @@ describe("recommendation-agent", () => {
       expect(results[0].aiRecommendation.recommendation).toBe("BUY");
     });
 
-    test("defaults invalid recommendation to HOLD", async () => {
+    test("converts an invalid recommendation into a directional prediction target", async () => {
       const stock = makeStock();
       mockDirectPrompt.mockResolvedValue(JSON.stringify([
         { symbol: "RELIANCE", recommendation: "ACCUMULATE", confidence: 70, targetPrice: 2700, stopLoss: 2400, timeHorizon: "medium", reasoning: "Good.", riskFactors: [] },
       ]));
 
       const results = await analyzeStocks([stock], VALID_AI_CONFIG);
-      expect(results[0].aiRecommendation.recommendation).toBe("HOLD");
+      expect(results[0].aiRecommendation.recommendation).toMatch(/^(BUY|SELL)$/);
+      expect(results[0].analysisMode).toBe("Prediction Targets");
     });
 
     test("clamps confidence to 0-100", async () => {
@@ -714,6 +718,27 @@ describe("recommendation-agent", () => {
 
       const results = await analyzeStocks(stocks, VALID_AI_CONFIG);
       expect(results.map((r) => r.symbol)).toEqual(["HIGH", "LOW"]);
+    });
+  });
+
+  // Spec 46: Daily Recommendations are actionable — no HOLD verdicts.
+  describe("no-HOLD daily picks", () => {
+    test("converts an AI HOLD verdict into a directional prediction target", async () => {
+      const stocks = [makeStock({ symbol: "RELIANCE", price: 2500, changePercent: 2.04 })];
+      mockDirectPrompt.mockResolvedValue(
+        JSON.stringify([
+          { symbol: "RELIANCE", recommendation: "HOLD", confidence: 50, targetPrice: 0, stopLoss: 0, timeHorizon: "medium", reasoning: "mixed signals", riskFactors: [] },
+        ]),
+      );
+
+      const results = await analyzeStocks(stocks, VALID_AI_CONFIG);
+
+      expect(results).toHaveLength(1);
+      expect(results[0].aiRecommendation.recommendation).toMatch(/^(BUY|SELL)$/);
+      expect(results[0].analysisMode).toBe("Prediction Targets");
+      expect(results[0].aiRecommendation.targetPrice).toBeGreaterThan(0);
+      expect(results[0].aiRecommendation.stopLoss).toBeGreaterThan(0);
+      expect(results[0].error).toMatch(/HOLD/i);
     });
   });
 });

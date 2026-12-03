@@ -41,6 +41,38 @@
 - [ ] No commit/push/merge/production deploy requested.
 
 ## Previous (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
+## Current (2026-12-01 — worker/cron durability hardening v3.62.1 SRE; no schema/pkg/prod; no commit/deploy)
+
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept; atomic `updateMany` gate); `lib/services/leader.ts`, `instrumentation.ts`, `app/api/admin/workers/engine/route.ts`, `worker-engine.ts`. 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered); `STALE_MS` env. 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker); `reapStaleWorkerTasks`. 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic `updateMany` claim + `zod completed|failed` + retry kept; new `workersExecuteRoute.test.ts`. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI; `tasks-cron-workers.md` fix; `v3.62.1`. 
+- [ ] **S2/S3 (needs schema/spec approval):** Spec 42 durable Netlify + fencing + chunking + async runNow + `recordSystemRunOutcome` on `/execute`. 
+- [ ] **S0 (unproven):** live prod DB/env/leader verification. 
+- [x] **Committed `5033ebb`** on `fix/daily-no-hold-picks` (23 files +549/-39); pre-commit passed (tsc clean, tsc-baseline OK, forbidden-patterns OK, swagger OK, logger OK, Jest OK, budget OK; quickbuild gate skipped unless `PRECOMMIT_FULL=1`, e2e skipped); **not pushed, not deployed.** 
+
+## Previous (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
+## Current (2026-11-30 — branch `fix/openrouter-integration-audit` — OpenRouter hardening v3.63.0; PR pending)
+
+- [x] OpenRouter MCP added globally per official OpenCode guide; `opencode mcp list` → `needs authentication` (user action: `/mcps` → Authenticate).
+- [x] Spec/plan 45 + four TDD workstreams: model catalog/default `openrouter/free`; screener tools; session_id + real usage audit; opt-in features.
+- [x] Gates: tsc clean · Jest **131/131 (1978+4)** · lint 0 errors · quickbuild **198/198** · pre-commit green on each commit.
+- [x] Docs + push + **PR #173** (stacked on PR #172) — pre-commit gates green.
+- [ ] Pending: merge/deploy user-controlled; OpenRouter MCP OAuth sign-in (`/mcps`); account has no credits → leave `AI_SERVER_TOOLS` web tools off until funded.
+
+## Current (2026-11-30 — branch `fix/admin-ai-monitoring-defects` — admin AI UX fixes; PR #172)
+
+- [x] Headed Playwright audit of `/admin/ai` + `/admin/utils/ai-monitoring` (admin login, 1440×900 + 375px, screenshots + console/network). Defects written to `TODO.md`.
+- [x] Fixed critical: removed dead `/api/admin/decision/monitoring` calls/UI; sanitized error text (no raw HTML); silent 30s auto-refresh. Re-verified headed: stats/tabs render, 0 console errors, 0 HTTP 4xx.
+- [x] Fixed admin sidebar double-highlight + utils breadcrumb prefix bugs (exact/longest-prefix), duplicate `<main>` landmark (→ `<div>`), stale model copy (derived from config).
+- [x] Verification: `npx tsc --noEmit` clean · `npm run test` **127/127 (1965+4)** · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · headed 2 passed / 0 console errors / 0 HTTP 4xx.
+- [x] Committed `85c3820` + pushed + **PR #172** (pre-commit gates green).
+- [ ] Pending: merge/deploy user-controlled. Deferred in TODO: CLS ~0.10 (reserved-height skeletons), no dark-mode toggle in app.
+
+## Current (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
 
 - [x] **RCA:** prod "Analysis unavailable / Request failed (500)" traced UI → route (`failed`→500) → `getInvestmentIntelligence()`. `directPrompt()` never throws; HTTP 429/404/402 return sentinel strings that were accepted as AI content → fallback `break` → parse fail → simplified retry with no config (global default model) → 404 ZDR → 500. Secondary: no primary in `modelFallbackChain()`; parser accepts `{"error":…}`.
 - [x] **Fix:** `lib/services/ai/intelligence.ts` (sentinel filter, chain with primary, break-on-parse, same-model simplified retry, `sawQuotaExhausted`) + `intelligence-prompt.ts` (`parseAnalysisJson` guard). No schema/env/package changes.

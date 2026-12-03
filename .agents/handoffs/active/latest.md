@@ -5,13 +5,32 @@ agent: "system"
 timestamp: "2026-11-29"
 status: "in_progress"
 priority: "medium"
-checkpoint: "ai-analysis-500-fallback-rca-fix-tests-docs-commit-pr171"
-branch: "fix/ai-analysis-fallback-500"
+checkpoint: "openrouter-hardening-spec45-tests-docs-commit-pr-pending"
+branch: "fix/openrouter-integration-audit"
 ---
 
-# Live Resume — AI analysis 500 fix (v3.61.5, `fix/ai-analysis-fallback-500`) + prior PR #169/#170 context
+# Live Resume — **2026-12-01 worker/cron durability v3.62.1 committed `5033ebb`** (not pushed/deployed; see `.agents/sessions/2026-12-01-worker-durability/`; Spec42/fencing/chunking + S0 pending)
 
-## Current session (2026-11-30) — AI analysis "Request failed (500)"
+---
+previous_session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
+# Live Resume — OpenRouter integration hardening (v3.63.0) + prior contexts
+
+## Current session (2026-11-30) — OpenRouter hardening
+- Four approved workstreams from live docs/API audit: model catalog refreshed (default `openrouter/free` per user decision), screener tool prompt/route fixed, `session_id` + real OpenRouter usage/generation audit, opt-in reasoning/server-tools/JSON-healing flags. Spec + plan 45.
+- OpenRouter MCP added globally per official guide; status `needs authentication` — user must run `/mcps` → openrouter → Authenticate.
+- Verified: tsc clean · Jest 131/131 (1978+4) · lint 0 errors · quickbuild 198/198 · live default call 429 not 404. Commits `ca35855`, `9c35f42`, `090d2c1`, `bf1c75c`.
+- Shipped: docs + push + **PR #173** (stacked on #172). Next: merge/deploy user-controlled; user must authenticate OpenRouter MCP via `/mcps`; account has no credits — leave billable web tools off until funded.
+
+## Prior — Admin AI UX audit/fixes (v3.62.0) + PR #169/#170
+
+## Current session (2026-11-30) — admin AI Agents + AI Monitoring
+- **Headed Playwright audit** (admin, Chromium, 1440×900 + 375px) found: AI Monitoring called removed `/api/admin/decision/monitoring` → 4× 404 → no stats/tabs + raw 404 HTML in error banner; double-highlighted admin sidebar; wrong "Admin Utils" breadcrumb; stale model copy; duplicate `<main>` landmark; skeleton flash on 30s refresh (CLS ~0.10, deferred in TODO).
+- **Fixed** in `app/admin/utils/ai-monitoring/page.tsx`, `app/admin/layout.tsx`, `app/admin/utils/layout.tsx`, `app/admin/ai/page.tsx`; TODO audit section + session `.agents/sessions/2026-11-30-admin-ai-audit/`.
+- **Verified:** headed after = 0 console errors / 0 HTTP 4xx / `MAIN_LANDMARKS=1` / mobile overflow 0 / 2 passed; tsc clean; Jest 127/127 (1965+4); lint 0 errors; quickbuild 198/198. Dev server started for audit and killed after.
+- **Shipped:** commit `85c3820` + pushed + **PR #172** (pre-commit gates green). **Next:** merge/deploy user-controlled.
+- **Merge 2026-12-02:** `origin/main` (v3.61.5) merged in; conflicts were doc-only; see below.
+
+## Merged from main (2026-11-30) — AI analysis "Request failed (500)" (v3.61.5, `fix/ai-analysis-fallback-500`, PR #171)
 - **RCA:** `directPrompt()` never throws — OpenRouter 429/404/402 return `"AI request failed (HTTP nnn)…"` sentinel strings. `getInvestmentIntelligence()` accepted the 429 string as AI content, `break`ed the fallback chain, then the simplified retry called `directPrompt(simplifiedPrompt)` with no config → global default model → 404 ZDR → `status:"failed"` → 500. Secondary: `modelFallbackChain()` no primary; parser default-fills `{"error":…}` into a fake analysis.
 - **Fix:** `lib/services/ai/intelligence.ts` + `lib/services/ai/intelligence-prompt.ts`; NEW `lib/__tests__/intelligenceFallback.test.ts` (6, TDD RED→GREEN); NEW `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` (user-requested reusable flow).
 - **Verified:** targeted 42/42 · full Jest 128 suites / 1971 pass / 4 skip / 0 fail · tsc clean · lint 0 errors / 89 warnings · quickbuild 198/198 · doc-size OK · live OpenRouter sentinel smoke. No schema/env/packages; no merge/deploy.

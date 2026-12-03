@@ -9,13 +9,14 @@
  */
 import { OpenRouter } from "@openrouter/agent";
 import { getDefaultConfig, type AIConfig } from "./config";
+import { noteAiUsage, type AiUsageInfo } from "./usageCapture";
 import logger from "@/lib/logger";
 
 const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 /**
  * Hard per-request timeout for directPrompt. The free-tier models
- * (e.g. nvidia/nemotron-3-ultra-550b-a55b:free) routinely take 30-90s per
+ * (e.g. google/gemma-4-31b-it:free) routinely take 30-90s per
  * batch under load — a 30s cap caused every attempt to abort mid-generation
  * ("AI request failed. Please try again later."), which the batch layer then
  * mistook for a successful-but-unparseable answer. Default 120s, overridable
@@ -138,6 +139,15 @@ export async function directPrompt(
         messages: [{ role: "user", content: prompt }],
         temperature: cfg.temperature,
         max_tokens: cfg.maxTokens,
+        // OpenRouter: sticky routing + request grouping in the Sessions view.
+        ...(cfg.sessionId ? { session_id: cfg.sessionId.slice(0, 256) } : {}),
+        // Opt-in beta features — never sent unless explicitly configured.
+        ...(cfg.reasoning ? { reasoning: cfg.reasoning } : {}),
+        ...(cfg.serverTools?.length
+          ? { tools: cfg.serverTools.map((tool) => ({ type: `openrouter:${tool}` })) }
+          : {}),
+        ...(cfg.jsonMode ? { response_format: { type: "json_object" } } : {}),
+        ...(cfg.responseHealing ? { plugins: [{ id: "response-healing" }] } : {}),
       }),
       signal: AbortSignal.timeout(
         Math.max(1_000, timeoutMs ?? getPromptTimeoutMs()),
@@ -157,6 +167,34 @@ export async function directPrompt(
     }
 
     const data = await response.json();
+    // Real usage (not estimates) is the only auditable cost signal. Keep the
+    // string return contract — the data travels via structured logs + the
+    // session-keyed usage store consumed by trackAiCall.
+    const usage = (data.usage ?? {}) as Record<string, unknown>;
+    const details = (usage.prompt_tokens_details ?? {}) as Record<string, unknown>;
+    const aiUsage: AiUsageInfo = {
+      generationId: typeof data.id === "string" ? data.id : undefined,
+      inputTokens: Number(usage.prompt_tokens ?? usage.input_tokens ?? 0) || undefined,
+      outputTokens: Number(usage.completion_tokens ?? usage.output_tokens ?? 0) || undefined,
+      cachedTokens: Number(details.cached_tokens ?? 0) || undefined,
+      cost: Number(usage.cost ?? 0) || undefined,
+      serverToolUse:
+        usage.server_tool_use_details && typeof usage.server_tool_use_details === "object"
+          ? (usage.server_tool_use_details as Record<string, number>)
+          : undefined,
+    };
+    logger.info({
+      msg: "OpenRouter usage",
+      model: cfg.model,
+      sessionId: cfg.sessionId,
+      generationId: aiUsage.generationId,
+      inputTokens: aiUsage.inputTokens,
+      outputTokens: aiUsage.outputTokens,
+      cachedTokens: aiUsage.cachedTokens,
+      cost: aiUsage.cost,
+      serverToolUse: aiUsage.serverToolUse,
+    });
+    noteAiUsage(cfg.sessionId, aiUsage);
     return data.choices?.[0]?.message?.content || "No response from AI.";
   } catch (err) {
     logger.error({ msg: "OpenRouter fetch failed", error: err });
