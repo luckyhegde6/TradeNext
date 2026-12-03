@@ -1,3 +1,17 @@
+## Current (2026-12-01 — worker/cron durability hardening v3.62.1 SRE; no schema/pkg/prod; no commit/deploy)
+
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept; atomic `updateMany` gate); `lib/services/leader.ts`, `instrumentation.ts`, `app/api/admin/workers/engine/route.ts`, `worker-engine.ts`. 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered); `STALE_MS` env. 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker); `reapStaleWorkerTasks`. 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic `updateMany` claim + `zod completed|failed` + retry kept; new `workersExecuteRoute.test.ts`. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI; `tasks-cron-workers.md` fix; `v3.62.1`. 
+- [ ] **S2/S3 (needs schema/spec approval):** Spec 42 durable Netlify + fencing + chunking + async runNow + `recordSystemRunOutcome` on `/execute`. 
+- [ ] **S0 (unproven):** live prod DB/env/leader verification. 
+- [x] **Committed `5033ebb`** on `fix/daily-no-hold-picks` (23 files +549/-39); pre-commit passed (tsc clean, tsc-baseline OK, forbidden-patterns OK, swagger OK, logger OK, Jest OK, budget OK; quickbuild gate skipped unless `PRECOMMIT_FULL=1`, e2e skipped); **not pushed, not deployed.** 
+
+## Previous (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 ## Current (2026-11-30 — branch `fix/openrouter-integration-audit` — OpenRouter hardening v3.63.0; PR pending)
 
 - [x] OpenRouter MCP added globally per official OpenCode guide; `opencode mcp list` → `needs authentication` (user action: `/mcps` → Authenticate).

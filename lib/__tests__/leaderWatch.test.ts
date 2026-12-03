@@ -246,6 +246,48 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     expect(getLeaderWatchStatuses().worker.lastLostAt).not.toBeNull();
   });
 
+  it("C: fail-closed (failOpen:false) — DB-unavailable does NOT promote to local leader", async () => {
+    isDbUnavailableError.mockReturnValue(true); // claim throws; DB down
+    mockFindUnique.mockRejectedValue(new Error("Plan limit hold"));
+    mockUpdateMany.mockRejectedValue(new Error("Plan limit hold"));
+
+    const onAcquired = jest.fn();
+    const onLost = jest.fn();
+    const stop = watchLeaderRole("worker", { onAcquired, onLost }, { failOpen: false });
+
+    await jest.advanceTimersByTimeAsync(1);
+    await jest.advanceTimersByTimeAsync(LEADER_CLAIM_FAST_MS);
+
+    // stays standby; no leadership on a DB-down instance; no fabricated claim.
+    expect(onAcquired).not.toHaveBeenCalled();
+    expect(getLeaderWatchStatuses().worker.phase).toBe("standby");
+    expect(getLeaderWatchStatuses().worker.claimAttempts).toBeGreaterThanOrEqual(1);
+    stop();
+  });
+
+  it("C: fail-closed (failOpen:false) — DB-down renewal does NOT keep leadership", async () => {
+    mockFindUnique
+      .mockResolvedValueOnce(null) // probe → claim
+      .mockResolvedValueOnce(ourRow); // post-claim check
+    mockUpdateMany
+      .mockResolvedValueOnce({ count: 1 }) // real claim
+      .mockRejectedValueOnce(new Error("Connection terminated due to connection timeout")); // renewal throws
+    isDbUnavailableError.mockReturnValue(true);
+
+    const onAcquired = jest.fn();
+    const onLost = jest.fn();
+    const stop = watchLeaderRole("worker", { onAcquired, onLost }, { failOpen: false });
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(onAcquired).toHaveBeenCalledTimes(1); // acquired via a REAL DB claim first
+
+    await jest.advanceTimersByTimeAsync(LEADER_HEARTBEAT_MS);
+    // renewal can't prove ownership → lost → standby (fail-closed), not kept.
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(getLeaderWatchStatuses().worker.phase).toBe("standby");
+    stop();
+  });
+
   it("stop() clears both the probe timer and the heartbeat — no further DB calls", async () => {
     mockFindUnique
       .mockResolvedValueOnce(null)

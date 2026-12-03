@@ -60,8 +60,28 @@ let lastHeartbeatTaskId: string | undefined;
 // reaped mid-flight because the 5-min liveness timer writes SQLite only, so
 // the Prisma lastHeartbeat went stale and the owner looked dead). The 240-min
 // ceiling is now just a last-resort safety net for a truly wedged task.
-export const STALE_MS = 45 * 60_000;
-export const TASK_TIMEOUT_MS = 240 * 60_000; // hard ceiling on any single task execution (v3.37.0: raised — busy heartbeat keeps the owner alive)
+export const STALE_MS = Number(process.env.STALE_MS) || 45 * 60_000;
+// C (durability hardening): a `pending` task that no live worker claimed within
+// this TTL is auto-failed (honest, no silent pending) — it is NOT auto-retried
+// and does NOT requeue. Pending normally clears in one 30s poll; a stuck
+// `pending` on Netlify serverless usually means no warm instance drained the
+// queue (the durability gap Spec 42 addresses) — auto-failing does not drain
+// it, it only stops it sitting silently. Admin can `retry`/`runNow`. Conservative
+// default 1h; `PENDING_STALE_MS=0` disables the sweep.
+export const PENDING_STALE_MS = process.env.PENDING_STALE_MS === undefined ? 60 * 60_000 : Number(process.env.PENDING_STALE_MS);
+// C (durability hardening): hard ceiling on any single task execution. Already
+// BOUNDED via Promise.race; this just makes the bound configurable. Default is
+// UNCHANGED (240 min) on purpose: recommendations (~25–35 min on prod),
+// historical_price_sync, recommendation_performance, swing, deploy_prep and
+// google_sheets_rescan are NOT yet chunked (Spec 42 §5.5), so lowering this
+// below the longest legit task would break them. NOTE: this timeout rejects the
+// outer Promise and frees the worker + records failure, but it CANNOT abort
+// in-flight Prisma/HTTP — the underlying executeTask() may keep running in the
+// background (the task row is already flipped to failed first). Single-execution
+// safety on serverless still requires a bounded tick + stale reaping (Spec 42);
+// on Netlify the platform itself kills the instance, and stale `running` is
+// reaped → `failed`. Set TASK_TIMEOUT_MS lower only after chunking long tasks.
+export const TASK_TIMEOUT_MS = Number(process.env.TASK_TIMEOUT_MS) || 240 * 60_000;
 export const TASK_HEARTBEAT_MS = 240_000; // v3.37.0: busy heartbeat — keep Prisma worker_status fresh during a long task
 const REAP_INTERVAL_MS = 300_000; // reaper throttled to once per 5 min (v3.30.x: was 1/min; each reap = up to 4 Prisma reads)
 const WORKER_ALIVE_WINDOW_MS = 10 * 60_000; // 10 min — 2x heartbeat cadence (5 min)
@@ -664,6 +684,38 @@ export async function reapStaleWorkerTasks(staleMs: number = STALE_MS): Promise<
         logger.warn({ msg: "Stale recommendation-run reap failed", error: error instanceof Error ? error.message : String(error) });
     }
 
+    // C (durability hardening): auto-fail STALE PENDING tasks. A `pending` task
+    // no worker claimed within PENDING_STALE_MS is never going to run; mark it
+    // `failed` instead of leaving it silently pending. NOT requeued; NOT counted
+    // in reapedTasks (that tracks stale `running`); does NOT call
+    // recordSystemRunOutcome (that path requires status "running"). Disabled
+    // with PENDING_STALE_MS=0. Skipped entirely when DB/probe is unavailable
+    // (we already returned early above). Read-then-write: no DB write when
+    // nothing is stale (op-budget-sensitive); re-assert status=pending in the
+    // write so a concurrent claim can't be clobbered.
+    if (PENDING_STALE_MS > 0) {
+        try {
+            const pendingCutoff = new Date(Date.now() - PENDING_STALE_MS);
+            const stalePending = await prisma.workerTask.findMany({
+                where: { status: "pending", createdAt: { lte: pendingCutoff } },
+                select: { id: true },
+            });
+            if (stalePending.length > 0) {
+                const res = await prisma.workerTask.updateMany({
+                    where: { id: { in: stalePending.map((t) => t.id) }, status: "pending" },
+                    data: {
+                        status: "failed",
+                        completedAt: new Date(),
+                        error: `Reaped by ${WORKER_ID}: pending past ${Math.round(PENDING_STALE_MS / 60000)} min without being claimed`,
+                    },
+                });
+                logger.warn({ msg: "Reaped stale pending tasks", count: res.count, pendingCutoff: pendingCutoff.toISOString() });
+            }
+        } catch (error) {
+            logger.warn({ msg: "Stale pending reap failed", error: error instanceof Error ? error.message : String(error) });
+        }
+    }
+
     return { reapedTasks, reapedRuns };
 }
 
@@ -863,7 +915,8 @@ export async function ensureDailyRecommendationRan(
     }
 
     // Leader-only: one instance enqueues so N instances never double-fire.
-    if (!(await isLeader("worker"))) {
+    // C (durability hardening): fail-closed — DB-down is not proof of leadership.
+    if (!(await isLeader("worker", { failOpen: false }))) {
         logger.debug({ msg: "Recommendations catch-up skipped (not leader)" });
         return { enqueued: false, reason: "not-leader" };
     }

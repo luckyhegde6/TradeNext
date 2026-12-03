@@ -9,6 +9,10 @@ checkpoint: "openrouter-hardening-spec45-tests-docs-commit-pr-pending"
 branch: "fix/openrouter-integration-audit"
 ---
 
+# Live Resume — **2026-12-01 worker/cron durability v3.62.1 committed `5033ebb`** (not pushed/deployed; see `.agents/sessions/2026-12-01-worker-durability/`; Spec42/fencing/chunking + S0 pending)
+
+---
+previous_session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
 # Live Resume — OpenRouter integration hardening (v3.63.0) + prior contexts
 
 ## Current session (2026-11-30) — OpenRouter hardening

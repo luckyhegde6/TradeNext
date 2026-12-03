@@ -35,6 +35,11 @@ export async function register() {
     const leader = await import("@/lib/services/leader");
 
     {
+      // C (durability hardening): worker + cron leadership is FAIL-CLOSED —
+      // on a DB-unavailable error a serverless instance must NOT promote itself
+      // to leader (no duplicate execution on ephemeral Netlify). sqlite-sync
+      // below keeps the existing fail-open default. Atomic WorkerTask claim
+      // still enforces single execution when the DB is reachable.
       leader.watchLeaderRole("worker", {
         onAcquired: () => {
           // Poll loop picks up the WorkerTasks the daemon spawns (and admin runNow).
@@ -50,7 +55,7 @@ export async function register() {
           logger.warn({ msg: "Lost worker leadership — stopping poll loop", self: leader.LEADER_SELF });
           stopWorkerEngine();
         },
-      });
+      }, { failOpen: false });
 
       leader.watchLeaderRole("cron-daemon", {
         onAcquired: () => {
@@ -72,7 +77,7 @@ export async function register() {
           logger.warn({ msg: "Lost cron leadership — stopping daemon", self: leader.LEADER_SELF });
           stopCronDaemon();
         },
-      });
+      }, { failOpen: false });
 
       // sqlite-sync is LOG-ONLY (no engine to stop): the Prisma→SQLite sync
       // inside initSqliteBackup is gated per-run by isLeader, so a lost row just

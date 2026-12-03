@@ -240,6 +240,24 @@ describe("isLeader", () => {
 
     expect(result).toBe(true);
   });
+
+  it("C: is false on DB-unavailable when failOpen:false (fail-closed worker/cron path)", async () => {
+    prisma.workerStatus.findUnique.mockRejectedValue(new Error("Connection terminated due to connection timeout"));
+    isDbUnavailableError.mockReturnValue(true);
+
+    const result = await isLeader("worker", { failOpen: false });
+
+    expect(result).toBe(false);
+  });
+
+  it("C: default remains fail-open for non-worker/cron callers", async () => {
+    prisma.workerStatus.findUnique.mockRejectedValue(new Error("Connection terminated due to connection timeout"));
+    isDbUnavailableError.mockReturnValue(true);
+
+    const result = await isLeader("sqlite-sync");
+
+    expect(result).toBe(true);
+  });
 });
 
 describe("getLeaderInfo", () => {
