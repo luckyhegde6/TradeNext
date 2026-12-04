@@ -85,7 +85,7 @@ async function waitForPostgres(composeCmd, maxAttempts = 60, intervalMs = 2000) 
 
     console.log('🗄 Running Prisma migrations (inside tradenext container)...');
     // Use sh -c to run series of commands inside containe
-    run(`${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx prisma generate --schema=prisma/schema.prisma && npx prisma migrate dev --name add_indexname_to_announcements"`);
+    run(`${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx prisma contract emit && npx prisma db migrate"`);
 
     console.log('⏳ Enabling Timescale hypertable...');
     run(`${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx ts-node scripts/enable_timescale.ts"`);
@@ -103,7 +103,7 @@ async function waitForPostgres(composeCmd, maxAttempts = 60, intervalMs = 2000) 
     console.log('  Trigger ingestion:');
     console.log('    curl -X POST http://localhost:3000/api/ingest/run -H "Content-Type: application/json" -d \'{"csvPath":"./api/sample_nse.csv"}\'');
     console.log('  Prisma Studio:');
-    console.log(`    ${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx prisma studio"`);
+    console.log(`    ${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx prisma@7.10.1 studio"`);
     console.log('  Enter container:');
     console.log(`    ${composeCmd} exec tradenext sh`);
   } catch (err) {

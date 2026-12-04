@@ -45,8 +45,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Full Netlify production build: migrate deploy + prisma generate + quickbuild
-      # + prune-standalone, then plugin bundling + function zipping.
+      # Full Netlify production build: contract emit + quickbuild
+      # + pinned plugin bundling + function zipping. DB migration is separate.
       # Use `@netlify/build` directly — no `.netlify` project link / site ID / auth
       # on a fresh GitHub checkout (npx netlify build errors "Could not find project ID").
       - name: Netlify production build

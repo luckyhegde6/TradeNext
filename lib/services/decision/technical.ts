@@ -19,14 +19,12 @@ export function sma(closes: number[], period: number): number | null {
 /** Exponential moving average (seed with SMA of first `period`). */
 export function ema(closes: number[], period: number): number | null {
   if (closes.length < period) return null;
-  const seed = sma(closes, period);
+  const seed = sma(closes.slice(0, period), period);
   if (seed === null) return null;
   let out = seed;
-  for (const c of closes.slice(-Math.max(0, closes.length - period + 1))) {
-    if (c !== closes[0] || closes.length > period) out = (2 / (period + 1)) * c + (1 - 2 / (period + 1)) * out;
-    if (closes.slice(-Math.max(0, closes.length - period + 1)).indexOf(c) === 0 && closes.length > period) {
-      // first post-seed bar: seed itself is the first EMA
-    }
+  const k = 2 / (period + 1);
+  for (const c of closes.slice(period)) {
+    out = k * c + (1 - k) * out;
   }
   return out;
 }
@@ -80,7 +78,7 @@ export function swingRegime(closes: number[]): "bull" | "bear" | "flat" {
 }
 
 /** Swing score + targets from pure technicals — first-principles swing logic. */
-export function runTechnicalAnalysis(closes: number[]): {
+export function runTechnicalAnalysis(closes: number[], bars?: OHLCV[]): {
   rsi: number | null;
   atr: number | null;
   swingScore?: number;
@@ -97,7 +95,7 @@ export function runTechnicalAnalysis(closes: number[]): {
   else if (regime === "bull") swingScore = 0.5;
   else if (regime === "bear") swingScore = -0.8;
   if (r !== null && r < 30) swingScore = Math.min(swingScore ?? 0, 0.9);
-  return { rsi: r, atr: null, swingScore, signals: { entry: last } };
+  return { rsi: r, atr: bars && bars.length > 0 ? atr(bars) : null, swingScore, signals: { entry: last } };
 }
 
 export type SwingTechnicals = ReturnType<typeof runTechnicalAnalysis>;

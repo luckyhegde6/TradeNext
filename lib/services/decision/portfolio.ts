@@ -26,13 +26,15 @@ export function riskStats(closes: number[]): RiskStats {
   const n = rets.length;
   const m = mean(rets);
   if (!n || m === null) return { volatilityStd: null, maxDrawdownPct: null, sharpeRatio: null };
-  const vol = Math.sqrt(rets.reduce((a, r) => a + (r - m) ** 2, 0) / (n - 1));
-  // Max drawdown from running peak
-  let peak = closes[0];
+  const vol = n > 1 ? Math.sqrt(rets.reduce((a, r) => a + (r - m) ** 2, 0) / (n - 1)) : 0;
+  // Max drawdown from running peak; invalid/non-positive peaks cannot produce NaN/Infinity.
+  let peak = Number.isFinite(closes[0]) ? closes[0] : 0;
   let dd = 0;
   for (let i = 1; i < closes.length; i++) {
-    if (closes[i] > peak) peak = closes[i];
-    else dd = Math.max(dd, (peak - closes[i]) / peak);
+    const close = closes[i];
+    if (!Number.isFinite(close)) continue;
+    if (close > peak) peak = close;
+    else if (peak > 0 && close < peak) dd = Math.max(dd, Math.min(1, (peak - close) / peak));
   }
   const sharpe = vol > 0 ? (m / vol) * Math.sqrt(252) : null;
   return { volatilityStd: vol, maxDrawdownPct: dd, sharpeRatio: sharpe };
