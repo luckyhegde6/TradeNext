@@ -13,9 +13,8 @@
   publish = ".next"
   # Pin reproducible, lockfile-exact installs: `npm ci` deletes node_modules +
   # fresh-installs from package-lock.json (faster, no cache drift, no lock
-  # mutation). `postinstall` still runs `prisma contract emit` + `npx prisma@7.10.1 generate`
-  # (Prisma-7 `@prisma/client`, via `prisma7.config.ts`; no `prisma generate` in Prisma 8).
-  # Any @netlify/plugin-nextjs node_modules patches are re-applied by the pinned plugin.
+  # mutation). `postinstall` still runs `prisma contract emit`. Any @netlify/
+  # plugin-nextjs node_modules patches are re-applied by the pinned plugin.
   install-command = "npm ci"
 
 [build.environment]
