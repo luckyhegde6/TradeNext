@@ -11,6 +11,8 @@
 
 **Scope**: Explicitly state what is IN scope and what is OUT of scope.
 
+**Capability plan (SRS)**: `.agents/specs/NN-feature-name-capability.md` — PRD-to-SRS artifact produced by `product-capability`. Must be human-approved before this spec. Reuse its `CONSTRAINTS`, `IMPLEMENTATION CONTRACT`, `NON-GOALS`, `OPEN QUESTIONS`, `HANDOFF`. Do not invent product truth; flag conflicts.
+
 **Depends on**: Previous features, migrations, or services this builds on. "Nothing" if first step.
 
 ---

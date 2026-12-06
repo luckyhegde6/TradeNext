@@ -122,6 +122,22 @@ Run on session start to check for pending handoffs:
 }
 ```
 
+## ECC Conventions for Automations/Hooks
+
+Per `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md` → *Automations / Hooks*):
+
+- **Trigger-based & lightweight** — hooks fire on events (see *Supported Events*); keep them fast; no heavy work.
+- **No destructive hooks** — never modify files, delete, `git reset/clean`, `db drop`, `migrate reset`, kill processes, or run destructive commands.
+- **No auto commit/push** — never `git commit`, `git push`, `git merge`, PR, or deploy from a hook; only remind/log. Commits happen only on explicit user request.
+- **No secrets / no `.env*`** — never read, write, print, or commit secrets; never touch `.env*`; no secrets in hook output/logs.
+- **No prod** — never target production; no prod deploys, DB writes, or env changes.
+- **No silent failures** — always surface hook errors; log triggers; don't swallow failures.
+- **Fail gracefully** — hooks must not block development flow; exit cleanly; safe defaults.
+- **Preserve validation/security/error handling** — never weaken zod/auth/admin/secret checks; never remove try/catch or error handling; no `--no-verify` unless intentional.
+- **No `experimental.subagent_depth`** — never add/modify; no nested subagents.
+- **No scheduled automation created unless requested** — do not create scheduled/one-off automations (e.g. Code Mode `automation`, cron) unless the user explicitly asks; when requested, preserve conventions and don't hide actions; no prod/schema/package/env.
+- **No schema/package/env/prod changes** from hooks.
+
 ## Best Practices
 
 1. **Keep hooks lightweight** - Heavy hooks slow down development

@@ -80,6 +80,7 @@ Three reasons this is banned:
 
 ## Related
 
+- `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`) — repo conventions; preserve validation/security/error handling; no nested subagents; no `experimental.subagent_depth`; no auto git; no shared file parallel; timeout budget + closed outcomes
 - `.agents/agents/orchestrator.md` — decomposition + dispatch policy
 - `.agents/handoffs/SCHEMA.md` §8/§9 — `Subagent Status` + `Handoff Summary`
 - `.agents/handoffs/flow/agent-to-agent.md` — tier-downgrade path

@@ -28,9 +28,12 @@ Resume from: <handoff/todos/session files>
 - **Never dispatch without a timeout budget**; never wait indefinitely on a stalled stream.
 - **Never block on Tier A** — every workstream needs a Tier B path.
 - **Canonical skills live in `.agents/skills/<name>/SKILL.md`**; use `skill` tool / agent mappings from `.agents/AGENT-SKILL-MATRIX.md`.
+- **Load `ecc-conventions`** for TradeNext conventions, validation/security/error handling, no extra skills, no auto git/sensitive ops, no nested subagents, no `experimental.subagent_depth`.
+- **No shared file parallel.** Parallel only for genuinely independent streams; never assign the same file/ordering/shared decision to parallel streams.
+- **Closed outcomes.** `provider-blocked | timeout | stalled | error | completed`; max 1 retry for transient; no retry loop; no retry `provider-blocked`.
 - **Persist state in files, not chat**: handoff, session todos, `decisions.md`/`flow.md` as applicable.
 - **Do not commit, push, merge, or deploy** — ask permission. Sensitive ops need explicit permission.
 
 ## Full policy
 
-`.agents/agents/orchestrator.md` · `.agents/agents/orchestrator-health.md` · `.agents/handoffs/SCHEMA.md` · `.agents/rules/session-memory-rules.md`
+`.agents/agents/orchestrator.md` · `.agents/agents/orchestrator-health.md` · `.agents/handoffs/SCHEMA.md` · `.agents/rules/session-memory-rules.md`

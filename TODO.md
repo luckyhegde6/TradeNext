@@ -2,6 +2,19 @@
 
 > **Reference:** See `.agents/PRD.md` for detailed product requirements and `.agents/TODO.md` for implementation checklist
 
+## Prisma-8 transitional runtime + shared DB guard (v3.64.0 draft; Spec 44; hybrid not pure Prisma 8; no prod; not tested)
+- [x] Doc-writer verification corrections: actual pins + code checked; `@prisma/extension-accelerate` `^3.0.1`; `prisma@^8.0.0-rc.34`; `contract`, not `prisma7Schema`; `db8.orm.public`, `db8.raw`, `db8.close()`; `P2021`/`P2025` not remapped in `lib/db-utils.ts`/`lib/db-guard.ts`; `P2002`+`23505` benign no rewrite; `lib/prisma.ts` exports corrected; `getMigrationUrl` actual `DIRECT_URL || getDatabaseUrl()`. No code; no API/OpenAPI; no schema/package/env/prod; not tested.
+- [x] Native `prisma/contract.prisma`; `prisma.config.ts` `definePrismaConfig`/`ormConfig`; `contract emit`→`prisma/generated`; no `prisma generate`/`migrate deploy`/`db push`/`validate`. Prisma CLI `^8.0.0-rc.34`, `@prisma/orm-postgres` `^8.0.0-rc.24`, Prisma-7 `@prisma/client`/`@prisma/adapter-pg`/`@prisma/instrumentation` `^7.10.1` + `@prisma/extension-accelerate` `^3.0.1` retained. No schema/package/env/prod change.
+- [x] Dual runtime `prisma`/`db` + `prisma8`/`db8`; shared `lib/db-guard.ts`; raw `lib/db-raw.ts`; `lib/json-types.ts`; `lib/db-utils.ts` Prisma-7+8 shapes; `P2002→23505`; `Decimal→string`; `lib/sqlite.ts` unaffected; no `prisma db migrate` Netlify. **Not tested.**
+- [x] Partial call-site migration (Phase 3); **not pure Prisma 8; not production-cutover.** Docs: `docs/designDoc/ph44-prisma-8-upgrade-design.md`, `.agents/docs/prisma-8-upgrade.md`, `.agents/docs/prisma-8-call-site-migration.md`, `.agents/specs/44-prisma-8-upgrade.md`, `.agents/plans/44-prisma-8-upgrade.md`, `.agents/changelog/versions-v3.64.md`.
+- [ ] Complete Option A: migrate remaining `prisma.<model>`→`db8`, raw, `$transaction`, `withAccelerate*`, direct `@prisma/client`, seeds/scripts/mocks; remove Prisma-7 packages; no dual runtime. **not done.**
+- [ ] Full parity (OTel, cache, `$transaction`, raw, error remap, `null→HOLD`, SQLite mirror, `runInChunks`); **not done.**
+- [ ] Migration rehearsal non-prod + production cutover **separate explicit approval**; `DATABASE_URL`+`DIRECT_URL` direct non-pooled; backup; rollback; no `prisma db migrate` Netlify; no `prisma db update` prod; **not done.**
+- [ ] Full verification (`npm ci`, `prisma contract emit`, `tsc`, `npm run test`, `npm run lint`, `npm run quickbuild`, `db verify`, Playwright, Netlify preview); **not done.**
+
+## ECC contribution-review wiring (v3.63.1; docs/skills only; not tested)
+- [x] Wire `ecc-contribution-review` + `skill-host-compat` + `writing-skills` + `ecc-conventions` + `gh-helper` + `cloudflare-security-audit` + `verification-loop` on `gh-helper`. No `.opencode/skills`; no nested; no `experimental.subagent_depth`; no package/schema/env/prod; no auto `gh`. `.agents/agents/gh-helper.md`, `.opencode/opencode.json`, `.agents/AGENT-SKILL-MATRIX.md`, `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.63.md`. No commit.
+
 ## Worker/cron durability (v3.62.1, SRE; no schema/pkg/prod; no commit/deploy)
 - [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept, atomic `updateMany` gate). 
 - [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered). 

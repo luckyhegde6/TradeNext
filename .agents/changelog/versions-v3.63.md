@@ -16,3 +16,29 @@ Branch `fix/openrouter-integration-audit`, stacked on PR #172. User approved all
 
 ## Not done
 OpenRouter MCP OAuth sign-in (user action in `/mcps`); no credits → `openrouter/auto` 402 and web tools should stay off; production deploy/merge user-controlled. Lesson 180.
+
+---
+
+# v3.63.1 — ECC contribution-review wiring (docs/skills only; not tested)
+
+Branch `feature/prisma-8-upgrade`. No code/app change; no `.opencode/skills`; no nested subagents; no `experimental.subagent_depth`; no package/schema/env/prod change; no auto `gh`; no commit/push. **Not tested.**
+
+## Wired (all on `gh-helper`, canonical `.agents/skills`)
+1. `ecc-contribution-review` — prepare an ECC skill contribution for maintainer review; observations + evidence; `require_review`, not approval; compiler does not verify claims. Path `.agents/skills/ecc-contribution-review/`.
+2. `skill-host-compat` — host-compat gate for Codex/Cursor skill copies (no Claude-only substitutions in executable bash/sh/zsh fences; Codex copy keys `name`/`description`/`metadata`/`license`/`allowed-tools`; no `origin`/`version`/`argument-hint`; `.agents/skills`). Run before skill PR. Path `.agents/skills/skill-host-compat/`.
+3. `writing-skills` — skill authoring TDD (RED/GREEN/REFACTOR; `Use when…` description, third person; name/description rules; no nested `subagent`). Provided by superpowers runtime `writing-skills`; no canonical `.agents/skills` duplicate; no `.opencode/skills`.
+4. `ecc-conventions` — TradeNext conventions, validation/security/error handling, no auto git/sensitive ops, no `experimental.subagent_depth`. Path `.agents/skills/ecc-conventions/SKILL.md`. Already wired; re-listed.
+5. `gh-helper` — this agent (GitHub/Git diff review + verification; requested only; no auto `gh` push/merge/PR; no merge; no auto git; no `.env*`; no package/schema/env/prod; no nested). Profile `.agents/agents/gh-helper.md` + `.opencode/opencode.json` `agent.gh-helper`. Already wired; skills added.
+6. `cloudflare-security-audit` — pre-commit/pre-PR static security audit (XSS, serverless, secrets, AI calls; block HIGH/MEDIUM unfixed). Path `.agents/skills/cloudflare-security-audit/`. Already in matrix; now wired on `gh-helper`.
+7. `verification-loop` — verification report (build/types/lint/tests/security/diff; target acceptance; no claim without run + observed). Path `.agents/skills/verification-loop/`.
+
+## Files changed
+- `.agents/agents/gh-helper.md` — appended `## Skills & Tools` wiring list (pre-existing sections untouched).
+- `.opencode/opencode.json` — `agent.gh-helper.prompt` rewritten to wire the seven + constraints (`no .opencode/skills`, `no experimental.subagent_depth`, `no nested subagent`, `no auto gh`, `no .env*`, `no package/schema/env/prod`, `no production`, permissions `ask`); permissions unchanged.
+- `.agents/AGENT-SKILL-MATRIX.md` — `gh-helper` related skills + skill-inventory rows.
+- `AGENTS.md` — v3.63.1 version row + Focused skills rows.
+- `.agents/CHANGELOG.md` + `.agents/changelog/versions-v3.63.md` — this entry.
+- `TODO.md`, `Primer.md`, `agent-memory.md`, `Lessons.md`, `.agents/session-todos.md` — bookkeeping.
+
+## Not done
+No new skill created; no `.opencode/skills`; no nested subagent; no `experimental.subagent_depth`; no package/schema/env/prod; no auto `gh`; no API/OpenAPI change; no testing (not tested); no commit/push/PR/merge.

@@ -5,6 +5,7 @@
 
 ## Spec Reference
 
+- **Capability plan (SRS)**: `.agents/specs/NN-feature-name-capability.md` — `product-capability` PRD-to-SRS artifact; human-approved; constraints/invariants/interfaces/unresolved decisions
 - **Spec**: `.agents/specs/NN-feature-name.md`
 - **Branch**: `feature/feature-name`
 - **Created**: YYYY-MM-DD

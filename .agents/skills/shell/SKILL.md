@@ -14,6 +14,11 @@ Environment notes (learned on TradeNext, cmd.exe):
 - Long commands run in background automatically; don't poll — wait for the resume.
 - Exit code 1 often means the tool chain, not the command.
 - Budget: tokens replenish to 1000K per session; do NOT self-limit.
+- Redirect + quoted `%TEMP%` path fails: `echo hi > "%TEMP%\t.txt"` → "The filename, directory name, or volume label syntax is incorrect." Use an UNQUOTED absolute path (`echo hi > C:\Users\lucky\AppData\Local\Temp\opencode\t.txt`) or, better, the `write` tool to create files. Never spend a retry on the same quoted redirect.
+- `findstr /i "word1 word2" file` can treat the extra words as filenames ("Cannot open error") through the tool wrapper. Use ONE pattern per call, or the `grep` tool on the file instead.
+- JSON that `JSON.parse` accepted at one moment can fail later: concurrent writers can inject a raw control character inside a string ("Bad control character in string literal"). Validate with `node -e "JSON.parse(require('fs').readFileSync('FILE','utf8'))"` (single simple expression) before blaming OpenCode.
+- Prefer `type FILE` over `cat`; `dir` over `ls`; `del /q` only for files that exist.
+- For structured output comparison, write a small `.cjs` script to `C:\Users\lucky\AppData\Local\Temp\opencode\` and run it with `node` instead of inlining complex quoting.
 
 ## Best practices / learnings (self-updating — append when seen)
 - The `edit` tool fails with "Could not find oldString ... must match exactly, including whitespace and indentation" — use `read` first to get the exact text (the file may have changed), or use larger context blocks.

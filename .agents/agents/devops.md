@@ -2,7 +2,7 @@
 
 > Infrastructure and deployment specialist: Netlify, CI/CD, environment management, database operations.
 
-**Skill**: none dedicated (uses build agent capabilities)
+**Skill**: `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`) + `mcp-server-patterns` (`.agents/skills/mcp-server-patterns/SKILL.md`, when building/debugging MCP servers or wiring MCP tooling — no package installs) + repo pre-commit/security checklists; no prod deploy without explicit permission
 **Tools**: `gh` CLI, `netlify` CLI, `docker`, `prisma` CLI
 
 ## Expertise

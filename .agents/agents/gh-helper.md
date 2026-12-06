@@ -4,7 +4,7 @@
 
 ## Expertise
 
-- **Git Operations**: Commit, branch, merge, rebase, revert, cherry-pick
+- **Git Operations**: Review commit/branch history, rebase/revert/cherry-pick guidance; **never pushes, never merges PRs** (requested-only; user performs merge/deploy)
 - **Diff Review**: Analyze code changes for correctness, security, style
 - **Code Verification**: Validate that generated code compiles and passes tests
 - **Feature Review**: Review feature completeness against requirements
@@ -60,11 +60,25 @@ npm run lint               # Lint check
 - `npm run test` - Test suite
 - `grep` / `glob` - Code search
 
+## Skills & Tools
+
+Wired skills (canonical `.agents/skills/<name>/SKILL.md`; no `.opencode/skills`, no duplicate, no `experimental.subagent_depth`, no nested subagents):
+
+- `ecc-contribution-review` — prepare an ECC skill contribution for maintainer review (observations + evidence; compiler does not verify claims; `require_review`, not approval)
+- `skill-host-compat` — host-compat gate for Codex/Cursor skill copies (Claude-only substitutions, frontmatter keys, `.agents/skills`); run before a skill PR
+- `writing-skills` — skill authoring TDD (RED/GREEN/REFACTOR, `Use when…` description, name/description rules); for editing/creating skills
+- `ecc-conventions` — TradeNext conventions, validation/security/error handling, no auto git/sensitive ops
+- `gh-helper` (this agent) — GitHub/Git diff review + verification; requested only; **never merges PRs**; **never pushes**; no auto `gh` push/merge/PR; no merge; no auto git; no `.env*`; no package/schema/env/prod; no nested
+- `cloudflare-security-audit` — pre-commit/pre-PR static security audit (XSS, serverless, secrets, AI calls); block on HIGH/MEDIUM without fix
+- `verification-loop` — verification report (build/types/lint/tests/security/diff; target acceptance; no claim without run + observed evidence)
+
+PII/security: `.agents/rules/secrets-and-pii.md` applies to all agents (never read `.env*`; never echo tokens/passwords/connection strings; redact in logs/docs/memory/commits; no PII in examples).
+
 ## Handoff Triggers
 
 | Condition | Handoff To | Reason |
 |-----------|------------|--------|
-| PR ready for review | Integrator | Merge and integrate |
+| PR ready for review | Integrator | Review/integration request (agent never merges; user merges) |
 | Bugs found in review | Back to developer | Fix issues |
 | Security concerns | Observability | Security audit needed |
 | Breaking changes | DevOps | Deployment impact |

@@ -19,7 +19,7 @@
 - Reconcile pending approvals, quotas/budgets, blocked MCP/tools, and running processes you started.
 - Pick up the next unfinished todo or the handoff's `Next Steps` / `Resume from` pointers.
 
-**Rule:** Read indexes first (@AGENTS.md, @Lessons.md, `.agents/INDEX.md`) — not full dumps. Use targeted reads (offset/limit/grep). Canonical skills live in `.agents/skills/<name>/SKILL.md` (format A).
+**Rule:** Read indexes first (@AGENTS.md, @Lessons.md, `.agents/INDEX.md`) — not full dumps. Use targeted reads (offset/limit/grep). Canonical skills live in `.agents/skills/<name>/SKILL.md` (format A).
 
 ## 2. Session During Work (maintenance cadence)
 
@@ -51,7 +51,7 @@
 - YAML frontmatter: keep schema-compliant (`handoff_version`, `session_id`, `agent`, `timestamp`, `status`, `priority`, etc.). Use `status: awaiting_human` for consent/decision gates.
 - Handoff flows (`.agents/handoffs/flow/`): `session-cycle.md`, `agent-to-agent.md`, `agent-to-human.md`, `error-recovery.md`.
 - On session close or major milestone: archive/update `@HANDOFF.md`, `@Primer.md`, `@agent-memory.md`, and session todos/archives as applicable.
-- **Next agent resumes from files, never conversation memory.** Never auto-approve consent-required operations.
+- **Next agent resumes from files, never conversation memory.** Never auto-approve consent-required operations.
 
 ## 5. Documentation Updates (MANDATORY)
 
@@ -109,11 +109,11 @@ compaction loop. Hard rules:
 ## 8. Subagent Sessions and orchestration
 
 - Launch subagents for independent workstreams when beneficial; use the orchestrator/Tier A-B policy for multi-stream coordination (`/orchestrate`, `.agents/agents/orchestrator.md`).
-- Each subagent gets self-contained context: objective, exact files/paths, constraints, relevant canonical skill(s) in `.agents/skills`, verification command(s), timeout/budget expectation, and expected return format.
+- Each subagent gets self-contained context: objective, exact files/paths, constraints, relevant canonical skill(s) in `.agents/skills` (including `ecc-conventions` when relevant), verification command(s), timeout/budget expectation, and expected return format. No nested subagents unless explicitly allowed; no `experimental.subagent_depth` changes; no auto commit/push/PR/merge/deploy; preserve validation/security/error handling.
 - Never assign the same file to parallel streams. Record dispatch outcomes and merge results into todos/handoff.
 - Subagent outputs are not user-visible — summarize outcomes, evidence, and blockers back to the user.
 
 ## 9. Interleaved / unrelated user messages
 
 - If the user posts an unrelated request mid-session, prefer a subagent (with self-contained context) to avoid polluting main-session state/todos, unless the user explicitly asks to handle it in the main session.
-- Preserve continuity: update handoff/todos before switching focus and record where to resume the prior work.
+- Preserve continuity: update handoff/todos before switching focus and record where to resume the prior work.

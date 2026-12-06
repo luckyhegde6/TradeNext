@@ -28,7 +28,7 @@
 ## Skills & Tools
 
 - **Canonical skill**: `.agents/skills/webmcp/SKILL.md`
-- **Related skills**: `nse-integration`, `docs-workflow` (when exposing data/actions backed by existing APIs/docs)
+- **Related skills**: `nse-integration`, `docs-workflow`, `mcp-server-patterns` (when exposing data/actions backed by existing APIs/docs, or building/debugging an MCP server — tools/resources/prompts, Zod, stdio vs Streamable HTTP)
 - **Tools**: `Read`, `Glob`, `Grep`, `Edit`, `Write`, `Bash` (as permitted), `playwright`/`chrome-devtools` MCP for browser verification where available
 - **Repo rules**: follow `.agents/security-checklist.md`, `.agents/rules/checklist.md`, and ask before sensitive ops (auth/admin, env, deps, DB)
 

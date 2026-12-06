@@ -8,6 +8,7 @@
 - Read the feature request or bug report
 - Identify interfaces, inputs, outputs
 - Define success criteria
+- Feature work is PRD-to-SRS + spec-driven: load `product-capability`; read `.agents/specs/NN-<feature>-capability.md` + `.agents/specs/NN-<feature>.md` + `.agents/plans/NN-<feature>.md` (`writing-plans`); capability plan + spec + plan human-approved; no invented product truth; no test weakening
 
 ### 2. Write Failing Test
 Create tests in the appropriate location:
@@ -159,6 +160,11 @@ For UI tests, author the first draft fast and keep locators stable:
 - `lib/__tests__/` - Utility and service tests
 - `app/components/*/__tests__/` - Component tests
 - `tests/` - Manual test scripts and data
+
+## Skills
+
+- **Canonical**: `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`) for TradeNext test/style conventions, validation/security/error handling, no test weakening, no claiming tested unless run.
+- **Related**: `bug-finder`, `playwright-debug`, `docs-workflow`.
 
 ## Test Quality Checklist
 
