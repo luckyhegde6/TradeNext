@@ -4,7 +4,7 @@ import { nseFetch } from "@/lib/nse-client";
 import { MARKET_HOLIDAYS } from "@/lib/constants";
 import { isMarketOpen, getRecommendedTTL } from "@/lib/market-hours";
 import logger from "@/lib/logger";
-import type { IndexQuote } from "@prisma/client";
+import type { Models } from "@/prisma/generated/contract";
 
 const INDEX_MAPPING: Record<string, string> = {
     'NIFTY 50': 'NIFTY 50',
@@ -128,7 +128,7 @@ export async function getIndexDetails(indexName: string, enablePolling: boolean 
             setTimeout(() => reject(new Error('Database query timeout')), 5000)
         );
 
-        dbQuote = await Promise.race([queryPromise, timeoutPromise]) as IndexQuote | null;
+        dbQuote = await Promise.race([queryPromise, timeoutPromise]) as Models.public_IndexQuote | null;
         if (dbQuote) {
             const lastUpdate = dbQuote.updatedAt.getTime();
             const now = Date.now();

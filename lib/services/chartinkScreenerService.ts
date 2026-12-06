@@ -25,8 +25,8 @@
 //     options.includeStale is set.
 
 import logger from "@/lib/logger";
-import prisma, { withAccelerateCache } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
+import { db8 } from "@/lib/prisma";
+import type { InputJsonValue } from "@/lib/json-types";
 import { staticCache } from "@/lib/cache";
 import { isDbUnavailableError } from "@/lib/db-utils";
 import type { ChartinkTemplate } from "@/lib/services/chartinkTemplates";
@@ -173,8 +173,7 @@ export async function upsertChartinkScreener(
     backtestMaxRows: template.backtestMaxRows ?? null,
   };
 
-  await prisma.chartinkScreener.upsert({
-    where: { id: template.id },
+  await db8.orm.public.ChartinkScreener.upsert({
     update: data,
     create: { id: template.id, ...data },
   });
@@ -193,10 +192,7 @@ export async function updateChartinkScreenerLink(
   if (link.backtestUrl) data.backtestUrl = link.backtestUrl;
   if (Object.keys(data).length === 0) return;
 
-  await prisma.chartinkScreener.update({
-    where: { id: templateId },
-    data,
-  });
+  await db8.orm.public.ChartinkScreener.where({ id: templateId }).update(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -205,8 +201,9 @@ export async function updateChartinkScreenerLink(
 
 /** Open a new full run. Returns the run id. */
 export async function startChartinkRun(ttlHours = CHARTINK_SCREENER_TTL_HOURS): Promise<string> {
-  const run = await prisma.chartinkScreenerRun.create({
-    data: { status: "running", ttlHours },
+  const run = await db8.orm.public.ChartinkScreenerRun.create({
+    status: "running",
+    ttlHours,
   });
   logger.info({ msg: "Chartink run started", runId: run.id, ttlHours });
   return run.id;
@@ -228,22 +225,22 @@ export async function insertChartinkRunResults(
   const expiresAt = new Date(capturedAt.getTime() + ttlHours * 60 * 60 * 1000);
 
   await runInChunks(rows, INSERT_CHUNK, async (chunk) => {
-    await prisma.chartinkScreenerResult.createMany({
-      data: chunk.map((row) => ({
+    await db8.orm.public.ChartinkScreenerResult.createAll(
+      chunk.map((row) => ({
         runId,
         screenerId,
         symbol: row.symbol,
         name: row.name ?? null,
         bsecode: row.bsecode ?? null,
-        close: row.close || null,
-        changePercent: row.changePercent || null,
+        close: row.close != null ? String(row.close) : null,
+        changePercent: row.changePercent != null ? String(row.changePercent) : null,
         conditionFlag: row.conditionFlag ?? null,
-        volume: row.volume || null,
-        raw: row.raw as unknown as Prisma.InputJsonValue,
+        volume: row.volume != null ? String(row.volume) : null,
+        raw: row.raw as unknown as InputJsonValue,
         capturedAt,
         expiresAt,
       })),
-    });
+    );
     return [];
   });
 }
@@ -259,9 +256,10 @@ export async function completeChartinkTemplateRun(
   const nextRunAt = new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
 
   await Promise.all([
-    prisma.chartinkScreener.update({
-      where: { id: screenerId },
-      data: { lastRunAt: now, nextRunAt, resultCount: rowCount },
+    db8.orm.public.ChartinkScreener.where({ id: screenerId }).update({
+      lastRunAt: now,
+      nextRunAt,
+      resultCount: rowCount,
     }),
     link && Object.keys(link).length > 0
       ? updateChartinkScreenerLink(screenerId, link)
@@ -271,9 +269,10 @@ export async function completeChartinkTemplateRun(
 
 /** Mark a run as failed. */
 export async function failChartinkRun(runId: string, error: string): Promise<void> {
-  await prisma.chartinkScreenerRun.update({
-    where: { id: runId },
-    data: { status: "failed", error, finishedAt: new Date() },
+  await db8.orm.public.ChartinkScreenerRun.where({ id: runId }).update({
+    status: "failed",
+    error,
+    finishedAt: new Date(),
   });
   logger.error({ msg: "Chartink run failed", runId, error });
 }
@@ -284,9 +283,11 @@ export async function completeChartinkRun(
   screenersRun: number,
   rowsInserted: number,
 ): Promise<void> {
-  await prisma.chartinkScreenerRun.update({
-    where: { id: runId },
-    data: { status: "completed", finishedAt: new Date(), screenersRun, rowsInserted },
+  await db8.orm.public.ChartinkScreenerRun.where({ id: runId }).update({
+    status: "completed",
+    finishedAt: new Date(),
+    screenersRun,
+    rowsInserted,
   });
   logger.info({
     msg: "Chartink run completed",
@@ -305,7 +306,9 @@ export async function completeChartinkRun(
  * Defs (ChartinkScreener) and run history are kept.
  */
 export async function clearChartinkResults(): Promise<number> {
-  const { count } = await prisma.chartinkScreenerResult.deleteMany({});
+  const count = await db8.orm.public.ChartinkScreenerResult.where((row) =>
+    row.id.isNotNull(),
+  ).deleteAndCount();
   logger.info({ msg: "Chartink results cleared (full run)", count });
   return count;
 }
@@ -317,9 +320,9 @@ export async function clearChartinkResults(): Promise<number> {
 export async function pruneExpiredChartinkResults(
   now = new Date(),
 ): Promise<number> {
-  const { count } = await prisma.chartinkScreenerResult.deleteMany({
-    where: { expiresAt: { lt: now } },
-  });
+  const count = await db8.orm.public.ChartinkScreenerResult.where((row) =>
+    row.expiresAt.lt(now),
+  ).deleteAndCount();
   if (count > 0) logger.info({ msg: "Chartink expired rows pruned", count });
   return count;
 }
@@ -352,10 +355,12 @@ export async function getChartinkScreeners(
   }
 
   try {
-    const defs = await prisma.chartinkScreener.findMany({
-      where: categoryId ? { categoryId } : undefined,
-      orderBy: [{ categoryId: "asc" }, { name: "asc" }],
-    });
+    const collection = categoryId
+      ? db8.orm.public.ChartinkScreener.where({ categoryId })
+      : db8.orm.public.ChartinkScreener;
+    const defs = await collection
+      .orderBy([(d) => d.categoryId.asc(), (d) => d.name.asc()])
+      .all();
 
     // A screener is "stale" when its rows' TTL has passed (or was never run).
     // nextRunAt = lastRunAt + TTL, so nextRunAt <= now ⇒ all rows expired.
@@ -415,27 +420,28 @@ export async function getChartinkScreenerResults(
 ): Promise<ChartinkCapturedRow[]> {
   const { includeStale = false } = options;
 
-  const runs = await prisma.chartinkScreenerRun.findMany({
-    where: { results: { some: { screenerId } } },
-    orderBy: { startedAt: "desc" },
-    take: 1,
-    select: { id: true, ttlHours: true, startedAt: true },
-  });
+  const runs = await db8.orm.public.ChartinkScreenerRun.where((run) =>
+    run.results.some((result) => result.screenerId.eq(screenerId)),
+  )
+    .orderBy((run) => run.startedAt.desc())
+    .limit(1)
+    .select("id", "ttlHours", "startedAt")
+    .all();
 
   if (runs.length === 0) return [];
 
   // Fresh = capturedAt + ttlHours > now. The run's max TTL bounds freshness;
   // per-row expiresAt is authoritative, so filter on it directly.
-  const where: Record<string, unknown> = {
+  const baseRows = db8.orm.public.ChartinkScreenerResult.where({
     runId: runs[0].id,
     screenerId,
-  };
-  if (!includeStale) where["expiresAt"] = { gt: new Date() };
-
-  const rows = await prisma.chartinkScreenerResult.findMany(withAccelerateCache({ ttl: 900, swr: 300 })({
-    where,
-    orderBy: { symbol: "asc" },
-  }));
+  });
+  const rows = await (includeStale
+    ? baseRows
+    : baseRows.where((row) => row.expiresAt.gt(new Date()))
+  )
+    .orderBy((row) => row.symbol.asc())
+    .all();
 
   return rows.map((r) => ({
     symbol: r.symbol,

@@ -1,16 +1,16 @@
-// lib/otel.ts — Prisma OpenTelemetry tracing (v3.21.3)
+// lib/otel.ts — OpenTelemetry bootstrap (v3.21.3; Prisma-8-adapted)
 //
-// Registers Prisma Instrumentation with a NodeTracerProvider so every Prisma
-// query engine operation emits a trace span (DB query attribution to the
-// monitoring stack). OPT-IN ONLY: nothing is initialized unless
+// Sets up a NodeTracerProvider + context manager for DB query attribution to
+// the monitoring stack. OPT-IN ONLY: nothing is initialized unless
 // PRISMA_OTEL_ENABLED=1 (plus, optionally, OTEL_EXPORTER_OTLP_ENDPOINT for
 // OTLP/HTTP export; otherwise spans go to the console). This keeps prod and
 // test behavior 100% unchanged when the flag is unset.
 //
-// MUST be called BEFORE the PrismaClient singleton is created (lib/prisma.ts
-// calls this at module top), because PrismaInstrumentation wraps the query
-// engine at client construction. Idempotent — safe across module graphs and
+// MUST be called BEFORE any Prisma client singleton is created (lib/prisma.ts
+// calls this at module top). Idempotent — safe across module graphs and
 // hot reloads (guarded on globalThis, matching lib/prisma.ts conventions).
+// Prisma 8 has no @prisma/instrumentation; query spans are expected from
+// Prisma 8 middleware or pg-level instrumentation (no parity claimed).
 
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import {
@@ -22,7 +22,6 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from "@opentelemetry/semantic
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import * as api from "@opentelemetry/api";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
-import { PrismaInstrumentation, registerInstrumentations } from "@prisma/instrumentation";
 import logger from "./logger";
 
 const PACKAGE_VERSION = "3.21.3";
@@ -59,10 +58,10 @@ export function otelSetup(): boolean {
 
     provider.register();
 
-    registerInstrumentations({
-      tracerProvider: provider,
-      instrumentations: [new PrismaInstrumentation()],
-    });
+    // Prisma 8 drops @prisma/instrumentation; query spans are expected to come
+    // from Prisma 8 middleware (activityEnded) or a pg-level instrumentation.
+    // No OTel parity is claimed here — this only keeps the provider/context
+    // bootstrap working without the Prisma 7 instrumentation package.
 
     if (process.env.NODE_ENV !== "test") {
       logger.info({

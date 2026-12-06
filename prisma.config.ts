@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { definePrismaConfig } from 'prisma/config';
-import { defineConfig as ormConfig, prisma7Schema } from '@prisma/orm-postgres/config';
+import { defineConfig as ormConfig, postgres16, postgresDriver } from '@prisma/orm-postgres/config';
 
 const LOCAL_DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/tradenext';
 
@@ -18,7 +18,7 @@ function getMigrationUrl(): string {
 
 export default definePrismaConfig({
     orm: ormConfig({
-        contract: prisma7Schema('prisma/schema.prisma'),
+        contract: { path: 'prisma/contract.prisma', requiredCapabilities: [...postgres16, ...postgresDriver] },
         db: { connection: getMigrationUrl() },
         migrations: { dir: 'prisma/migrations' },
         output: 'prisma/generated',

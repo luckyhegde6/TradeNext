@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import type { InputJsonValue } from "@/lib/json-types";
 import logger from "@/lib/logger";
 
 export type AlertType =
@@ -57,7 +57,7 @@ export async function createAlert(
       userId,
       type,
       symbol,
-      condition: condition as Prisma.InputJsonValue,
+      condition: condition as InputJsonValue,
       triggered: false,
       seen: false,
     },
@@ -148,7 +148,7 @@ export async function updateAlert(
     data: {
       type,
       symbol,
-      condition: condition as Prisma.InputJsonValue,
+      condition: condition as InputJsonValue,
     },
   });
 

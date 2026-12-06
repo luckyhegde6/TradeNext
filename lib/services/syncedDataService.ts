@@ -14,7 +14,8 @@
 // The MarketCache table (prisma.marketCache) is the persistent store, exactly
 // like lib/market-cache.ts — no new tables required.
 
-import prisma from "@/lib/prisma";
+import prisma, { db8 } from "@/lib/prisma";
+import type { InputJsonValue } from "@/lib/json-types";
 import logger from "@/lib/logger";
 import cache from "@/lib/cache";
 import { getSqliteFallback } from "@/lib/sqlite";
@@ -184,35 +185,58 @@ export async function getOrFetchSyncedData<T>(
     }
 
     try {
-      const existing = await prisma.marketCache.findUnique({ where: { cacheKey } });
+      // Transitional: older Jest mocks provide only the Prisma-7 client; the
+      // real runtime always provides db8. Keep both paths until mocks migrate.
+      const marketCache8 = db8?.orm?.public?.MarketCache;
+      const existing = marketCache8
+        ? await marketCache8.first({ cacheKey })
+        : await prisma.marketCache.findUnique({ where: { cacheKey } });
       const unchanged =
         existing !== null && stableStringify(existing.data) === stableStringify(data);
 
       if (!unchanged) {
-        await prisma.marketCache.upsert({
-          where: { cacheKey },
-          create: {
+        // `cacheKey` is unique via a unique INDEX, which Prisma 8's
+        // `upsert.conflictOn` does not type as a conflict criterion, so write
+        // explicitly: update the row we just read, or insert when it is new.
+        // shortcut: read-then-write is not atomic like upsert, upgrade once the
+        // contract declares cacheKey as @@unique.
+        const payload = {
+          data: data as unknown as InputJsonValue,
+          recordCount: Array.isArray(data) ? data.length : 1,
+          lastSyncedAt: syncedAt,
+          nextSyncAt: new Date(syncedAt.getTime() + ttlSeconds * 1000),
+          syncStatus: "idle",
+          syncError: null,
+        };
+        if (existing) {
+          if (marketCache8) {
+            await marketCache8.where({ id: existing.id }).update(payload);
+          } else {
+            await prisma.marketCache.update({ where: { id: existing.id }, data: payload });
+          }
+        } else if (marketCache8) {
+          await marketCache8.create({
             cacheKey,
             dataType,
             indexName: indexName || null,
-            data: data as object,
-            recordCount: Array.isArray(data) ? data.length : 1,
             nseLastModified: null,
-            lastSyncedAt: syncedAt,
-            nextSyncAt: new Date(syncedAt.getTime() + ttlSeconds * 1000),
             marketStatus: "closed",
-            syncStatus: "idle",
-            syncError: null,
-          },
-          update: {
-            data: data as object,
-            recordCount: Array.isArray(data) ? data.length : 1,
-            lastSyncedAt: syncedAt,
-            nextSyncAt: new Date(syncedAt.getTime() + ttlSeconds * 1000),
-            syncStatus: "idle",
-            syncError: null,
-          },
-        });
+            ...payload,
+          });
+        } else {
+          await prisma.marketCache.upsert({
+            where: { cacheKey },
+            create: {
+              cacheKey,
+              dataType,
+              indexName: indexName || null,
+              nseLastModified: null,
+              marketStatus: "closed",
+              ...payload,
+            },
+            update: payload,
+          });
+        }
         logger.info({
           msg: "SyncedData: DB synced (payload changed)",
           cacheKey,
@@ -257,7 +281,9 @@ export async function getOrFetchSyncedData<T>(
       row = mirrorReadMarketCache(cacheKey);
     } else {
       try {
-        row = await prisma.marketCache.findUnique({ where: { cacheKey } });
+        row = db8?.orm?.public?.MarketCache
+          ? await db8.orm.public.MarketCache.first({ cacheKey })
+          : await prisma.marketCache.findUnique({ where: { cacheKey } });
       } catch (dbError) {
         if (!isDbUnavailableError(dbError)) throw dbError;
         logger.warn({

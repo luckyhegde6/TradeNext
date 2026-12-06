@@ -2,6 +2,58 @@
 //
 // Shared DB resilience utilities for graceful degradation when the database
 // is unavailable (e.g. Prisma Postgres plan limit exceeded).
+//
+// Recognises BOTH error shapes in the tree during the Prisma 7 → 8 migration:
+// - Prisma 7: `PrismaClientKnownRequestError` (`code: 'P6003'`) / driver codes
+// - Prisma 8: structured envelope (`{ code: 'DRIVER.CONNECTION_FAILED', category, severity }`)
+//   and SQL driver errors (`{ kind: 'sql_query', sqlState: '23505', constraint, ... }`)
+
+function isRecord(error: unknown): error is Record<string, unknown> {
+  return typeof error === "object" && error !== null;
+}
+
+/** Error code across Prisma 7 (`P6003`) and Prisma 8 dotted envelopes (`DRIVER.CONNECTION_FAILED`). */
+function errorCode(error: unknown): string | undefined {
+  if (!isRecord(error)) return undefined;
+  const code = error.code;
+  if (typeof code === "string") return code;
+  if (typeof code === "number") return String(code);
+  return undefined;
+}
+
+/** Lower-cased message from any thrown value (not only `Error`). */
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message.toLowerCase();
+  const message = (error as { message?: unknown } | null)?.message;
+  if (typeof message === "string") return message.toLowerCase();
+  return "";
+}
+
+/** Lower-cased `name` if present; safe for plain Prisma-8 envelopes. */
+function errorName(error: unknown): string {
+  const name = (error as { name?: unknown } | null)?.name;
+  return typeof name === "string" ? name.toLowerCase() : "";
+}
+
+/** PostgreSQL SQLSTATE (Prisma 8 `SqlQueryError.sqlState`, or a 5-char driver `code`). */
+function sqlStateOf(error: unknown): string | undefined {
+  if (!isRecord(error)) return undefined;
+  const state = error.sqlState;
+  if (typeof state === "string") return state;
+  const code = errorCode(error);
+  return code && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
+}
+
+/**
+ * Application-level unique-constraint conflicts (Prisma 7 `P2002`, Prisma 8 /
+ * PostgreSQL `23505`) are handled by callers (e.g. leader election) and are
+ * NOT database-health faults.
+ */
+export function isBenignUniqueConflict(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  return errorCode(error) === "P2002" || sqlStateOf(error) === "23505";
+}
+
 
 /**
  * Detect Prisma/PostgreSQL errors that indicate the database is unavailable:
@@ -12,11 +64,12 @@
  * - Accelerate proxy errors (ECONNREFUSED, Invalid invocation, etc.)
  */
 export function isDbUnavailableError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const msg = error.message.toLowerCase();
+  if (typeof error !== "object" || error === null) return false;
+  const msg = errorMessage(error);
 
-  const code = (error as any)?.code;
-  const name = error.name?.toLowerCase() ?? "";
+  const code = errorCode(error);
+  const state = sqlStateOf(error);
+  const name = errorName(error);
 
   // --- message-based checks ---
   if (
@@ -54,6 +107,24 @@ export function isDbUnavailableError(error: unknown): boolean {
     msg.includes("getaddrinfo") ||
     msg.includes("network") ||
     msg.includes("fetch failed")
+  ) {
+    return true;
+  }
+
+  // --- Prisma 8 error shapes (structured envelope / SQL driver error) ---
+  // DRIVER.* covers connection failures ("Postgres client is closed",
+  // connect refused); BUDGET.TIME_EXCEEDED is the runtime's own deadline.
+  if (typeof code === "string" && (code.startsWith("DRIVER.") || code === "BUDGET.TIME_EXCEEDED")) {
+    return true;
+  }
+  if (
+    state &&
+    (state.startsWith("08") || // connection exception
+      state === "53300" || // too many connections
+      state === "57P01" || // admin shutdown
+      state === "57P02" || // crash shutdown
+      state === "57P03" || // cannot connect now
+      state === "57014") // query canceled / statement timeout
   ) {
     return true;
   }
@@ -113,11 +184,12 @@ export type DbErrorType =
   | "other"; // everything else (constraint violations, zod, plain errors)
 
 export function classifyDbError(error: unknown): DbErrorType {
-  if (!(error instanceof Error)) return "other";
-  const msg = error.message.toLowerCase();
+  if (typeof error !== "object" || error === null) return "other";
+  const msg = errorMessage(error);
 
-  const code = (error as any)?.code;
-  const name = error.name?.toLowerCase() ?? "";
+  const code = errorCode(error);
+  const state = sqlStateOf(error);
+  const name = errorName(error);
 
   // Prisma Postgres account hold — plan limit reached
   if (
@@ -138,6 +210,8 @@ export function classifyDbError(error: unknown): DbErrorType {
     code === "P2024" ||
     code === "P1008" ||
     code === "ETIMEDOUT" ||
+    code === "BUDGET.TIME_EXCEEDED" || // Prisma 8 runtime deadline
+    state === "57014" || // statement timeout / query canceled
     name.includes("timeout") ||
     msg.includes("request timeout") ||
     msg.includes("gateway timeout")
@@ -161,6 +235,7 @@ export function classifyDbError(error: unknown): DbErrorType {
 
   // Connection-level failures (refused/reset/aborted, DNS, TLS, socket…)
   if (
+    (typeof code === "string" && code.startsWith("DRIVER.")) ||
     code === "P1001" ||
     code === "P1002" ||
     code === "P1017" ||
@@ -234,10 +309,10 @@ export class PlanLimitOpenError extends Error {
  * trips the breaker, because the proxy returns P6003/"hold on your account".
  */
 export function isPlanLimitHoldError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
+  if (typeof error !== "object" || error === null) return false;
 
-  const code = (error as any)?.code;
-  const msg = error.message.toLowerCase();
+  const code = errorCode(error);
+  const msg = errorMessage(error);
   return (
     code === "P6003" ||
     msg.includes("hold on your account") ||

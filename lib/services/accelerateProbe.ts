@@ -22,7 +22,7 @@
 //    probe needed, the read path is guaranteed unusable.
 //  - Admin-triggered probes are audited with ACCELERATE_PROBE (secrets never);
 //    the reaper logs at warn level instead of auditing.
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { isPlanLimitBreakerOpen, isDbUnavailableError } from "@/lib/db-utils";
 import { randomUUID } from "crypto";
@@ -110,7 +110,11 @@ export async function probeAccelerate(opts: { force?: boolean } = {}): Promise<A
   const probeId = randomUUID();
   const startedAt = Date.now();
   try {
-    await withTimeout(prisma.$queryRaw`SELECT 1`, timeoutMs(), "Accelerate probe");
+    await withTimeout(
+      db8.query(db8.raw.sql`SELECT 1`.returnsRow({ "?column?": "pg/int4@1" }).build()).toArray(),
+      timeoutMs(),
+      "Accelerate probe",
+    );
     const result: AccelerateProbeResult = {
       state: "ok",
       latencyMs: Date.now() - startedAt,

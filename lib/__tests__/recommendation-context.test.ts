@@ -22,13 +22,17 @@ jest.mock("@/lib/index-service", () => ({
   getCorporateResults: jest.fn(async () => []),
 }));
 
-jest.mock("@/lib/prisma", () => {
-  const mock = {
-    corporateAction: { findMany: jest.fn() },
-    corporateAnnouncement: { findMany: jest.fn() },
-  };
-  return { __esModule: true, default: mock };
-});
+jest.mock("@/lib/prisma", () => ({
+  __esModule: true,
+  db8: {
+    orm: {
+      public: {
+        CorporateAction: { where: jest.fn() },
+        CorporateAnnouncement: { where: jest.fn() },
+      },
+    },
+  },
+}));
 
 // ─── Imports ──────────────────────────────────────────────────────────────
 
@@ -39,10 +43,41 @@ import {
 } from "@/lib/services/ai/recommendation-context";
 
 
-const prisma = require("@/lib/prisma").default as {
-  corporateAction: { findMany: jest.Mock };
-  corporateAnnouncement: { findMany: jest.Mock };
+const db8 = require("@/lib/prisma").db8 as {
+  orm: {
+    public: {
+      CorporateAction: { where: jest.Mock };
+      CorporateAnnouncement: { where: jest.Mock };
+    };
+  };
 };
+
+const corporateAction = db8.orm.public.CorporateAction;
+const corporateAnnouncement = db8.orm.public.CorporateAnnouncement;
+
+// Prisma 8 chains: model.where(pred).orderBy(...).select(...).all()
+function makeChain(allImpl: () => Promise<unknown>) {
+  const chain = {
+    where: jest.fn(() => chain),
+    orderBy: jest.fn(() => chain),
+    select: jest.fn(() => chain),
+    limit: jest.fn(() => chain),
+    offset: jest.fn(() => chain),
+    all: jest.fn(allImpl),
+  };
+  return chain;
+}
+
+const emptyChain = () => makeChain(async () => []);
+
+// Extract the `symbol in (...)` list passed to the Prisma-8 `where` predicate.
+function captureSymbolIn(whereMock: jest.Mock): string[] | undefined {
+  const predicate = whereMock.mock.calls[0]?.[0];
+  if (typeof predicate !== "function") return undefined;
+  let captured: string[] | undefined;
+  predicate({ symbol: { in: (v: string[]) => { captured = v; return true; } } });
+  return captured;
+}
 
 const { getCorporateResults } = require("@/lib/index-service") as {
   getCorporateResults: jest.Mock;
@@ -71,8 +106,10 @@ function makeAnnouncement(overrides: Record<string, unknown> = {}) {
 describe("recommendation-context", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.corporateAction.findMany.mockReset();
-    prisma.corporateAnnouncement.findMany.mockReset();
+    corporateAction.where.mockReset();
+    corporateAnnouncement.where.mockReset();
+    corporateAction.where.mockReturnValue(emptyChain());
+    corporateAnnouncement.where.mockReturnValue(emptyChain());
     getCorporateResults.mockReset();
     getCorporateResults.mockResolvedValue([]);
   });
@@ -81,14 +118,14 @@ describe("recommendation-context", () => {
     it("returns an empty map for an empty symbol list without querying", async () => {
       const map = await getRecommendationContext([]);
       expect(map).toEqual({});
-      expect(prisma.corporateAction.findMany).not.toHaveBeenCalled();
-      expect(prisma.corporateAnnouncement.findMany).not.toHaveBeenCalled();
+      expect(corporateAction.where).not.toHaveBeenCalled();
+      expect(corporateAnnouncement.where).not.toHaveBeenCalled();
       expect(getCorporateResults).not.toHaveBeenCalled();
     });
 
     it("batches DB lookups with symbol IN (...) and keys by caller casing", async () => {
-      prisma.corporateAction.findMany.mockResolvedValue([makeAction()]);
-      prisma.corporateAnnouncement.findMany.mockResolvedValue([makeAnnouncement()]);
+      corporateAction.where.mockReturnValue(makeChain(async () => [makeAction()]));
+      corporateAnnouncement.where.mockReturnValue(makeChain(async () => [makeAnnouncement()]));
       getCorporateResults.mockResolvedValue([
         { symbol: "RELIANCE", period: "Quarterly", sales: 200000000, np: 18000000, yoy: 12.5, qoq: 3.2 },
       ]);
@@ -96,10 +133,10 @@ describe("recommendation-context", () => {
       const map = await getRecommendationContext(["reliance", "TCS"]);
 
       // Both sources queried once, uppercased
-      const actionQuery = prisma.corporateAction.findMany.mock.calls[0][0];
-      expect(actionQuery.where.symbol.in).toEqual(["RELIANCE", "TCS"]);
-      const annQuery = prisma.corporateAnnouncement.findMany.mock.calls[0][0];
-      expect(annQuery.where.symbol.in).toEqual(["RELIANCE", "TCS"]);
+      expect(corporateAction.where).toHaveBeenCalledTimes(1);
+      expect(captureSymbolIn(corporateAction.where)).toEqual(["RELIANCE", "TCS"]);
+      expect(corporateAnnouncement.where).toHaveBeenCalledTimes(1);
+      expect(captureSymbolIn(corporateAnnouncement.where)).toEqual(["RELIANCE", "TCS"]);
 
       // Keyed by the caller's original casing
       expect(map["reliance"]).toBeDefined();
@@ -126,8 +163,8 @@ describe("recommendation-context", () => {
       const manyAnnouncements = Array.from({ length: 4 }, (_, i) =>
         makeAnnouncement({ subject: `Announcement ${i}` }),
       );
-      prisma.corporateAction.findMany.mockResolvedValue(manyActions);
-      prisma.corporateAnnouncement.findMany.mockResolvedValue(manyAnnouncements);
+      corporateAction.where.mockReturnValue(makeChain(async () => manyActions));
+      corporateAnnouncement.where.mockReturnValue(makeChain(async () => manyAnnouncements));
 
       const map = await getRecommendationContext(["RELIANCE"]);
 
@@ -136,8 +173,8 @@ describe("recommendation-context", () => {
     });
 
     it("drops only the failing source and keeps the rest (graceful fallback)", async () => {
-      prisma.corporateAction.findMany.mockRejectedValue(new Error("db down"));
-      prisma.corporateAnnouncement.findMany.mockResolvedValue([makeAnnouncement()]);
+      corporateAction.where.mockReturnValue(makeChain(async () => { throw new Error("db down"); }));
+      corporateAnnouncement.where.mockReturnValue(makeChain(async () => [makeAnnouncement()]));
       getCorporateResults.mockRejectedValue(new Error("nse down"));
 
       const map = await getRecommendationContext(["RELIANCE"]);
@@ -149,8 +186,8 @@ describe("recommendation-context", () => {
     });
 
     it("never throws even when every source fails", async () => {
-      prisma.corporateAction.findMany.mockRejectedValue(new Error("boom"));
-      prisma.corporateAnnouncement.findMany.mockRejectedValue(new Error("boom"));
+      corporateAction.where.mockReturnValue(makeChain(async () => { throw new Error("boom"); }));
+      corporateAnnouncement.where.mockReturnValue(makeChain(async () => { throw new Error("boom"); }));
       getCorporateResults.mockRejectedValue(new Error("boom"));
 
       await expect(getRecommendationContext(["RELIANCE"])).resolves.toEqual({});
