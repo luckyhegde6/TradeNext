@@ -55,6 +55,7 @@ Branch `feature/prisma-8-upgrade`. Local only. **No production cutover, no deplo
 - **Verified locally (Docker PG16.16)**: contract `b2e1318e…`, `prisma db verify` pass, `prisma migration status` up to date, `npm run seed` completes, `npx tsc --noEmit` clean, Jest **139/139 suites (2066 pass / 4 skip)**, lint **0 errors / 89 warnings**, quickbuild **198/198**.
 - Lessons 188–189. No git auto ops beyond the requested commit.
 - **Follow-up fix:** `prisma/seed.ts` uses `scripts/close-db.ts` (close runtime + end the caller-owned pg pool). Without `pool.end()` the seed printed "Seeding completed!" and then hung until the Playwright CI job's 60-minute timeout (observed in run 47720923979).
+- **Follow-up fix 2:** the guarded pg pool is cached on `globalThis` beside the client (`globalForPrisma.prisma8Pool`). A dev-server hot reload reused the cached client but reset the module-level pool to `null`, so `dynamicRawQuery` threw "Prisma 8 pg pool is not available" (seen in Playwright run 47728781617 on Recommendations pages).
 
 ## v3.64.1 (draft) — local Prisma-8 DB verification + runtime fixes (2026-12-06)
 

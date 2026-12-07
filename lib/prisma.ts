@@ -57,6 +57,7 @@ const QUERY_TIMEOUT_MS = resolveQueryTimeoutMs();
 
 const globalForPrisma = globalThis as unknown as {
   prisma8Client: Prisma8Client | undefined;
+  prisma8Pool: Pool | undefined;
 };
 
 // ─── Accelerate edge-cache compatibility placeholder ──────────────────────
@@ -95,11 +96,10 @@ export const contract = contractFromJson<Contract>(contractJson);
 
 // The guarded pg pool behind the Prisma 8 runtime. Exposed only for the
 // dynamic-SQL escape hatch in lib/db-raw.ts: the runtime accepts encoded plans
-// only, and a plan cannot be built from a dynamic SQL string.
-let prisma8Pool: Pool | null = null;
-
+// only, and a plan cannot be built from a dynamic SQL string. Kept on
+// globalThis with the client so a dev-server hot reload keeps the same pool.
 export function getPrisma8Pool(): Pool | null {
-  return prisma8Pool;
+  return globalForPrisma.prisma8Pool ?? null;
 }
 
 const prisma8Log = {
@@ -133,7 +133,7 @@ function createPrisma8Client() {
     }),
   );
 
-  prisma8Pool = pool;
+  globalForPrisma.prisma8Pool = pool;
 
   // pg's @types are duplicated under @prisma/orm-target-postgres; the runtime
   // package is the same pg, so only the type identity differs.
