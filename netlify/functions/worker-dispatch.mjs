@@ -126,8 +126,9 @@ export default async function handler(request) {
       dispatchError = `background function returned ${resp.status}`;
     }
   } catch (err) {
-    dispatchError =
-      err instanceof Error ? err.message : String(err);
+    // Log detailed error server-side; do not expose internals to callers.
+    console.error("worker-dispatch: background dispatch failed", err);
+    dispatchError = "dispatch_failed";
   }
 
   const durationMs = Date.now() - startedAt;
