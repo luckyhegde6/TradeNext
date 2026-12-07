@@ -28,14 +28,31 @@ jest.mock("@/lib/logger", () => ({
 jest.mock("@/lib/prisma", () => ({
   __esModule: true,
   default: {
-    workerStatus: { findMany: jest.fn(), upsert: jest.fn() },
+    orm: {
+      public: {
+        WorkerStatus: {
+          orderBy: jest.fn(),
+          where: jest.fn(),
+          create: jest.fn(),
+        },
+      },
+    },
   },
 }));
 jest.mock("@/lib/sqlite", () => ({ __esModule: true, getSqliteFallback: jest.fn() }));
 
-const mockFindMany = (prisma as unknown as { workerStatus: { findMany: jest.Mock } }).workerStatus
-  .findMany;
-const mockUpsert = (prisma as unknown as { workerStatus: { upsert: jest.Mock } }).workerStatus.upsert;
+const workerStatus = (
+  prisma as unknown as {
+    orm: {
+      public: {
+        WorkerStatus: { orderBy: jest.Mock; where: jest.Mock; create: jest.Mock };
+      };
+    };
+  }
+).orm.public.WorkerStatus;
+
+const mockAll = jest.fn();
+const mockUpdate = jest.fn();
 const mockGetSqliteFallback = getSqliteFallback as jest.Mock;
 
 const holdError = Object.assign(
@@ -56,9 +73,14 @@ function sqliteWith(rows: Array<Record<string, unknown>>) {
 
 const req = (qs = "") => new Request(`http://localhost/api/admin/workers/status${qs}`) as never;
 
+beforeEach(() => {
+  jest.clearAllMocks();
+  workerStatus.orderBy.mockReturnValue({ limit: () => ({ all: mockAll }) });
+  workerStatus.where.mockReturnValue({ update: mockUpdate });
+});
+
 describe("GET /api/admin/workers/status (BUGS 17)", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
     (auth as jest.Mock).mockResolvedValue({ user: { id: "admin-1", role: "admin" } });
     sqliteWith([]);
   });
@@ -68,7 +90,7 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
 
     const res = await GET(req());
     expect(res.status).toBe(401);
-    expect(mockFindMany).not.toHaveBeenCalled();
+    expect(mockAll).not.toHaveBeenCalled();
     expect(mockGetSqliteFallback).not.toHaveBeenCalled();
   });
 
@@ -77,11 +99,11 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
 
     const res = await GET(req());
     expect(res.status).toBe(401);
-    expect(mockFindMany).not.toHaveBeenCalled();
+    expect(mockAll).not.toHaveBeenCalled();
   });
 
   test("healthy Prisma → filters out stale workers by default", async () => {
-    mockFindMany.mockResolvedValue([
+    mockAll.mockResolvedValue([
       { workerId: "worker-a", lastHeartbeat: new Date(freshMs) },
       { workerId: "worker-old", lastHeartbeat: new Date(staleMs) },
     ]);
@@ -94,7 +116,7 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
   });
 
   test("includeOffline=true keeps stale workers", async () => {
-    mockFindMany.mockResolvedValue([
+    mockAll.mockResolvedValue([
       { workerId: "worker-a", lastHeartbeat: new Date(freshMs) },
       { workerId: "worker-old", lastHeartbeat: new Date(staleMs) },
     ]);
@@ -105,7 +127,7 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
   });
 
   test("P6003 hold → 200 from the mirror with snake_case mapped to camelCase", async () => {
-    mockFindMany.mockRejectedValue(holdError);
+    mockAll.mockRejectedValue(holdError);
     sqliteWith([
       {
         id: 1,
@@ -146,7 +168,7 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
   });
 
   test("P6003 hold with the mirror unavailable → 200 [] (never a 500)", async () => {
-    mockFindMany.mockRejectedValue(holdError);
+    mockAll.mockRejectedValue(holdError);
     mockGetSqliteFallback.mockReturnValue(null);
 
     const res = await GET(req());
@@ -155,7 +177,7 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
   });
 
   test("a non-hold DB error still surfaces as 500", async () => {
-    mockFindMany.mockRejectedValue(new Error("syntax error near FROM"));
+    mockAll.mockRejectedValue(new Error("syntax error near FROM"));
 
     const res = await GET(req());
     expect(res.status).toBe(500);
@@ -166,7 +188,6 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
 
 describe("POST /api/admin/workers/status (BUGS 17)", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
     (auth as jest.Mock).mockResolvedValue({ user: { id: "admin-1", role: "admin" } });
   });
 
@@ -180,11 +201,12 @@ describe("POST /api/admin/workers/status (BUGS 17)", () => {
       }) as never,
     );
     expect(res.status).toBe(401);
-    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(workerStatus.create).not.toHaveBeenCalled();
   });
 
-  test("admin heartbeat upserts and returns 200", async () => {
-    mockUpsert.mockResolvedValue({ workerId: "w1", status: "idle" });
+  test("admin heartbeat updates the existing worker row and returns 200", async () => {
+    mockUpdate.mockResolvedValue({ workerId: "w1", status: "idle" });
 
     const res = await POST(
       new Request("http://localhost/api/admin/workers/status", {
@@ -194,8 +216,25 @@ describe("POST /api/admin/workers/status (BUGS 17)", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(mockUpsert).toHaveBeenCalledTimes(1);
-    expect(mockUpsert.mock.calls[0][0].where).toEqual({ workerId: "w1" });
+    expect(workerStatus.where).toHaveBeenCalledWith({ workerId: "w1" });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(workerStatus.create).not.toHaveBeenCalled();
+  });
+
+  test("admin heartbeat creates the row when no worker row exists", async () => {
+    mockUpdate.mockResolvedValue(null);
+    workerStatus.create.mockResolvedValue({ workerId: "w2", status: "busy" });
+
+    const res = await POST(
+      new Request("http://localhost/api/admin/workers/status", {
+        method: "POST",
+        body: JSON.stringify({ workerId: "w2", status: "busy" }),
+      }) as never,
+    );
+
+    expect(res.status).toBe(200);
+    expect(workerStatus.create).toHaveBeenCalledTimes(1);
+    expect(workerStatus.create.mock.calls[0][0]).toMatchObject({ workerId: "w2", status: "busy" });
   });
 
   test("invalid heartbeat payload → 400", async () => {

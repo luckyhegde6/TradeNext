@@ -1,4 +1,5 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
 import logger from "@/lib/logger";
 
 // Session configuration
@@ -58,17 +59,15 @@ export async function createUserSession(params: CreateSessionParams): Promise<st
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000);
 
   try {
-    const session = await prisma.userSession.create({
-      data: {
-        userId,
-        sessionToken,
-        ipAddress,
-        userAgent,
-        deviceInfo,
-        location,
-        expiresAt,
-        isActive: true,
-      },
+    const session = await db8.orm.public.UserSession.create({
+      userId,
+      sessionToken,
+      ipAddress,
+      userAgent,
+      deviceInfo,
+      location,
+      expiresAt,
+      isActive: true,
     });
 
     logger.info({ 
@@ -95,26 +94,20 @@ export async function createUserSession(params: CreateSessionParams): Promise<st
  */
 export async function invalidateSession(sessionIdOrToken: string): Promise<boolean> {
   try {
-    const result = await prisma.userSession.updateMany({
-      where: {
-        OR: [
-          { id: sessionIdOrToken },
-          { sessionToken: sessionIdOrToken },
-        ],
-        isActive: true,
-      },
-      data: {
+    const count = await db8.orm.public.UserSession
+      .where((s) => or(s.id.eq(sessionIdOrToken), s.sessionToken.eq(sessionIdOrToken)))
+      .where({ isActive: true })
+      .updateAndCount({
         isActive: false,
-      },
-    });
+      });
 
     logger.info({ 
       msg: "Session: Invalidated session", 
       sessionToken: sessionIdOrToken.substring(0, 8) + "...",
-      count: result.count
+      count
     });
 
-    return result.count > 0;
+    return count > 0;
   } catch (error) {
     logger.error({ 
       msg: "Session: Failed to invalidate session", 
@@ -129,30 +122,27 @@ export async function invalidateSession(sessionIdOrToken: string): Promise<boole
  */
 export async function invalidateAllUserSessions(userId: number, currentSessionToken?: string): Promise<number> {
   try {
-    const whereClause: any = {
+    let query = db8.orm.public.UserSession.where({
       userId,
       isActive: true,
-    };
+    });
 
     // Exclude current session if provided
     if (currentSessionToken) {
-      whereClause.NOT = { sessionToken: currentSessionToken };
+      query = query.where((s) => s.sessionToken.neq(currentSessionToken));
     }
 
-    const result = await prisma.userSession.updateMany({
-      where: whereClause,
-      data: {
-        isActive: false,
-      },
+    const count = await query.updateAndCount({
+      isActive: false,
     });
 
     logger.info({ 
       msg: "Session: Invalidated all user sessions", 
       userId, 
-      count: result.count 
+      count 
     });
 
-    return result.count;
+    return count;
   } catch (error) {
     logger.error({ 
       msg: "Session: Failed to invalidate all sessions", 
@@ -169,18 +159,14 @@ export async function invalidateAllUserSessions(userId: number, currentSessionTo
 export async function updateSessionActivity(sessionToken: string): Promise<boolean> {
   try {
     // Only update if the session is still valid (not expired)
-    const result = await prisma.userSession.updateMany({
-      where: {
-        sessionToken,
-        isActive: true,
-        expiresAt: { gt: new Date() },
-      },
-      data: {
+    const count = await db8.orm.public.UserSession
+      .where({ sessionToken, isActive: true })
+      .where((s) => s.expiresAt.gt(new Date()))
+      .updateAndCount({
         lastActiveAt: new Date(),
-      },
-    });
+      });
 
-    return result.count > 0;
+    return count > 0;
   } catch (error) {
     logger.error({ 
       msg: "Session: Failed to update session activity", 
@@ -195,28 +181,23 @@ export async function updateSessionActivity(sessionToken: string): Promise<boole
  */
 export async function getUserSessions(userId: number): Promise<SessionInfo[]> {
   try {
-    const sessions = await prisma.userSession.findMany({
-      where: {
-        userId,
-        isActive: true,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: {
-        lastActiveAt: "desc",
-      },
-      select: {
-        id: true,
-        userId: true,
-        ipAddress: true,
-        userAgent: true,
-        deviceInfo: true,
-        location: true,
-        isActive: true,
-        expiresAt: true,
-        lastActiveAt: true,
-        createdAt: true,
-      },
-    });
+    const sessions = await db8.orm.public.UserSession
+      .where({ userId, isActive: true })
+      .where((s) => s.expiresAt.gt(new Date()))
+      .select(
+        "id",
+        "userId",
+        "ipAddress",
+        "userAgent",
+        "deviceInfo",
+        "location",
+        "isActive",
+        "expiresAt",
+        "lastActiveAt",
+        "createdAt",
+      )
+      .orderBy((s) => s.lastActiveAt.desc())
+      .all();
 
     return sessions;
   } catch (error) {
@@ -234,27 +215,23 @@ export async function getUserSessions(userId: number): Promise<SessionInfo[]> {
  */
 export async function getAllActiveSessions(): Promise<SessionInfo[]> {
   try {
-    const sessions = await prisma.userSession.findMany({
-      where: {
-        isActive: true,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: {
-        lastActiveAt: "desc",
-      },
-      select: {
-        id: true,
-        userId: true,
-        ipAddress: true,
-        userAgent: true,
-        deviceInfo: true,
-        location: true,
-        isActive: true,
-        expiresAt: true,
-        lastActiveAt: true,
-        createdAt: true,
-      },
-    });
+    const sessions = await db8.orm.public.UserSession
+      .where({ isActive: true })
+      .where((s) => s.expiresAt.gt(new Date()))
+      .select(
+        "id",
+        "userId",
+        "ipAddress",
+        "userAgent",
+        "deviceInfo",
+        "location",
+        "isActive",
+        "expiresAt",
+        "lastActiveAt",
+        "createdAt",
+      )
+      .orderBy((s) => s.lastActiveAt.desc())
+      .all();
 
     return sessions;
   } catch (error) {
@@ -271,21 +248,16 @@ export async function getAllActiveSessions(): Promise<SessionInfo[]> {
  */
 export async function cleanupExpiredSessions(): Promise<number> {
   try {
-    const result = await prisma.userSession.deleteMany({
-      where: {
-        OR: [
-          { expiresAt: { lt: new Date() } },
-          { isActive: false },
-        ],
-      },
-    });
+    const count = await db8.orm.public.UserSession
+      .where((s) => or(s.expiresAt.lt(new Date()), s.isActive.eq(false)))
+      .deleteAndCount();
 
     logger.info({ 
       msg: "Session: Cleaned up expired sessions", 
-      count: result.count 
+      count 
     });
 
-    return result.count;
+    return count;
   } catch (error) {
     logger.error({ 
       msg: "Session: Failed to cleanup sessions", 
@@ -308,23 +280,25 @@ export async function getSessionStats(): Promise<{
     const now = new Date();
     
     const [total, active, expired, usersWithSessions] = await Promise.all([
-      prisma.userSession.count(),
-      prisma.userSession.count({
-        where: { isActive: true, expiresAt: { gt: now } },
-      }),
-      prisma.userSession.count({
-        where: { OR: [{ isActive: false }, { expiresAt: { lte: now } }] },
-      }),
-      prisma.userSession.groupBy({
-        by: ["userId"],
-        where: { isActive: true, expiresAt: { gt: now } },
-      }),
+      db8.orm.public.UserSession.aggregate((a) => ({ n: a.count() })),
+      db8.orm.public.UserSession
+        .where({ isActive: true })
+        .where((s) => s.expiresAt.gt(now))
+        .aggregate((a) => ({ n: a.count() })),
+      db8.orm.public.UserSession
+        .where((s) => or(s.isActive.eq(false), s.expiresAt.lte(now)))
+        .aggregate((a) => ({ n: a.count() })),
+      db8.orm.public.UserSession
+        .where({ isActive: true })
+        .where((s) => s.expiresAt.gt(now))
+        .groupBy("userId")
+        .aggregate((a) => ({ n: a.count() })),
     ]);
 
     return {
-      total,
-      active,
-      expired,
+      total: total.n,
+      active: active.n,
+      expired: expired.n,
       usersWithSessions: usersWithSessions.length,
     };
   } catch (error) {
@@ -342,10 +316,9 @@ export async function getSessionStats(): Promise<{
  */
 export async function invalidateUserTokens(userId: number): Promise<number> {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { tokenVersion: true }
-    });
+    const user = await db8.orm.public.User
+      .select("tokenVersion")
+      .first({ id: userId });
     
     if (!user) {
       logger.warn({ msg: "Session: User not found for token invalidation", userId });
@@ -357,19 +330,15 @@ export async function invalidateUserTokens(userId: number): Promise<number> {
     // Generate new sessionId to invalidate all existing JWT tokens
     const newSessionId = crypto.randomUUID();
     
-    await prisma.user.update({
-      where: { id: userId },
-      data: { 
-        tokenVersion: newVersion,
-        currentSessionId: newSessionId  // Clear current sessionId to invalidate all JWT tokens
-      }
+    await db8.orm.public.User.where({ id: userId }).update({
+      tokenVersion: newVersion,
+      currentSessionId: newSessionId  // Clear current sessionId to invalidate all JWT tokens
     });
-    
+
     // Also invalidate all sessions in the database
-    await prisma.userSession.updateMany({
-      where: { userId, isActive: true },
-      data: { isActive: false }
-    });
+    await db8.orm.public.UserSession
+      .where({ userId, isActive: true })
+      .updateAndCount({ isActive: false });
     
     logger.info({ 
       msg: "Session: Invalidated all tokens for user", 

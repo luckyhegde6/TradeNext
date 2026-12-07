@@ -74,13 +74,10 @@ export async function GET(req: NextRequest) {
     const type = url.searchParams.get("type");
     const showValue = url.searchParams.get("showValue") === "true";
 
-    const where: any = {};
-    if (type) where.type = type;
+    let query = prisma.orm.public.Secret;
+    if (type) query = query.where({ type });
 
-    const secrets = await prisma.secret.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-    });
+    const secrets = await query.orderBy((s) => s.createdAt.desc()).all();
 
     // Decrypt values only if explicitly requested (for copy/paste use)
     const result = secrets.map((s) => ({
@@ -120,7 +117,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check for duplicate name
-    const existing = await prisma.secret.findUnique({ where: { name } });
+    const existing = await prisma.orm.public.Secret.first({ name });
     if (existing) {
       return NextResponse.json(
         { error: `Secret with name "${name}" already exists` },
@@ -130,14 +127,12 @@ export async function POST(req: NextRequest) {
 
     const encrypted = encrypt(value);
 
-    const secret = await prisma.secret.create({
-      data: {
-        name,
-        type,
-        value: encrypted,
-        hint: hint || maskValue(value),
-        metadata: metadata || {},
-      },
+    const secret = await prisma.orm.public.Secret.create({
+      name,
+      type,
+      value: encrypted,
+      hint: hint || maskValue(value),
+      metadata: metadata || {},
     });
 
     logger.info({
@@ -184,10 +179,10 @@ export async function PUT(req: NextRequest) {
     if (metadata !== undefined) data.metadata = metadata;
     if (isActive !== undefined) data.isActive = isActive;
 
-    const secret = await prisma.secret.update({
-      where: { id },
-      data,
-    });
+    const secret = await prisma.orm.public.Secret.where({ id }).update(data);
+    if (!secret) {
+      return NextResponse.json({ error: "Failed to update secret" }, { status: 500 });
+    }
 
     logger.info({
       msg: "Admin: Secret updated",
@@ -221,7 +216,10 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "id query param is required" }, { status: 400 });
     }
 
-    const secret = await prisma.secret.delete({ where: { id } });
+    const secret = await prisma.orm.public.Secret.where({ id }).delete();
+    if (!secret) {
+      return NextResponse.json({ error: "Failed to delete secret" }, { status: 500 });
+    }
     logger.info({
       msg: "Admin: Secret deleted",
       name: secret.name,

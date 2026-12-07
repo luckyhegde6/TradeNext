@@ -35,12 +35,15 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "userId or portfolioId is required" }, { status: 400 });
     }
 
-    const where: any = {};
+    let query = prisma.orm.public.Transaction;
     if (userId) {
-      where.portfolio = { userId: parseInt(userId) };
+      const portfolioIds = (
+        await prisma.orm.public.Portfolio.where({ userId: parseInt(userId) }).select("id").all()
+      ).map((p) => p.id);
+      query = query.where((t) => t.portfolioId.in(portfolioIds));
     }
     if (portfolioId) {
-      where.portfolioId = portfolioId;
+      query = query.where({ portfolioId });
     }
 
     const sqlite = getSqliteFallback();
@@ -64,7 +67,10 @@ export async function GET(req: Request) {
       // Best-effort Prisma enrichment of user name/email (never blocks).
       try {
         const ids = [...new Set(rows.map((r) => r.userId).filter((id): id is number => id !== null))];
-        const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true } });
+        const users = await prisma.orm.public.User
+          .where((u) => u.id.in(ids))
+          .select("id", "name", "email")
+          .all();
         const userMap = new Map(users.map((u) => [u.id, u]));
         rows = rows.map((r) =>
           r.userId != null
@@ -81,23 +87,12 @@ export async function GET(req: Request) {
       return NextResponse.json(rows);
     }
 
-    const transactions = await prisma.transaction.findMany({
-      where,
-      include: {
-        portfolio: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: { tradeDate: 'desc' },
-    });
+    const transactions = await prisma.orm.public.Transaction
+      .include("portfolio", (p) =>
+        p.include("user", (u) => u.select("id", "name", "email"))
+      )
+      .orderBy((t) => t.tradeDate.desc())
+      .all();
 
     return NextResponse.json(transactions);
   } catch (error) {
@@ -145,25 +140,21 @@ export async function POST(req: Request) {
       return NextResponse.json(transaction, { status: 201 });
     }
 
-    const portfolio = await prisma.portfolio.findFirst({
-      where: { userId: validatedData.userId },
-    });
+    const portfolio = await prisma.orm.public.Portfolio.where({ userId: validatedData.userId }).first();
 
     if (!portfolio) {
       return NextResponse.json({ error: "User does not have a portfolio" }, { status: 400 });
     }
 
-    const transaction = await prisma.transaction.create({
-      data: {
-        portfolioId: portfolio.id,
-        ticker: validatedData.ticker.toUpperCase(),
-        side: validatedData.side,
-        quantity: validatedData.quantity,
-        price: validatedData.price,
-        tradeDate: validatedData.tradeDate,
-        fees: validatedData.fees,
-        notes: validatedData.notes,
-      },
+    const transaction = await prisma.orm.public.Transaction.create({
+      portfolioId: portfolio.id,
+      ticker: validatedData.ticker.toUpperCase(),
+      side: validatedData.side,
+      quantity: String(validatedData.quantity),
+      price: String(validatedData.price),
+      tradeDate: validatedData.tradeDate,
+      fees: validatedData.fees != null ? String(validatedData.fees) : undefined,
+      notes: validatedData.notes,
     });
 
     return NextResponse.json(transaction, { status: 201 });
@@ -209,12 +200,14 @@ export async function PUT(req: Request) {
       return NextResponse.json(merged);
     }
 
-    const transaction = await prisma.transaction.update({
-      where: { id },
-      data: {
-        ...updateData,
-        ticker: updateData.ticker?.toUpperCase(),
-      },
+    // Prisma 8 encodes numeric columns from strings.
+    if (updateData.quantity != null) updateData.quantity = String(updateData.quantity);
+    if (updateData.price != null) updateData.price = String(updateData.price);
+    if (updateData.fees != null) updateData.fees = String(updateData.fees);
+
+    const transaction = await prisma.orm.public.Transaction.where({ id }).update({
+      ...updateData,
+      ticker: updateData.ticker?.toUpperCase(),
     });
 
     return NextResponse.json(transaction);
@@ -242,9 +235,7 @@ export async function DELETE(req: Request) {
     if (sqlite) {
       sqlite.deleteTransaction(id);
     } else {
-      await prisma.transaction.delete({
-        where: { id },
-      });
+      await prisma.orm.public.Transaction.where({ id }).delete();
     }
 
     return NextResponse.json({ success: true });
@@ -258,7 +249,7 @@ export async function DELETE(req: Request) {
 // mirror fallback so admin can still record a trade during a DB outage.
 async function resolvePortfolio(userId: number): Promise<{ portfolioId: string | null; portfolioName: string | null }> {
   try {
-    const portfolio = await prisma.portfolio.findFirst({ where: { userId } });
+    const portfolio = await prisma.orm.public.Portfolio.where({ userId }).first();
     if (portfolio) return { portfolioId: portfolio.id, portfolioName: portfolio.name };
   } catch (e) {
     logger.warn({

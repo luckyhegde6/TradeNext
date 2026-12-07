@@ -1,4 +1,5 @@
-import { db } from "../lib/prisma";
+import { db8 } from "../../lib/prisma";
+import { closeDb } from "../close-db";
 import { compare } from "bcryptjs";
 
 async function testAuth() {
@@ -7,9 +8,7 @@ async function testAuth() {
     const password = process.env.DEMO_PASSWORD;
 
     console.log(`Looking up user with email: ${email}`);
-    const user = await db.user.findUnique({
-      where: { email },
-    });
+    const user = await db8.orm.public.User.first({ email });
 
     if (!user) {
       console.log("❌ User not found!");
@@ -34,7 +33,7 @@ async function testAuth() {
   } catch (error) {
     console.error("Error:", error);
   } finally {
-    await db.$disconnect();
+    await closeDb();
   }
 }
 

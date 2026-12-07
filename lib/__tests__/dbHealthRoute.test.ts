@@ -53,12 +53,21 @@ jest.mock("@/lib/logger", () => ({
   },
 }));
 jest.mock("@/lib/prisma", () => ({
+  __esModule: true,
   dbOpsCounter: { reads: 0, writes: 0 },
   isDbWriteBudgetExceeded: jest.fn(() => false),
   WRITE_BUDGET_CONFIG: { writeBudget: 8000, exceeded: false },
   getDbErrorLog: jest.fn(() => []),
   getIstDayKey: jest.fn(() => "2026-09-10"),
   getDbErrorCounts: jest.fn(() => ({ _day: "2026-09-10", counts: {} })),
+  default: {
+    orm: {
+      public: {
+        WorkerTask: { create: jest.fn(), where: jest.fn() },
+        TaskEvent: { create: jest.fn() },
+      },
+    },
+  },
 }));
 jest.mock("@/lib/sqlite", () => ({
   ensureSqliteBackup: jest.fn(async () => null),
@@ -437,22 +446,21 @@ describe("POST /api/admin/db-health — deploy_prep synchronous in-request with 
 
   it("returns 200 `synchronous` and records/completes a worker task (flush+mirror in-request)", async () => {
     const sqlite = require("@/lib/sqlite") as any;
-    const prisma = require("@/lib/prisma") as any;
-    prisma.workerTask = {
-      create: jest.fn(async () => ({
-        id: "task-deploy-prep-1",
-        name: "Deploy prep (synchronous in-request)",
-        taskType: "deploy_prep",
-        priority: 10,
-        status: "running",
-        createdAt: new Date(),
-        payload: {},
-        assignedTo: null,
-        cronJobId: null,
-      })),
-      update: jest.fn(async () => ({})),
-    };
-    prisma.taskEvent = { create: jest.fn(async () => ({})) };
+    const prisma = require("@/lib/prisma").default as any;
+    const taskUpdate = jest.fn(async () => ({}));
+    prisma.orm.public.WorkerTask.create.mockResolvedValue({
+      id: "task-deploy-prep-1",
+      name: "Deploy prep (synchronous in-request)",
+      taskType: "deploy_prep",
+      priority: 10,
+      status: "running",
+      createdAt: new Date(),
+      payload: {},
+      assignedTo: null,
+      cronJobId: null,
+    });
+    prisma.orm.public.WorkerTask.where.mockReturnValue({ update: taskUpdate });
+    prisma.orm.public.TaskEvent.create.mockResolvedValue({});
 
     sqlite.flushWriteBehind.mockResolvedValueOnce({ flushed: { audit_log: 1 }, retained: {}, pending: {} });
     const sqliteApi = {
@@ -462,7 +470,7 @@ describe("POST /api/admin/db-health — deploy_prep synchronous in-request with 
       persistDbErrorCounts: jest.fn(),
       getHealthStatus: jest.fn(() => ({ sqlite: { ready: true } })),
     };
-    sqlite.getSqliteFallback.mockReturnValue(sqliteApi);
+    sqlite.getSqliteFallback.mockReturnValueOnce(sqliteApi);
     sqlite.ensureSqliteBackup.mockResolvedValueOnce(sqliteApi);
     sqlite.getWriteBehindStats.mockReturnValue({});
     sqlite.getOutboxPending.mockReturnValue(0);
@@ -478,11 +486,12 @@ describe("POST /api/admin/db-health — deploy_prep synchronous in-request with 
     expect(body.taskId).toBe("task-deploy-prep-1");
     expect(body.rowsFlushed).toBe(1);
 
-    expect(prisma.workerTask.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ taskType: "deploy_prep", status: "running" }) }),
+    expect(prisma.orm.public.WorkerTask.create).toHaveBeenCalledWith(
+      expect.objectContaining({ taskType: "deploy_prep", status: "running" }),
     );
-    expect(prisma.workerTask.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "task-deploy-prep-1" }, data: expect.objectContaining({ status: "completed" }) }),
+    expect(prisma.orm.public.WorkerTask.where).toHaveBeenCalledWith({ id: "task-deploy-prep-1" });
+    expect(taskUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "completed" }),
     );
     expect(sqlite.flushWriteBehind).toHaveBeenCalled();
     expect(sqliteApi.syncFromPrisma).toHaveBeenCalledWith({ force: true, reason: "admin" });
@@ -493,22 +502,20 @@ describe("POST /api/admin/db-health — deploy_prep synchronous in-request with 
 
   it("returns 500 with failure detail when deploy prep cannot complete", async () => {
     const sqlite = require("@/lib/sqlite") as any;
-    const prisma = require("@/lib/prisma") as any;
-    prisma.workerTask = {
-      create: jest.fn(async () => ({
-        id: "task-deploy-prep-1",
-        name: "Deploy prep (synchronous in-request)",
-        taskType: "deploy_prep",
-        priority: 10,
-        status: "running",
-        createdAt: new Date(),
-        payload: {},
-        assignedTo: null,
-        cronJobId: null,
-      })),
-      update: jest.fn(async () => ({})),
-    };
-    prisma.taskEvent = { create: jest.fn(async () => ({})) };
+    const prisma = require("@/lib/prisma").default as any;
+    prisma.orm.public.WorkerTask.create.mockResolvedValue({
+      id: "task-deploy-prep-1",
+      name: "Deploy prep (synchronous in-request)",
+      taskType: "deploy_prep",
+      priority: 10,
+      status: "running",
+      createdAt: new Date(),
+      payload: {},
+      assignedTo: null,
+      cronJobId: null,
+    });
+    prisma.orm.public.WorkerTask.where.mockReturnValue({ update: jest.fn(async () => ({})) });
+    prisma.orm.public.TaskEvent.create.mockResolvedValue({});
 
     sqlite.flushWriteBehind.mockResolvedValueOnce({ flushed: {}, retained: {}, pending: {} });
     sqlite.getSqliteFallback.mockReturnValue(null);

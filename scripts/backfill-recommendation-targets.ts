@@ -17,7 +17,9 @@
  * Run: `npx tsx scripts/backfill-recommendation-targets.ts`
  */
 
-import prisma from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db8 } from "../lib/prisma";
+import { closeDb } from "./close-db";
 import logger from "@/lib/logger";
 
 const TARGET_MULTIPLIER = 1.1;
@@ -26,13 +28,11 @@ const STOP_LOSS_MULTIPLIER = 0.95;
 async function backfill() {
   logger.info({ msg: "Backfill started: recommendation target/SL zeros" });
 
-  const rows = await prisma.recommendationTracker.findMany({
-    where: {
-      entryPrice: { gt: 0 },
-      OR: [{ targetPrice: { lte: 0 } }, { stopLoss: { lte: 0 } }],
-    },
-    select: { id: true, symbol: true, entryPrice: true, targetPrice: true, stopLoss: true, status: true },
-  });
+  const rows = await db8.orm.public.RecommendationTracker
+    .where((r) => r.entryPrice.gt(0))
+    .where((r) => or(r.targetPrice.lte(0), r.stopLoss.lte(0)))
+    .select("id", "symbol", "entryPrice", "targetPrice", "stopLoss", "status")
+    .all();
 
   logger.info({ msg: "Rows with zero/missing target or stopLoss", count: rows.length });
 
@@ -45,9 +45,9 @@ async function backfill() {
     // Skip rows already fixed (both non-zero)
     if (targetPrice === row.targetPrice && stopLoss === row.stopLoss) continue;
 
-    await prisma.recommendationTracker.update({
-      where: { id: row.id },
-      data: { targetPrice, stopLoss },
+    await db8.orm.public.RecommendationTracker.where({ id: row.id }).update({
+      targetPrice,
+      stopLoss,
     });
     updated++;
   }
@@ -60,4 +60,6 @@ backfill()
     logger.error({ msg: "Backfill failed", error: e instanceof Error ? e.message : String(e) });
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await closeDb();
+  });

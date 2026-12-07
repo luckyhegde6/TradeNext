@@ -23,14 +23,9 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const run = await prisma.backtestRun.findUnique({
-      where: { id },
-      include: {
-        trades: {
-          orderBy: { entryDate: "asc" },
-        },
-      },
-    });
+    const run = await prisma.orm.public.BacktestRun
+      .include('trades', (t) => t.orderBy((tr) => tr.entryDate.asc()))
+      .first({ id });
 
     if (!run) {
       return NextResponse.json({ error: "Backtest run not found" }, { status: 404 });

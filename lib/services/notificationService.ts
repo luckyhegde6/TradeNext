@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { sendAlertToUser } from "@/lib/services/telegramBotService";
 import { recordOutboundNotification } from "@/lib/services/outboundNotificationService";
@@ -19,15 +19,13 @@ async function createInAppNotification(
   link?: string
 ): Promise<void> {
   try {
-    const n = await prisma.notification.create({
-      data: {
-        userId,
-        title,
-        message,
-        link,
-        type: "system",
-        isRead: false,
-      },
+    const n = await db8.orm.public.Notification.create({
+      userId,
+      title,
+      message,
+      link,
+      type: "system",
+      isRead: false,
     });
     await recordOutboundNotification({
       channel: "in_app",
@@ -73,10 +71,10 @@ async function createInAppNotification(
 export async function notifyAdmins(title: string, message: string, link?: string): Promise<void> {
   let admins: Recipient[] = [];
   try {
-    admins = await prisma.user.findMany({
-      where: { role: "admin", isBlocked: false },
-      select: { id: true, telegramChatId: true, telegramVerified: true },
-    });
+    admins = await db8.orm.public.User
+      .where({ role: "admin", isBlocked: false })
+      .select("id", "telegramChatId", "telegramVerified")
+      .all();
   } catch (err) {
     logger.error({ msg: "Failed to look up admins for notification", error: err });
     return;
@@ -111,10 +109,9 @@ export async function notifyUser(
 ): Promise<{ telegramSent: boolean }> {
   let user: Recipient | null = null;
   try {
-    user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, telegramChatId: true, telegramVerified: true },
-    });
+    user = await db8.orm.public.User
+      .select("id", "telegramChatId", "telegramVerified")
+      .first({ id: userId });
   } catch (err) {
     logger.error({ msg: "Failed to look up user for notification", userId, error: err });
   }

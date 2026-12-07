@@ -34,10 +34,7 @@ export async function POST(
     await updatePasswordResetRequestStatus(id, 'rejected');
 
     const email = resetRequest.email.toLowerCase();
-    const user = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true },
-    });
+    const user = await prisma.orm.public.User.select("id").first({ email });
 
     // Best-effort: notify the account owner if they still exist.
     if (user) {

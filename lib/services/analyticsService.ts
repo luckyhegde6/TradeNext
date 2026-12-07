@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 export interface PortfolioAnalytics {
@@ -53,15 +53,11 @@ export async function getPortfolioAnalytics(
 ): Promise<PortfolioAnalytics | null> {
   logger.info({ msg: "Getting portfolio analytics", portfolioId, userId });
 
-  const portfolio = await prisma.portfolio.findFirst({
-    where: { id: portfolioId, userId },
-    include: {
-      transactions: {
-        where: { ticker: { not: "" } },
-      },
-      fundTransactions: true,
-    },
-  });
+  const portfolio = await db8.orm.public.Portfolio
+    .where({ id: portfolioId, userId })
+    .include("transactions", (t) => t.where((tx) => tx.ticker.neq("")))
+    .include("fundTransactions")
+    .first();
 
   if (!portfolio) {
     return null;
@@ -110,31 +106,18 @@ export async function getPortfolioAnalytics(
 
   // Parallelize price queries with select clauses
   const [prices, previousPrices] = await Promise.all([
-    prisma.dailyPrice.findMany({
-      where: {
-        ticker: { in: tickers },
-        tradeDate: { gte: today },
-      },
-      select: {
-        ticker: true,
-        close: true,
-        open: true,
-      },
-    }),
-    prisma.dailyPrice.findMany({
-      where: {
-        ticker: { in: tickers },
-        tradeDate: {
-          lt: today,
-          gte: new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000),
-        },
-      },
-      select: {
-        ticker: true,
-        close: true,
-      },
-      orderBy: { tradeDate: "desc" },
-    })
+    db8.orm.public.DailyPrice
+      .where((p) => p.ticker.in(tickers))
+      .where((p) => p.tradeDate.gte(today))
+      .select("ticker", "close", "open")
+      .all(),
+    db8.orm.public.DailyPrice
+      .where((p) => p.ticker.in(tickers))
+      .where((p) => p.tradeDate.lt(today))
+      .where((p) => p.tradeDate.gte(new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)))
+      .select("ticker", "close")
+      .orderBy((p) => p.tradeDate.desc())
+      .all(),
   ]);
 
   const priceMap = new Map<string, { close: number; open: number }>();
@@ -208,24 +191,20 @@ export async function getMarketAnalytics(): Promise<MarketAnalytics> {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const prices = await prisma.dailyPrice.findMany({
-    where: { tradeDate: { gte: today } },
-    orderBy: { volume: "desc" },
-    take: 100,
-  });
+  const prices = await db8.orm.public.DailyPrice
+    .where((p) => p.tradeDate.gte(today))
+    .orderBy((p) => p.volume.desc())
+    .limit(100)
+    .all();
 
   const tickers = prices.map((p) => p.ticker);
 
-  const previousPrices = await prisma.dailyPrice.findMany({
-    where: {
-      ticker: { in: tickers },
-      tradeDate: {
-        lt: today,
-        gte: new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000),
-      },
-    },
-    orderBy: { tradeDate: "desc" },
-  });
+  const previousPrices = await db8.orm.public.DailyPrice
+    .where((p) => p.ticker.in(tickers))
+    .where((p) => p.tradeDate.lt(today))
+    .where((p) => p.tradeDate.gte(new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)))
+    .orderBy((p) => p.tradeDate.desc())
+    .all();
 
   const prevPriceMap = new Map<string, number>();
   for (const p of previousPrices) {
@@ -263,9 +242,7 @@ export async function getMarketAnalytics(): Promise<MarketAnalytics> {
     .sort((a, b) => Number(b.volume) - Number(a.volume))
     .slice(0, 10);
 
-  const indexQuote = await prisma.indexQuote.findFirst({
-    where: { indexName: "NIFTY 50" },
-  });
+  const indexQuote = await db8.orm.public.IndexQuote.where({ indexName: "NIFTY 50" }).first();
 
   const advanceDecline: AdvanceDecline = {
     advances: indexQuote ? parseInt(indexQuote.advances as unknown as string) || 0 : 0,
@@ -314,13 +291,11 @@ export async function getStockAnalytics(
       break;
   }
 
-  const prices = await prisma.dailyPrice.findMany({
-    where: {
-      ticker,
-      tradeDate: { gte: startDate },
-    },
-    orderBy: { tradeDate: "asc" },
-  });
+  const prices = await db8.orm.public.DailyPrice
+    .where({ ticker })
+    .where((p) => p.tradeDate.gte(startDate))
+    .orderBy((p) => p.tradeDate.asc())
+    .all();
 
   const priceHistory = prices.map((p) => ({
     date: p.tradeDate,
@@ -367,20 +342,18 @@ export async function getUserEngagementStats(): Promise<{
   totalTransactions: number;
 }> {
   const [totalUsers, activeUsers, totalPortfolios, totalTransactions] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({
-      where: {
-        portfolios: { some: { transactions: { some: {} } } },
-      },
-    }),
-    prisma.portfolio.count(),
-    prisma.transaction.count(),
+    db8.orm.public.User.aggregate((a) => ({ n: a.count() })),
+    db8.orm.public.User
+      .where((u) => u.portfolios.some((p) => p.transactions.some()))
+      .aggregate((a) => ({ n: a.count() })),
+    db8.orm.public.Portfolio.aggregate((a) => ({ n: a.count() })),
+    db8.orm.public.Transaction.aggregate((a) => ({ n: a.count() })),
   ]);
 
   return {
-    totalUsers,
-    activeUsers,
-    totalPortfolios,
-    totalTransactions,
+    totalUsers: totalUsers.n,
+    activeUsers: activeUsers.n,
+    totalPortfolios: totalPortfolios.n,
+    totalTransactions: totalTransactions.n,
   };
 }

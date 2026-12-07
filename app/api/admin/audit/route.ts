@@ -46,26 +46,28 @@ export async function GET(req: Request) {
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '50');
 
-    const where: any = {};
-    
-    if (action) where.action = action;
-    if (userId) where.userId = parseInt(userId);
-    if (resource) where.resource = resource;
-    
-    if (startDate || endDate) {
-      where.createdAt = {};
-      if (startDate) where.createdAt.gte = new Date(startDate);
-      if (endDate) where.createdAt.lte = new Date(endDate);
+    let query = prisma.orm.public.AuditLog;
+
+    if (action) query = query.where({ action });
+    if (userId) query = query.where({ userId: parseInt(userId) });
+    if (resource) query = query.where({ resource });
+
+    if (startDate) {
+      const start = new Date(startDate);
+      query = query.where((l) => l.createdAt.gte(start));
+    }
+    if (endDate) {
+      const end = new Date(endDate);
+      query = query.where((l) => l.createdAt.lte(end));
     }
 
     const [logs, total] = await Promise.all([
-      prisma.auditLog.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.auditLog.count({ where }),
+      query
+        .orderBy((l) => l.createdAt.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all(),
+      query.aggregate((a) => ({ n: a.count() })),
     ]);
 
     return NextResponse.json({
@@ -73,8 +75,8 @@ export async function GET(req: Request) {
       pagination: {
         page,
         limit,
-        total,
-        totalPages: Math.ceil(total / limit),
+        total: total.n,
+        totalPages: Math.ceil(total.n / limit),
       }
     });
   } catch (error) {
@@ -93,9 +95,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const validatedData = createAuditSchema.parse(body);
 
-    const auditLog = await prisma.auditLog.create({
-      data: validatedData,
-    });
+    const auditLog = await prisma.orm.public.AuditLog.create(validatedData);
 
     return NextResponse.json(auditLog, { status: 201 });
   } catch (error) {
@@ -121,15 +121,11 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "olderThan parameter is required (ISO date)" }, { status: 400 });
     }
 
-    const result = await prisma.auditLog.deleteMany({
-      where: {
-        createdAt: {
-          lt: new Date(olderThan),
-        },
-      },
-    });
+    const deleted = await prisma.orm.public.AuditLog
+      .where((l) => l.createdAt.lt(new Date(olderThan)))
+      .deleteAndCount();
 
-    return NextResponse.json({ deleted: result.count });
+    return NextResponse.json({ deleted });
   } catch (error) {
     console.error('Admin audit DELETE error:', error);
     return NextResponse.json({ error: "Failed to delete audit logs" }, { status: 500 });

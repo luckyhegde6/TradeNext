@@ -141,38 +141,26 @@ export async function GET(req: Request) {
                                 const exDateStr = action.exDate || action['ex-date'] || '';
                                 const exDate = parseNseDate(exDateStr);
                                 
-                                await prisma.corporateAction.upsert({
-                                    where: {
-                                        symbol_actionType_exDate: {
-                                            symbol: (action.symbol || '').toUpperCase(),
-                                            actionType: actionType,
-                                            exDate: exDate
-                                        }
-                                    },
-                                    update: {
-                                        companyName: action.comp || action.companyName || '',
-                                        subject: subject,
-                                        faceValue: action.faceVal || action.faceValue || null,
-                                        dividendPerShare: dividendPerShare,
-                                        dividendYield: dividendYield,
-                                        series: action.series || null,
-                                        isin: action.isin || null,
-                                        source: 'NSE_HISTORICAL',
-                                    },
-                                    create: {
-                                        symbol: (action.symbol || '').toUpperCase(),
-                                        companyName: action.comp || action.companyName || '',
-                                        actionType: actionType,
-                                        exDate: exDate,
-                                        subject: subject,
-                                        faceValue: action.faceVal || action.faceValue || null,
-                                        dividendPerShare: dividendPerShare,
-                                        dividendYield: dividendYield,
-                                        series: action.series || null,
-                                        isin: action.isin || null,
-                                        source: 'NSE_HISTORICAL',
-                                    }
-                                });
+                                const key = {
+                                    symbol: (action.symbol || '').toUpperCase(),
+                                    actionType,
+                                    exDate,
+                                };
+                                const payload = {
+                                    companyName: action.comp || action.companyName || '',
+                                    subject,
+                                    faceValue: action.faceVal || action.faceValue || null,
+                                    dividendPerShare: dividendPerShare != null ? String(dividendPerShare) : null,
+                                    dividendYield: dividendYield != null ? String(dividendYield) : null,
+                                    series: action.series || null,
+                                    isin: action.isin || null,
+                                    source: 'NSE_HISTORICAL',
+                                };
+                                // Natural key is a unique index, not a constraint upsert can target.
+                                const updated = await prisma.orm.public.CorporateAction.where(key).update(payload);
+                                if (!updated) {
+                                    await prisma.orm.public.CorporateAction.create({ ...key, ...payload });
+                                }
                                 savedToDb++;
                             } catch (e) { /* Skip duplicates */ }
                         }
@@ -182,14 +170,12 @@ export async function GET(req: Request) {
                         data = await getCorporateAnnouncements(symbol, fromDate, toDate);
                         for (const ann of data as NseCorporateAnnouncement[]) {
                             try {
-                                await prisma.corporateAnnouncement.create({
-                                    data: {
-                                        symbol: (ann.symbol || '').toUpperCase(),
-                                        companyName: ann.comp || ann.companyName || '',
-                                        subject: ann.subject || '',
-                                        details: ann.details || '',
-                                        broadcastDateTime: new Date(ann.broadcastDate || Date.now()),
-                                    }
+                                await prisma.orm.public.CorporateAnnouncement.create({
+                                    symbol: (ann.symbol || '').toUpperCase(),
+                                    companyName: ann.comp || ann.companyName || '',
+                                    subject: ann.subject || '',
+                                    details: ann.details || '',
+                                    broadcastDateTime: new Date(ann.broadcastDate || Date.now()),
                                 });
                                 savedToDb++;
                             } catch (e) { /* Skip duplicates */ }
@@ -201,15 +187,13 @@ export async function GET(req: Request) {
                 // Save to DB - CorporateAnnouncement has no unique constraint, use create
                 for (const ann of data as NseCorporateAnnouncement[]) {
                     try {
-                        await prisma.corporateAnnouncement.create({
-                            data: {
-                                symbol: (ann.symbol || '').toUpperCase(),
-                                companyName: ann.comp || ann.companyName || ann.company_name || '',
-                                subject: ann.subject || '',
-                                details: ann.details || '',
-                                broadcastDateTime: new Date(ann.broadcastDate || ann.broadcast_date || Date.now()),
-                                attachment: ann.attachment || null,
-                            }
+                        await prisma.orm.public.CorporateAnnouncement.create({
+                            symbol: (ann.symbol || '').toUpperCase(),
+                            companyName: ann.comp || ann.companyName || ann.company_name || '',
+                            subject: ann.subject || '',
+                            details: ann.details || '',
+                            broadcastDateTime: new Date(ann.broadcastDate || ann.broadcast_date || Date.now()),
+                            attachment: ann.attachment || null,
                         });
                         savedToDb++;
                     } catch (dbError) {
@@ -355,38 +339,26 @@ export async function POST(req: Request) {
                                 const exDateStr = action.exDate || action['ex-date'] || '';
                                 const exDate = parseNseDate(exDateStr);
                                 
-                                await prisma.corporateAction.upsert({
-                                    where: {
-                                        symbol_actionType_exDate: {
-                                            symbol: (action.symbol || '').toUpperCase(),
-                                            actionType: actionType,
-                                            exDate: exDate
-                                        }
-                                    },
-                                    update: {
-                                        companyName: action.comp || action.companyName || '',
-                                        subject: subject,
-                                        faceValue: action.faceVal || action.faceValue || null,
-                                        dividendPerShare: dividendPerShare,
-                                        dividendYield: dividendYield,
-                                        series: action.series || null,
-                                        isin: action.isin || null,
-                                        source: 'NSE_HISTORICAL',
-                                    },
-                                    create: {
-                                        symbol: (action.symbol || '').toUpperCase(),
-                                        companyName: action.comp || action.companyName || '',
-                                        actionType: actionType,
-                                        exDate: exDate,
-                                        subject: subject,
-                                        faceValue: action.faceVal || action.faceValue || null,
-                                        dividendPerShare: dividendPerShare,
-                                        dividendYield: dividendYield,
-                                        series: action.series || null,
-                                        isin: action.isin || null,
-                                        source: 'NSE_HISTORICAL',
-                                    }
-                                });
+                                const key = {
+                                    symbol: (action.symbol || '').toUpperCase(),
+                                    actionType,
+                                    exDate,
+                                };
+                                const payload = {
+                                    companyName: action.comp || action.companyName || '',
+                                    subject,
+                                    faceValue: action.faceVal || action.faceValue || null,
+                                    dividendPerShare: dividendPerShare != null ? String(dividendPerShare) : null,
+                                    dividendYield: dividendYield != null ? String(dividendYield) : null,
+                                    series: action.series || null,
+                                    isin: action.isin || null,
+                                    source: 'NSE_HISTORICAL',
+                                };
+                                // Natural key is a unique index, not a constraint upsert can target.
+                                const updated = await prisma.orm.public.CorporateAction.where(key).update(payload);
+                                if (!updated) {
+                                    await prisma.orm.public.CorporateAction.create({ ...key, ...payload });
+                                }
                                 savedToDb++;
                             } catch (e) { /* Skip duplicates */ }
                         }
@@ -396,14 +368,12 @@ export async function POST(req: Request) {
                         data = await getCorporateAnnouncements(symbol, fromDate, toDate);
                         for (const ann of data as NseCorporateAnnouncement[]) {
                             try {
-                                await prisma.corporateAnnouncement.create({
-                                    data: {
-                                        symbol: (ann.symbol || '').toUpperCase(),
-                                        companyName: ann.comp || ann.companyName || '',
-                                        subject: ann.subject || '',
-                                        details: ann.details || '',
-                                        broadcastDateTime: new Date(ann.broadcastDate || Date.now()),
-                                    }
+                                await prisma.orm.public.CorporateAnnouncement.create({
+                                    symbol: (ann.symbol || '').toUpperCase(),
+                                    companyName: ann.comp || ann.companyName || '',
+                                    subject: ann.subject || '',
+                                    details: ann.details || '',
+                                    broadcastDateTime: new Date(ann.broadcastDate || Date.now()),
                                 });
                                 savedToDb++;
                             } catch (e) { /* Skip duplicates */ }

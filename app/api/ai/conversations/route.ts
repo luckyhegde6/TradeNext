@@ -26,24 +26,17 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "20", 10) || 20, 1), 100);
     const offset = Math.max(parseInt(searchParams.get("offset") || "0", 10) || 0, 0);
 
-    const conversations = await prisma.aIConversation.findMany({
-      where: { userId: Number(userId) },
-      orderBy: { updatedAt: "desc" },
-      take: limit,
-      skip: offset,
-      select: {
-        id: true,
-        title: true,
-        analysisType: true,
-        createdAt: true,
-        updatedAt: true,
-        messageCount: true,
-      },
-    });
+    const conversations = await prisma.orm.public.AIConversation
+      .where({ userId: Number(userId) })
+      .select('id', 'title', 'analysisType', 'createdAt', 'updatedAt', 'messageCount')
+      .orderBy((c) => c.updatedAt.desc())
+      .limit(limit)
+      .offset(offset)
+      .all();
 
-    const total = await prisma.aIConversation.count({
-      where: { userId: Number(userId) },
-    });
+    const total = (await prisma.orm.public.AIConversation
+      .where({ userId: Number(userId) })
+      .aggregate((a) => ({ n: a.count() }))).n;
 
     return NextResponse.json({ conversations, total, limit, offset });
   } catch (err) {
@@ -104,15 +97,13 @@ export async function POST(req: NextRequest) {
 
     analysisType = body.analysisType;
 
-    const conversation = await prisma.aIConversation.create({
-      data: {
-        userId: Number(userId),
-        analysisType: body.analysisType,
-        title: body.title || null,
-        messageCount: 0,
-        tokenCount: 0,
-        messages: [],
-      },
+    const conversation = await prisma.orm.public.AIConversation.create({
+      userId: Number(userId),
+      analysisType: body.analysisType,
+      title: body.title || null,
+      messageCount: 0,
+      tokenCount: 0,
+      messages: [],
     });
 
     status = "success";

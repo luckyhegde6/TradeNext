@@ -36,45 +36,41 @@ export async function GET(
             return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
         }
 
-        const user = await prisma.user.findUnique({
-            where: { id: userId },
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                role: true,
-                isVerified: true,
-                isBlocked: true,
-                createdAt: true,
-                updatedAt: true,
-                portfolios: {
-                    include: {
-                        transactions: true
-                    }
-                },
-                posts: {
-                    select: {
-                        id: true,
-                        title: true,
-                        createdAt: true
-                    },
-                    orderBy: { createdAt: 'desc' },
-                    take: 5
-                },
-                _count: {
-                    select: {
-                        portfolios: true,
-                        posts: true
-                    }
-                }
-            }
-        });
+        const user = await prisma.orm.public.User
+            .select(
+                "id",
+                "name",
+                "email",
+                "role",
+                "isVerified",
+                "isBlocked",
+                "createdAt",
+                "updatedAt",
+            )
+            .include("portfolios", (p) => p.include("transactions"))
+            .include("posts", (p) =>
+                p
+                    .select("id", "title", "createdAt")
+                    .orderBy((x) => x.createdAt.desc())
+                    .limit(5)
+            )
+            .first({ id: userId });
 
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
         }
 
-        return NextResponse.json(user);
+        // `_count` has no direct Prisma 8 select equivalent: derive it.
+        const postsCount = (
+            await prisma.orm.public.Post
+                .where({ authorId: userId })
+                .aggregate((a) => ({ n: a.count() }))
+        ).n;
+
+        return NextResponse.json({
+            ...user,
+            _count: { portfolios: user.portfolios.length, posts: postsCount },
+        });
     } catch (error) {
         console.error('Admin user GET error:', error);
         return NextResponse.json({ error: "Failed to fetch user" }, { status: 500 });
@@ -116,19 +112,22 @@ export async function PUT(
             updateData.password = await bcrypt.hash(validatedData.password, 12);
         }
 
-        const user = await prisma.user.update({
-            where: { id: userId },
-            data: updateData,
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                role: true,
-                isVerified: true,
-                isBlocked: true,
-                updatedAt: true
-            }
-        });
+        const user = await prisma.orm.public.User
+            .select(
+                "id",
+                "name",
+                "email",
+                "role",
+                "isVerified",
+                "isBlocked",
+                "updatedAt",
+            )
+            .where({ id: userId })
+            .update(updateData);
+
+        if (!user) {
+            return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
 
         return NextResponse.json(user);
     } catch (error) {
@@ -168,18 +167,14 @@ export async function DELETE(
         }
 
         // Check if user exists
-        const user = await prisma.user.findUnique({
-            where: { id: userId }
-        });
+        const user = await prisma.orm.public.User.first({ id: userId });
 
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
         }
 
         // Delete user (cascade will handle related data)
-        await prisma.user.delete({
-            where: { id: userId }
-        });
+        await prisma.orm.public.User.where({ id: userId }).delete();
 
         return NextResponse.json({ message: "User deleted successfully" });
     } catch (error) {

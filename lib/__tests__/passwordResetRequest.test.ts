@@ -15,19 +15,17 @@ jest.mock("@/lib/logger", () => ({
 }));
 
 jest.mock("@/lib/prisma", () => {
-  const mockPasswordResetRequest = {
-    findFirst: jest.fn(),
-    create: jest.fn(),
-    findMany: jest.fn(),
-    findUnique: jest.fn(),
-    update: jest.fn(),
-  };
-  return {
-    __esModule: true,
-    default: {
-      passwordResetRequest: mockPasswordResetRequest,
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
+    passwordResetRequest: {
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
     },
-  };
+  });
+  return { __esModule: true, default: mock, db8: mock };
 });
 
 import prisma from "@/lib/prisma";

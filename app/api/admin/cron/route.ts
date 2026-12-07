@@ -38,14 +38,11 @@ export async function GET(req: Request) {
     const isActive = searchParams.get("isActive");
     const taskType = searchParams.get("taskType");
 
-    const where: Record<string, unknown> = {};
-    if (isActive !== null) where.isActive = isActive === "true";
-    if (taskType) where.taskType = taskType;
+    let query = prisma.orm.public.CronJob;
+    if (isActive !== null) query = query.where({ isActive: isActive === "true" });
+    if (taskType) query = query.where({ taskType });
 
-    const cronJobs = await prisma.cronJob.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-    });
+    const cronJobs = await query.orderBy((c) => c.createdAt.desc()).all();
 
     return NextResponse.json(cronJobs);
   } catch (error) {
@@ -71,17 +68,15 @@ export async function POST(req: Request) {
 
     const configData = validated.config as any;
 
-    const cronJob = await prisma.cronJob.create({
-      data: {
-        name: validated.name,
-        description: validated.description || null,
-        taskType: validated.taskType,
-        cronExpression: validated.cronExpression,
-        isActive: validated.isActive ?? true,
-        config: configData || undefined,
-        nextRun,
-        createdBy: session.user.id ? parseInt(session.user.id) : null,
-      },
+    const cronJob = await prisma.orm.public.CronJob.create({
+      name: validated.name,
+      description: validated.description || null,
+      taskType: validated.taskType,
+      cronExpression: validated.cronExpression,
+      isActive: validated.isActive ?? true,
+      config: configData || undefined,
+      nextRun,
+      createdBy: session.user.id ? parseInt(session.user.id) : null,
     });
 
     logger.info({ msg: "Cron job created", cronJobId: cronJob.id, taskType: cronJob.taskType });
@@ -124,10 +119,10 @@ export async function PUT(req: Request) {
     if (validated.isActive !== undefined) dataToUpdate.isActive = validated.isActive;
     if (validated.config !== undefined) dataToUpdate.config = validated.config as never;
 
-    const cronJob = await prisma.cronJob.update({
-      where: { id },
-      data: dataToUpdate,
-    });
+    const cronJob = await prisma.orm.public.CronJob.where({ id }).update(dataToUpdate);
+    if (!cronJob) {
+      return NextResponse.json({ error: "Failed to update cron job" }, { status: 500 });
+    }
 
     logger.info({ msg: "Cron job updated", cronJobId: cronJob.id });
     return NextResponse.json(cronJob);
@@ -154,7 +149,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Missing cron job ID" }, { status: 400 });
     }
 
-    await prisma.cronJob.delete({ where: { id } });
+    await prisma.orm.public.CronJob.where({ id }).delete();
 
     logger.info({ msg: "Cron job deleted", cronJobId: id });
     return NextResponse.json({ success: true });

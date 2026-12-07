@@ -9,15 +9,16 @@ jest.mock("@/lib/logger", () => ({
   __esModule: true,
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     workerStatus: { findMany: jest.fn(), findUnique: jest.fn() },
     cronJob: { findMany: jest.fn() },
     workerTask: { findMany: jest.fn(), count: jest.fn() },
     taskEvent: { findMany: jest.fn() },
-  },
-}));
+  });
+  return { __esModule: true, default: mock, db8: mock };
+});
 
 const mockAuth = auth as jest.Mock;
 const mockPrisma = prisma as unknown as {

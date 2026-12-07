@@ -18,14 +18,9 @@ export async function GET(
 
     const { runId } = await params;
 
-    const run = await prisma.dailyRecommendationRun.findUnique({
-      where: { id: runId },
-      include: {
-        stocks: {
-          orderBy: { screenerCount: "desc" },
-        },
-      },
-    });
+    const run = await prisma.orm.public.DailyRecommendationRun
+      .include("stocks", (s) => s.orderBy((x) => x.screenerCount.desc()))
+      .first({ id: runId });
 
     if (!run) {
       return NextResponse.json({ success: false, error: "Run not found" }, { status: 404 });
@@ -93,25 +88,21 @@ export async function DELETE(
 
     if (stockId) {
       // Delete single stock
-      const stock = await prisma.dailyRecommendationStock.findFirst({
-        where: { id: stockId, runId },
-      });
+      const stock = await prisma.orm.public.DailyRecommendationStock
+        .where({ id: stockId, runId })
+        .first();
       if (!stock) {
         return NextResponse.json({ success: false, error: "Stock not found in this run" }, { status: 404 });
       }
-      await prisma.dailyRecommendationStock.delete({ where: { id: stockId } });
+      await prisma.orm.public.DailyRecommendationStock.where({ id: stockId }).delete();
       logger.info({ msg: "Stock deleted from run", stockId, symbol: stock.symbol, runId });
       return NextResponse.json({ success: true });
     }
 
     // Delete entire run and its stocks
-    await prisma.dailyRecommendationStock.deleteMany({
-      where: { runId },
-    });
+    await prisma.orm.public.DailyRecommendationStock.where({ runId }).deleteAll();
 
-    await prisma.dailyRecommendationRun.delete({
-      where: { id: runId },
-    });
+    await prisma.orm.public.DailyRecommendationRun.where({ id: runId }).delete();
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -141,9 +132,9 @@ export async function PUT(
     }
 
     // Verify the stock belongs to this run
-    const stock = await prisma.dailyRecommendationStock.findFirst({
-      where: { id: stockId, runId },
-    });
+    const stock = await prisma.orm.public.DailyRecommendationStock
+      .where({ id: stockId, runId })
+      .first();
 
     if (!stock) {
       return NextResponse.json({ success: false, error: "Stock not found in this run" }, { status: 404 });
@@ -162,10 +153,13 @@ export async function PUT(
       return NextResponse.json({ success: false, error: "No valid fields to update" }, { status: 400 });
     }
 
-    const updated = await prisma.dailyRecommendationStock.update({
-      where: { id: stockId },
-      data: updateData,
-    });
+    const updated = await prisma.orm.public.DailyRecommendationStock
+      .where({ id: stockId })
+      .update(updateData);
+
+    if (!updated) {
+      return NextResponse.json({ success: false, error: "Failed to update stock" }, { status: 500 });
+    }
 
     logger.info({ msg: "Stock recommendation updated", stockId, symbol: updated.symbol, fields: Object.keys(updateData) });
 

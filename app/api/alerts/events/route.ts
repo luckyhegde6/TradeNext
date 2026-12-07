@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -24,33 +24,30 @@ export async function GET(req: NextRequest) {
     const offset = parseInt(url.searchParams.get("offset") || "0");
 
     // Get user's rule IDs first
-    const userRules = await prisma.alertRule.findMany({
-      where: { userId },
-      select: { id: true, name: true },
-    });
+    const userRules = await db8.orm.public.AlertRule
+      .where({ userId })
+      .select("id", "name")
+      .all();
     const userRuleIds = userRules.map((r) => r.id);
 
     if (userRuleIds.length === 0) {
       return NextResponse.json({ events: [], total: 0 });
     }
 
-    const where: any = {
-      ruleId: ruleId || { in: userRuleIds },
-    };
-    if (status) where.status = status;
-
     // Only allow querying own rules
     if (!ruleId || userRuleIds.includes(ruleId)) {
+      const eventQuery = ruleId
+        ? db8.orm.public.AlertEvent.where({ ruleId })
+        : db8.orm.public.AlertEvent.where((e) => e.ruleId.in(userRuleIds));
+      const filtered = status ? eventQuery.where({ status }) : eventQuery;
+
       const [events, total] = await Promise.all([
-        prisma.alertEvent.findMany({
-          where: ruleId ? { ruleId, status: status || undefined } : { ruleId: { in: userRuleIds }, status: status || undefined },
-          orderBy: { attemptedAt: "desc" },
-          take: Math.min(limit, 100),
-          skip: offset,
-        }),
-        prisma.alertEvent.count({
-          where: ruleId ? { ruleId, status: status || undefined } : { ruleId: { in: userRuleIds }, status: status || undefined },
-        }),
+        filtered
+          .orderBy((e) => e.attemptedAt.desc())
+          .limit(Math.min(limit, 100))
+          .offset(offset)
+          .all(),
+        filtered.aggregate((a) => ({ n: a.count() })),
       ]);
 
       // Map rule names to events
@@ -60,7 +57,7 @@ export async function GET(req: NextRequest) {
         ruleName: ruleMap.get(ev.ruleId) || "Unknown",
       }));
 
-      return NextResponse.json({ events: enrichedEvents, total, limit, offset });
+      return NextResponse.json({ events: enrichedEvents, total: total.n, limit, offset });
     }
 
     return NextResponse.json({ events: [], total: 0 });
@@ -97,30 +94,26 @@ export async function POST(req: NextRequest) {
 
       if (eventId) {
         // Acknowledge specific event
-        const event = await prisma.alertEvent.findUnique({
-          where: { id: eventId },
-          include: { rule: { select: { userId: true } } },
-        });
-        if (!event || event.rule.userId !== userId) {
+        const event = await db8.orm.public.AlertEvent
+          .where({ id: eventId })
+          .include("rule", (rule) => rule.select("userId"))
+          .first();
+        if (!event || event.rule?.userId !== userId) {
           return NextResponse.json({ error: "Event not found" }, { status: 404 });
         }
-        await prisma.alertEvent.update({
-          where: { id: eventId },
-          data: { acknowledgedAt: new Date() },
-        });
+        await db8.orm.public.AlertEvent
+          .where({ id: eventId })
+          .update({ acknowledgedAt: new Date() });
       } else if (ruleId) {
         // Verify ownership
-        const rule = await prisma.alertRule.findFirst({
-          where: { id: ruleId, userId },
-        });
+        const rule = await db8.orm.public.AlertRule.where({ id: ruleId, userId }).first();
         if (!rule) {
           return NextResponse.json({ error: "Rule not found" }, { status: 404 });
         }
         // Acknowledge all unacknowledged events for this rule
-        await prisma.alertEvent.updateMany({
-          where: { ruleId, acknowledgedAt: null },
-          data: { acknowledgedAt: new Date() },
-        });
+        await db8.orm.public.AlertEvent
+          .where({ ruleId, acknowledgedAt: null })
+          .updateAll({ acknowledgedAt: new Date() });
       } else {
         return NextResponse.json(
           { error: "ruleId or eventId is required" },

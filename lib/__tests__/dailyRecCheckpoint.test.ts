@@ -17,7 +17,8 @@ jest.mock("@/lib/logger", () => {
 });
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     dailyRecommendationRun: {
       findUnique: jest.fn(),
       upsert: jest.fn(),
@@ -28,8 +29,8 @@ jest.mock("@/lib/prisma", () => {
     workerTask: {
       create: jest.fn().mockResolvedValue({ id: "task-1" }),
     },
-  };
-  return { __esModule: true, default: mock };
+  });
+  return { __esModule: true, default: mock, db8: mock };
 });
 
 const sqliteFallback = {
@@ -49,6 +50,12 @@ jest.mock("@/lib/cache", () => ({
   __esModule: true,
   recommendationsCache: { del: jest.fn(), flushAll: jest.fn() },
   invalidateRecommendationsCache: jest.fn(),
+}));
+
+// The ORM combinators package is ESM-only, which Jest's CJS runtime cannot
+// require; the services under test only need the combinator to compose filters.
+jest.mock("@prisma/orm-postgres/orm-client", () => ({
+  or: jest.fn((...conditions: unknown[]) => conditions),
 }));
 
 jest.mock("@/lib/audit", () => ({

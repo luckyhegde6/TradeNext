@@ -20,10 +20,9 @@ export async function POST(
 
         const { id } = await params;
 
-        const joinRequest = await prisma.joinRequest.findUnique({
-            where: { id },
-            select: { id: true, email: true },
-        });
+        const joinRequest = await prisma.orm.public.JoinRequest
+            .select("id", "email")
+            .first({ id });
 
         await updateJoinRequestStatus(id, 'rejected');
 

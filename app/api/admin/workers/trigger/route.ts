@@ -28,7 +28,7 @@ export async function POST(req: Request) {
         }
 
         // Fetch the cron job
-        const cronJob = await prisma.cronJob.findUnique({ where: { id: cronJobId } });
+        const cronJob = await prisma.orm.public.CronJob.first({ id: cronJobId });
         if (!cronJob) {
             return NextResponse.json({ error: "Cron job not found" }, { status: 404 });
         }
@@ -74,7 +74,7 @@ export async function GET(req: Request) {
         // Also fetch linked cron job if present
         let cronJob = null;
         if (task.cronJobId) {
-            cronJob = await prisma.cronJob.findUnique({ where: { id: task.cronJobId } });
+            cronJob = await prisma.orm.public.CronJob.first({ id: task.cronJobId });
         }
 
         return NextResponse.json({ task, cronJob });

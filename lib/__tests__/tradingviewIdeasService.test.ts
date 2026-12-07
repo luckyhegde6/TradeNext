@@ -29,26 +29,20 @@ jest.mock("@/lib/cache", () => ({
   },
 }));
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    marketCache: {
-      findUnique: jest.fn(),
-      upsert: jest.fn(),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const marketCache = { first: jest.fn(), create: jest.fn() };
+  const db8 = { orm: { public: { MarketCache: marketCache } } };
+  return { __esModule: true, default: db8, db8 };
+});
 
 // ─── Imports ──────────────────────────────────────────────────────────────
 
 import { getNseTradingIdeas } from "@/lib/services/tradingviewIdeasService";
 
 
-const prisma = require("@/lib/prisma").default as {
-  marketCache: {
-    findUnique: jest.Mock;
-    upsert: jest.Mock;
-  };
+const prisma = require("@/lib/prisma").db8.orm.public.MarketCache as {
+  first: jest.Mock;
+  create: jest.Mock;
 };
 
 const nseIdea = {
@@ -103,8 +97,8 @@ function tvPayload(items: unknown[]) {
 describe("getNseTradingIdeas", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.marketCache.findUnique.mockResolvedValue(null);
-    prisma.marketCache.upsert.mockResolvedValue({});
+    prisma.first.mockResolvedValue(null);
+    prisma.create.mockResolvedValue({});
     (global as { fetch?: unknown }).fetch = jest.fn(async () => ({
       ok: true,
       json: async () => tvPayload([nseIdea, bseIdea, cryptoIdea]),
@@ -129,8 +123,8 @@ describe("getNseTradingIdeas", () => {
       likesCount: 12,
       isHot: true,
     });
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const { create } = prisma.marketCache.upsert.mock.calls[0][0];
+    expect(prisma.create).toHaveBeenCalledTimes(1);
+    const create = prisma.create.mock.calls[0][0];
     expect(create.cacheKey).toBe("tradingview_nse_ideas");
     expect(create.dataType).toBe("tv_ideas_nse");
     expect(create.recordCount).toBe(1);
@@ -182,7 +176,7 @@ describe("getNseTradingIdeas", () => {
     const persisted = [
       { ...nseIdea, name: "cached idea" },
     ];
-    prisma.marketCache.findUnique.mockResolvedValue({
+    prisma.first.mockResolvedValue({
       cacheKey: "tradingview_nse_ideas",
       data: persisted,
       lastSyncedAt: new Date("2026-08-11T10:00:00.000Z"),

@@ -9,12 +9,7 @@ export default async function Post({ params }: { params: Promise<{ id: string }>
   // Lazy-load Prisma to avoid build-time initialization
   const { default: prisma } = await import("@/lib/prisma");
 
-  const post = await prisma.post.findUnique({
-    where: { id: postId },
-    include: {
-      author: true,
-    },
-  });
+  const post = await prisma.orm.public.Post.include("author").first({ id: postId });
 
   if (!post) {
     notFound();
@@ -27,11 +22,7 @@ export default async function Post({ params }: { params: Promise<{ id: string }>
     // Lazy-load Prisma in server action
     const { default: prisma } = await import("@/lib/prisma");
 
-    await prisma.post.delete({
-      where: {
-        id: postId,
-      },
-    });
+    await prisma.orm.public.Post.where({ id: postId }).delete();
 
     redirect("/posts");
   }

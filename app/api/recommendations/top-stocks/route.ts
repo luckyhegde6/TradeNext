@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import { recommendationsCache } from "@/lib/cache";
 import logger from "@/lib/logger";
 import { isDbUnavailableError } from "@/lib/db-utils";
@@ -144,8 +144,7 @@ export async function GET(request: NextRequest) {
 
     try {
       // Fetch all stocks from all completed runs, deduplicate by symbol (keep latest)
-      stocks = hasFilter
-        ? await prisma.$queryRaw<TopStockRow[]>`
+      const stockRowsSql = `
             SELECT DISTINCT ON (s.symbol)
               s.id, s.symbol, s."runId" as runid, s."screenerCount" as screenercount,
               s."screenerAttribution" as screenerattribution, s.price, s.change,
@@ -161,47 +160,28 @@ export async function GET(request: NextRequest) {
             LEFT JOIN recommendation_trackers t ON t.id = s."trackerId"
             WHERE r.status IN ('completed', 'failed')
               AND r."uniqueStocks" > 0
-              AND s."aiRecommendation" = ${filter}
+              ${hasFilter ? 'AND s."aiRecommendation" = $1' : ''}
             ORDER BY s.symbol, r."runDate" DESC
-            LIMIT ${limit} OFFSET ${offset}
-          `
-        : await prisma.$queryRaw<TopStockRow[]>`
-            SELECT DISTINCT ON (s.symbol)
-              s.id, s.symbol, s."runId" as runid, s."screenerCount" as screenercount,
-              s."screenerAttribution" as screenerattribution, s.price, s.change,
-              s."changePercent" as changepercent, s.volume,
-              s."aiRecommendation" as airecommendation, s.confidence,
-              s."targetPrice" as targetprice, s."stopLoss" as stoploss,
-              s."timeHorizon" as timehorizon, s.reasoning, s."riskFactors" as riskfactors,
-              s."aiSuccess" as aisuccess, r."runDate" as rundate, r.status as runstatus,
-              t."currentPrice" as currentprice, t."entryPrice" as entryprice, t.status as trackerstatus,
-              COALESCE(s."analysisMode", t."analysisMode") as analysismode
-            FROM daily_recommendation_stocks s
-            JOIN daily_recommendation_runs r ON r.id = s."runId"
-            LEFT JOIN recommendation_trackers t ON t.id = s."trackerId"
-            WHERE r.status IN ('completed', 'failed')
-              AND r."uniqueStocks" > 0
-            ORDER BY s.symbol, r."runDate" DESC
-            LIMIT ${limit} OFFSET ${offset}
+            LIMIT ${hasFilter ? '$2 OFFSET $3' : '$1 OFFSET $2'}
           `;
+      stocks = await dynamicRawQuery<TopStockRow>(
+        stockRowsSql,
+        hasFilter ? [filter, limit, offset] : [limit, offset],
+      );
 
       // Get total count for pagination
-      const countResult = hasFilter
-        ? await prisma.$queryRaw<Array<{ count: bigint }>>`
+      const countSql = `
             SELECT COUNT(DISTINCT s.symbol) as count
             FROM daily_recommendation_stocks s
             JOIN daily_recommendation_runs r ON r.id = s."runId"
             WHERE r.status IN ('completed', 'failed')
               AND r."uniqueStocks" > 0
-              AND s."aiRecommendation" = ${filter}
-          `
-        : await prisma.$queryRaw<Array<{ count: bigint }>>`
-            SELECT COUNT(DISTINCT s.symbol) as count
-            FROM daily_recommendation_stocks s
-            JOIN daily_recommendation_runs r ON r.id = s."runId"
-            WHERE r.status IN ('completed', 'failed')
-              AND r."uniqueStocks" > 0
+              ${hasFilter ? 'AND s."aiRecommendation" = $1' : ''}
           `;
+      const countResult = await dynamicRawQuery<{ count: bigint }>(
+        countSql,
+        hasFilter ? [filter] : [],
+      );
       total = Number(countResult[0]?.count ?? 0);
     } catch (error) {
       if (!isDbUnavailableError(error)) throw error;

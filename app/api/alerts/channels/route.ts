@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import { sendEmailAlert, type EmailConfig } from "@/lib/alerts/delivery/email";
@@ -21,10 +21,10 @@ export async function GET(req: NextRequest) {
     }
     const userId = parseInt(session.user.id);
 
-    const channels = await prisma.alertChannel.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-    });
+    const channels = await db8.orm.public.AlertChannel
+      .where({ userId })
+      .orderBy((c) => c.createdAt.desc())
+      .all();
 
     // Mask sensitive config values for client response
     const masked = channels.map((ch) => ({
@@ -74,15 +74,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const channel = await prisma.alertChannel.create({
-      data: {
-        userId,
-        type,
-        name,
-        config: config as any,
-        isActive: true,
-        verified: false,
-      },
+    const channel = await db8.orm.public.AlertChannel.create({
+      userId,
+      type,
+      name,
+      config: config as any,
+      isActive: true,
+      verified: false,
     });
 
     await createAuditLog({

@@ -144,17 +144,15 @@ export async function POST(req: Request) {
         if (dealType === "block_deal") {
             for (const row of rows) {
                 try {
-                    await prisma.blockDeal.create({
-                        data: {
-                            date: parseDate(row.date),
-                            symbol: row.symbol?.trim() || "",
-                            securityName: row.security_name?.trim() || "",
-                            clientName: row.client_name?.trim() || "",
-                            buySell: row.buy_sell?.trim() || "",
-                            quantityTraded: parseIndianNumber(row.quantity_traded || row.quantitytraded || ""),
-                            tradePrice: parsePrice(row.trade_price || row.trade_price_wght_avg_price || ""),
-                            remarks: row.remarks?.trim() || null,
-                        },
+                    await prisma.orm.public.BlockDeal.create({
+                        date: parseDate(row.date),
+                        symbol: row.symbol?.trim() || "",
+                        securityName: row.security_name?.trim() || "",
+                        clientName: row.client_name?.trim() || "",
+                        buySell: row.buy_sell?.trim() || "",
+                        quantityTraded: parseIndianNumber(row.quantity_traded || row.quantitytraded || ""),
+                        tradePrice: parsePrice(row.trade_price || row.trade_price_wght_avg_price || ""),
+                        remarks: row.remarks?.trim() || null,
                     });
                     insertedCount++;
                 } catch (e) {
@@ -164,17 +162,15 @@ export async function POST(req: Request) {
         } else if (dealType === "bulk_deal") {
             for (const row of rows) {
                 try {
-                    await prisma.bulkDeal.create({
-                        data: {
-                            date: parseDate(row.date),
-                            symbol: row.symbol?.trim() || "",
-                            securityName: row.security_name?.trim() || "",
-                            clientName: row.client_name?.trim() || "",
-                            buySell: row.buy_sell?.trim() || "",
-                            quantityTraded: parseIndianNumber(row.quantity_traded || row.quantitytraded || ""),
-                            tradePrice: parsePrice(row.trade_price || row.trade_price_wght_avg_price || ""),
-                            remarks: row.remarks?.trim() || null,
-                        },
+                    await prisma.orm.public.BulkDeal.create({
+                        date: parseDate(row.date),
+                        symbol: row.symbol?.trim() || "",
+                        securityName: row.security_name?.trim() || "",
+                        clientName: row.client_name?.trim() || "",
+                        buySell: row.buy_sell?.trim() || "",
+                        quantityTraded: parseIndianNumber(row.quantity_traded || row.quantitytraded || ""),
+                        tradePrice: parsePrice(row.trade_price || row.trade_price_wght_avg_price || ""),
+                        remarks: row.remarks?.trim() || null,
                     });
                     insertedCount++;
                 } catch (e) {
@@ -184,13 +180,11 @@ export async function POST(req: Request) {
         } else if (dealType === "short_selling") {
             for (const row of rows) {
                 try {
-                    await prisma.shortSelling.create({
-                        data: {
-                            date: parseDate(row.date),
-                            symbol: row.symbol?.trim() || "",
-                            securityName: row.security_name?.trim() || "",
-                            quantity: parseIndianNumber(row.quantity || ""),
-                        },
+                    await prisma.orm.public.ShortSelling.create({
+                        date: parseDate(row.date),
+                        symbol: row.symbol?.trim() || "",
+                        securityName: row.security_name?.trim() || "",
+                        quantity: parseIndianNumber(row.quantity || ""),
                     });
                     insertedCount++;
                 } catch (e) {
@@ -208,19 +202,17 @@ export async function POST(req: Request) {
                                      purpose.toLowerCase().includes('rights') ? 'RIGHTS' :
                                      purpose.toLowerCase().includes('buyback') ? 'BUYBACK' : 'OTHER';
                     
-                    await prisma.corporateAction.create({
-                        data: {
-                            symbol: row.symbol?.trim() || "",
-                            companyName: row.company_name?.trim() || "",
-                            actionType,
-                            subject: purpose,
-                            exDate: row.ex_date ? parseDate(row.ex_date) : new Date(),
-                            recordDate: row.record_date ? parseDate(row.record_date) : null,
-                            bookClosureStartDate: row.book_closure_start_date ? parseDate(row.book_closure_start_date) : null,
-                            bookClosureEndDate: row.book_closure_end_date ? parseDate(row.book_closure_end_date) : null,
-                            faceValue: String(parsePrice(row.face_value || row.facevalue || "0")),
-                            source: 'CSV_UPLOAD',
-                        },
+                    await prisma.orm.public.CorporateAction.create({
+                        symbol: row.symbol?.trim() || "",
+                        companyName: row.company_name?.trim() || "",
+                        actionType,
+                        subject: purpose,
+                        exDate: row.ex_date ? parseDate(row.ex_date) : new Date(),
+                        recordDate: row.record_date ? parseDate(row.record_date) : null,
+                        bookClosureStartDate: row.book_closure_start_date ? parseDate(row.book_closure_start_date) : null,
+                        bookClosureEndDate: row.book_closure_end_date ? parseDate(row.book_closure_end_date) : null,
+                        faceValue: String(parsePrice(row.face_value || row.facevalue || "0")),
+                        source: 'CSV_UPLOAD',
                     });
                     insertedCount++;
                 } catch (e) {
@@ -231,15 +223,13 @@ export async function POST(req: Request) {
             // Parse announcements CSV
             for (const row of rows) {
                 try {
-                    await prisma.corporateAnnouncement.create({
-                        data: {
-                            symbol: row.symbol?.trim() || "",
-                            companyName: row.company_name?.trim() || "",
-                            subject: row.subject?.trim() || "",
-                            details: row.details?.trim() || "",
-                            broadcastDateTime: row.broadcast_date ? parseDate(row.broadcast_date) : new Date(),
-                            attachment: row.attachment?.trim() || null,
-                        },
+                    await prisma.orm.public.CorporateAnnouncement.create({
+                        symbol: row.symbol?.trim() || "",
+                        companyName: row.company_name?.trim() || "",
+                        subject: row.subject?.trim() || "",
+                        details: row.details?.trim() || "",
+                        broadcastDateTime: row.broadcast_date ? parseDate(row.broadcast_date) : new Date(),
+                        attachment: row.attachment?.trim() || null,
                     });
                     insertedCount++;
                 } catch (e) {
@@ -271,44 +261,37 @@ export async function GET(req: Request) {
         const dealType = searchParams.get("dealType");
         const date = searchParams.get("date");
 
-        const where: Record<string, unknown> = {};
-        
-        if (dealType && ["block_deal", "bulk_deal", "short_selling"].includes(dealType)) {
-            if (date) {
-                const selectedDate = new Date(date);
-                const nextDate = new Date(selectedDate);
-                nextDate.setDate(nextDate.getDate() + 1);
-                where.date = {
-                    gte: selectedDate,
-                    lt: nextDate,
-                };
-            }
-        }
+        const selectedDate = date ? new Date(date) : null;
+        const nextDate = selectedDate ? new Date(selectedDate) : null;
+        if (nextDate) nextDate.setDate(nextDate.getDate() + 1);
+        const hasDateFilter =
+            !!dealType && ["block_deal", "bulk_deal", "short_selling"].includes(dealType) &&
+            !!selectedDate && !!nextDate;
 
         let data: unknown[] = [];
         let totalCount = 0;
 
         if (dealType === "block_deal") {
-            data = await prisma.blockDeal.findMany({
-                where,
-                orderBy: { date: "desc" },
-                take: 1000,
-            });
-            totalCount = await prisma.blockDeal.count();
+            let query = prisma.orm.public.BlockDeal;
+            if (hasDateFilter) {
+                query = query.where((r) => r.date.gte(selectedDate!)).where((r) => r.date.lt(nextDate!));
+            }
+            data = await query.orderBy((r) => r.date.desc()).limit(1000).all();
+            totalCount = (await prisma.orm.public.BlockDeal.aggregate((a) => ({ n: a.count() }))).n;
         } else if (dealType === "bulk_deal") {
-            data = await prisma.bulkDeal.findMany({
-                where,
-                orderBy: { date: "desc" },
-                take: 1000,
-            });
-            totalCount = await prisma.bulkDeal.count();
+            let query = prisma.orm.public.BulkDeal;
+            if (hasDateFilter) {
+                query = query.where((r) => r.date.gte(selectedDate!)).where((r) => r.date.lt(nextDate!));
+            }
+            data = await query.orderBy((r) => r.date.desc()).limit(1000).all();
+            totalCount = (await prisma.orm.public.BulkDeal.aggregate((a) => ({ n: a.count() }))).n;
         } else if (dealType === "short_selling") {
-            data = await prisma.shortSelling.findMany({
-                where,
-                orderBy: { date: "desc" },
-                take: 1000,
-            });
-            totalCount = await prisma.shortSelling.count();
+            let query = prisma.orm.public.ShortSelling;
+            if (hasDateFilter) {
+                query = query.where((r) => r.date.gte(selectedDate!)).where((r) => r.date.lt(nextDate!));
+            }
+            data = await query.orderBy((r) => r.date.desc()).limit(1000).all();
+            totalCount = (await prisma.orm.public.ShortSelling.aggregate((a) => ({ n: a.count() }))).n;
         }
 
         const dates = await getAvailableDates(dealType);
@@ -326,28 +309,28 @@ async function getAvailableDates(dealType: string | null): Promise<string[]> {
     let dates: string[] = [];
     
     if (dealType === "block_deal") {
-        const result = await prisma.blockDeal.findMany({
-            select: { date: true },
-            distinct: ["date"],
-            orderBy: { date: "desc" },
-            take: 100,
-        });
+        const result = await prisma.orm.public.BlockDeal
+            .select("date")
+            .orderBy((r) => r.date.desc())
+            .distinctOn("date")
+            .limit(100)
+            .all();
         dates = result.map(r => r.date.toISOString().split("T")[0]);
     } else if (dealType === "bulk_deal") {
-        const result = await prisma.bulkDeal.findMany({
-            select: { date: true },
-            distinct: ["date"],
-            orderBy: { date: "desc" },
-            take: 100,
-        });
+        const result = await prisma.orm.public.BulkDeal
+            .select("date")
+            .orderBy((r) => r.date.desc())
+            .distinctOn("date")
+            .limit(100)
+            .all();
         dates = result.map(r => r.date.toISOString().split("T")[0]);
     } else if (dealType === "short_selling") {
-        const result = await prisma.shortSelling.findMany({
-            select: { date: true },
-            distinct: ["date"],
-            orderBy: { date: "desc" },
-            take: 100,
-        });
+        const result = await prisma.orm.public.ShortSelling
+            .select("date")
+            .orderBy((r) => r.date.desc())
+            .distinctOn("date")
+            .limit(100)
+            .all();
         dates = result.map(r => r.date.toISOString().split("T")[0]);
     }
     

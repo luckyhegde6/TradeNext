@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { getSqliteFallback } from "@/lib/sqlite";
 import { createAuditLog } from "@/lib/audit";
 import { recordOutboundNotification } from "@/lib/services/outboundNotificationService";
@@ -28,23 +29,15 @@ export async function GET(req: NextRequest) {
         limit: 1000,
       }) as any[]).map((a) => ({ ...a, isActive: !!a.isActive }));
     } else {
-      const where: any = {};
+      let query = prisma.orm.public.AdminAnnouncement;
       if (activeOnly) {
         const now = new Date();
-        where.isActive = true;
-        where.OR = [
-          { startsAt: null },
-          { startsAt: { lte: now } },
-        ];
-        where.AND = [
-          { endsAt: null },
-          { endsAt: { gte: now } },
-        ];
+        query = query
+          .where({ isActive: true })
+          .where((a) => or(a.startsAt.isNull(), a.startsAt.lte(now)))
+          .where((a) => or(a.endsAt.isNull(), a.endsAt.gte(now)));
       }
-      announcements = await prisma.adminAnnouncement.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-      });
+      announcements = await query.orderBy((a) => a.createdAt.desc()).all();
     }
 
     return NextResponse.json(announcements);
@@ -95,25 +88,25 @@ export async function POST(req: NextRequest) {
           createdAt: new Date(),
           updatedAt: new Date(),
         }
-      : await prisma.adminAnnouncement.create({ data: row });
+      : await prisma.orm.public.AdminAnnouncement.create(row);
 
     // Record unified outbound send records for active announcements (admin in-app fanout).
     if (announcement.isActive) {
       try {
-        const admins = await prisma.user.findMany({
-          where: { role: "admin", isBlocked: false },
-          select: { id: true },
-        });
+        const admins = await prisma.orm.public.User
+          .where({ role: "admin", isBlocked: false })
+          .select("id")
+          .all();
         if (admins.length > 0) {
-          await prisma.notification.createMany({
-            data: admins.map((admin) => ({
+          await prisma.orm.public.Notification.createAll(
+            admins.map((admin) => ({
               userId: admin.id,
               type: announcement.type || "info",
               title: announcement.title,
               message: announcement.message,
               link: announcement.link || null,
             })),
-          });
+          );
           const batchId = `announcement_create_${announcement.id}_${Date.now()}`;
           for (const admin of admins) {
             await recordOutboundNotification({
@@ -213,36 +206,35 @@ export async function PUT(req: NextRequest) {
       };
     } else {
       // Fetch existing to verify
-      const existing = await prisma.adminAnnouncement.findUnique({ where: { id } });
+      const existing = await prisma.orm.public.AdminAnnouncement.first({ id });
       if (!existing) {
         return NextResponse.json({ error: "Announcement not found" }, { status: 404 });
       }
       previousAnnouncement = existing;
 
-      announcement = await prisma.adminAnnouncement.update({
-        where: { id },
-        data: updatePayload,
-      });
+      announcement = await prisma.orm.public.AdminAnnouncement
+        .where({ id })
+        .update(updatePayload);
     }
 
     const wasActive = Boolean(previousAnnouncement?.isActive);
     const isNowActive = Boolean(announcement?.isActive);
     if (!wasActive && isNowActive) {
       try {
-        const admins = await prisma.user.findMany({
-          where: { role: "admin", isBlocked: false },
-          select: { id: true },
-        });
+        const admins = await prisma.orm.public.User
+          .where({ role: "admin", isBlocked: false })
+          .select("id")
+          .all();
         if (admins.length > 0) {
-          await prisma.notification.createMany({
-            data: admins.map((admin) => ({
+          await prisma.orm.public.Notification.createAll(
+            admins.map((admin) => ({
               userId: admin.id,
               type: announcement.type || "info",
               title: announcement.title,
               message: announcement.message,
               link: announcement.link || null,
             })),
-          });
+          );
           const batchId = `announcement_activate_${announcement.id}_${Date.now()}`;
           for (const admin of admins) {
             await recordOutboundNotification({
@@ -308,9 +300,7 @@ export async function DELETE(req: NextRequest) {
     if (sqlite) {
       sqlite.deleteAnnouncement(Number(id));
     } else {
-      await prisma.adminAnnouncement.delete({
-        where: { id: Number(id) },
-      });
+      await prisma.orm.public.AdminAnnouncement.where({ id: Number(id) }).delete();
     }
 
     await createAuditLog({

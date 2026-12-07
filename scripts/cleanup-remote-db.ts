@@ -10,9 +10,7 @@
  *   3. Run this script
  */
 
-import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
 
 const DIRECT_URL = process.env.DIRECT_URL;
 
@@ -36,8 +34,6 @@ if (!DIRECT_URL) {
 console.log("Connecting via DIRECT connection:", DIRECT_URL.substring(0, 40) + "...");
 
 const pool = new Pool({ connectionString: DIRECT_URL, max: 2 });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("\n=== Step 1: Checking table sizes ===\n");

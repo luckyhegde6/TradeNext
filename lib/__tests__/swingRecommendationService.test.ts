@@ -46,18 +46,20 @@ jest.mock("@/lib/services/ai/config", () => ({
  * re-imported at module scope below.
  *
  * The service's only remaining Prisma call is fetchRecentCloses
- * (prisma.$queryRaw) — mocked to resolve [] in the orchestration describe.
+ * (dynamicRawQuery) — mocked to resolve [] in the orchestration describe.
  */
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    $queryRaw: jest.fn(),
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     // swing's lazy Prisma fallback (mirror empty) reads the latest job
     // directly; the default `undefined` return keeps the plain first-run
     // (mirror + Prisma empty) orchestration path unchanged.
     swingAnalysisJob: { findFirst: jest.fn() },
-  },
-}));
+  });
+  return { __esModule: true, default: mock, db8: mock };
+});
+
+jest.mock("@/lib/db-raw", () => ({ dynamicRawQuery: jest.fn() }));
 
 jest.mock("@/lib/services/swingPerformanceService", () => ({
   checkSwingPerformance: jest.fn().mockResolvedValue(undefined),
@@ -610,9 +612,9 @@ describe("getSwingRecommendations audit logging", () => {
     analyzeSwingStocks: jest.Mock;
   };
   const prisma = jest.requireMock("@/lib/prisma").default as {
-    $queryRaw: jest.Mock;
     swingAnalysisJob: { findFirst: jest.Mock };
   };
+  const dynamicRawQuery = jest.requireMock("@/lib/db-raw").dynamicRawQuery as jest.Mock;
   const { checkSwingPerformance } = jest.requireMock(
     "@/lib/services/swingPerformanceService",
   ) as { checkSwingPerformance: jest.Mock };
@@ -671,7 +673,7 @@ describe("getSwingRecommendations audit logging", () => {
     }
     swingJobs.length = 0;
     swingSignals.length = 0;
-    prisma.$queryRaw.mockResolvedValue([]);
+    dynamicRawQuery.mockResolvedValue([]);
     prisma.swingAnalysisJob.findFirst.mockResolvedValue(null);
     checkSwingPerformance.mockResolvedValue(undefined);
     runChartinkUnifiedScreeners.mockResolvedValue([fakeUnified]);
@@ -1184,7 +1186,7 @@ describe("getSwingRecommendations audit logging", () => {
       getSqlitePriceRange: jest.Mock;
     };
     getSqlitePriceRange.mockReturnValue([{ close: 999 }, { close: 999 }]);
-    prisma.$queryRaw.mockResolvedValue(
+    dynamicRawQuery.mockResolvedValue(
       Array.from({ length: 25 }, (_, i) => ({ ticker: "RELIANCE", close: 100 + i })),
     );
 
@@ -1204,7 +1206,7 @@ describe("getSwingRecommendations audit logging", () => {
     const { getSqlitePriceRange } = jest.requireMock("@/lib/sqlite") as {
       getSqlitePriceRange: jest.Mock;
     };
-    prisma.$queryRaw.mockRejectedValue(new Error("db down"));
+    dynamicRawQuery.mockRejectedValue(new Error("db down"));
     getSqlitePriceRange.mockImplementation((ticker: string) =>
       ticker === "NSE:RELIANCE"
         ? Array.from({ length: 25 }, (_, i) => ({ close: 200 + i }))
@@ -1225,7 +1227,7 @@ describe("getSwingRecommendations audit logging", () => {
     const { getSqlitePriceRange } = jest.requireMock("@/lib/sqlite") as {
       getSqlitePriceRange: jest.Mock;
     };
-    prisma.$queryRaw.mockResolvedValue([]); // DB reachable, symbol missing
+    dynamicRawQuery.mockResolvedValue([]); // DB reachable, symbol missing
     getSqlitePriceRange.mockReturnValue(
       Array.from({ length: 25 }, (_, i) => ({ close: 300 + i })),
     );

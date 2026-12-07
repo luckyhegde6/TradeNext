@@ -8,7 +8,7 @@
  * - Metadata extraction for structured filtering
  * - Result retrieval with pagination and type filters
  */
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -51,20 +51,18 @@ export interface StoredResultInput {
  * Store an AI analysis result.
  */
 export async function storeResult(input: StoredResultInput): Promise<AIAnalysisRecord> {
-  const record = await prisma.aIAnalysis.create({
-    data: {
-      userId: input.userId,
-      analysisType: input.analysisType,
-      query: input.query,
-      result: input.result,
-      model: input.model,
-      tokensUsed: input.tokensUsed || 0,
-      executionTime: input.executionTime || 0,
-      success: input.success ?? true,
-      errorMessage: input.errorMessage || null,
-      conversationId: input.conversationId || null,
-      metadata: (input.metadata as any) || null,
-    },
+  const record = await db8.orm.public.AIAnalysis.create({
+    userId: input.userId,
+    analysisType: input.analysisType,
+    query: input.query,
+    result: input.result,
+    model: input.model,
+    tokensUsed: input.tokensUsed || 0,
+    executionTime: input.executionTime || 0,
+    success: input.success ?? true,
+    errorMessage: input.errorMessage || null,
+    conversationId: input.conversationId || null,
+    metadata: (input.metadata as any) || null,
   });
   return mapRecord(record);
 }
@@ -82,31 +80,31 @@ export async function getResults(
     daysBack?: number;
   }
 ): Promise<{ results: AIAnalysisRecord[]; total: number }> {
-  const where: any = { userId };
-  if (options?.analysisType) where.analysisType = options.analysisType;
-  if (options?.success !== undefined) where.success = options.success;
+  let query = db8.orm.public.AIAnalysis.where({ userId });
+  if (options?.analysisType) query = query.where({ analysisType: options.analysisType });
+  if (options?.success !== undefined) query = query.where({ success: options.success });
   if (options?.daysBack) {
-    where.createdAt = { gte: new Date(Date.now() - options.daysBack * 86400000) };
+    const since = new Date(Date.now() - options.daysBack * 86400000);
+    query = query.where((r) => r.createdAt.gte(since));
   }
 
   const [results, total] = await Promise.all([
-    prisma.aIAnalysis.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: options?.limit || 20,
-      skip: options?.offset || 0,
-    }),
-    prisma.aIAnalysis.count({ where }),
+    query
+      .orderBy((r) => r.createdAt.desc())
+      .limit(options?.limit || 20)
+      .offset(options?.offset || 0)
+      .all(),
+    query.aggregate((a) => ({ n: a.count() })),
   ]);
 
-  return { results: results.map(mapRecord), total };
+  return { results: results.map(mapRecord), total: total.n };
 }
 
 /**
  * Get a single result by ID.
  */
 export async function getResultById(id: string, userId: number): Promise<AIAnalysisRecord | null> {
-  const record = await prisma.aIAnalysis.findFirst({ where: { id, userId } });
+  const record = await db8.orm.public.AIAnalysis.where({ id, userId }).first();
   return record ? mapRecord(record) : null;
 }
 
@@ -115,10 +113,7 @@ export async function getResultById(id: string, userId: number): Promise<AIAnaly
  */
 export async function cleanupResults(retentionDays: number = 90): Promise<number> {
   const cutoff = new Date(Date.now() - retentionDays * 86400000);
-  const result = await prisma.aIAnalysis.deleteMany({
-    where: { createdAt: { lt: cutoff } },
-  });
-  return result.count;
+  return await db8.orm.public.AIAnalysis.where((r) => r.createdAt.lt(cutoff)).deleteAndCount();
 }
 
 // ─── Correlation Engine ──────────────────────────────────────────────────
@@ -183,17 +178,17 @@ export async function findCorrelations(
   }[];
   total: number;
 }> {
-  const where: any = { userId };
-  if (opt?.analysisType) where.analysisType = opt.analysisType;
+  let query = db8.orm.public.AIAnalysis.where({ userId });
+  if (opt?.analysisType) query = query.where({ analysisType: opt.analysisType });
   if (opt?.daysBack) {
-    where.createdAt = { gte: new Date(Date.now() - opt.daysBack * 86400000) };
+    const since = new Date(Date.now() - opt.daysBack * 86400000);
+    query = query.where((r) => r.createdAt.gte(since));
   }
 
-  const records = await prisma.aIAnalysis.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: opt?.limit || 100,
-  });
+  const records = await query
+    .orderBy((r) => r.createdAt.desc())
+    .limit(opt?.limit || 100)
+    .all();
 
   if (records.length === 0) return { correlations: [], total: 0 };
 
@@ -262,11 +257,10 @@ export async function getAggregateStats(userId: number): Promise<{
   successRate: number;
   recentTopics: string[];
 }> {
-  const records = await prisma.aIAnalysis.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: 500,
-  });
+  const records = await db8.orm.public.AIAnalysis.where({ userId })
+    .orderBy((r) => r.createdAt.desc())
+    .limit(500)
+    .all();
 
   const byType: Record<string, number> = {};
   let totalTokens = 0;

@@ -23,9 +23,7 @@ export async function POST(
         const { id } = await params;
 
         // Fetch the request
-        const joinRequest = await prisma.joinRequest.findUnique({
-            where: { id }
-        });
+        const joinRequest = await prisma.orm.public.JoinRequest.first({ id });
 
         if (!joinRequest) {
             return NextResponse.json({ error: "Request not found" }, { status: 404 });
@@ -46,15 +44,13 @@ export async function POST(
         }
         const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 12);
 
-        const user = await prisma.user.create({
-            data: {
-                name: joinRequest.name,
-                email: joinRequest.email,
-                mobile: joinRequest.mobile,
-                password: hashedPassword,
-                role: 'user',
-                isVerified: true // Approved users are verified
-            }
+        const user = await prisma.orm.public.User.create({
+            name: joinRequest.name,
+            email: joinRequest.email,
+            mobile: joinRequest.mobile,
+            password: hashedPassword,
+            role: 'user',
+            isVerified: true // Approved users are verified
         });
 
         // 2. Update status

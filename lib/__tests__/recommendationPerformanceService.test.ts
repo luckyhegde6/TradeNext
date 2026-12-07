@@ -36,31 +36,33 @@ jest.mock("@/lib/audit", () => ({
   createAuditLog: jest.fn(async () => {}),
 }));
 
+jest.mock("@/lib/db-raw", () => ({
+  dynamicRawQuery: jest.fn(),
+}));
+
+// Keep the order-helper observable: the service passes the effective field +
+// direction, which is exactly what these tests assert.
+jest.mock("@prisma/orm-postgres/orm-client", () => ({
+  orderByField: jest.fn((_collection: unknown, field: string, direction: string) => ({ field, direction })),
+}));
+
 jest.mock("@/lib/prisma", () => {
-  const mock = {
-    recommendationTracker: {
-      findMany: jest.fn(),
-      count: jest.fn(),
-      delete: jest.fn(),
-    },
-    recommendationArchive: {
-      findMany: jest.fn(),
-      create: jest.fn(),
-    },
-    recommendationStatusHistory: {
-      findMany: jest.fn(),
-    },
-    $queryRaw: jest.fn(),
+  const collection = () => {
+    const c: Record<string, jest.Mock> = {};
+    for (const m of ["where", "select", "orderBy", "limit", "offset", "include"]) c[m] = jest.fn(() => c);
+    for (const m of ["first", "all", "create", "update", "delete", "deleteAndCount", "aggregate"]) c[m] = jest.fn();
+    return c;
   };
-  return {
-    __esModule: true,
-    default: mock,
-    // Pure helper (matches lib/prisma.ts): injects cacheStrategy at the query
-    // boundary for Accelerate edge-cached reads. Not used by these mock
-    // delegates, but the service imports it, so it must exist.
-    withAccelerateCache: (strategy: { ttl: number; swr?: number; tags?: string[] }) => (args: unknown) =>
-      ({ ...(args as object), cacheStrategy: strategy }),
+  const mock: Record<string, any> = {
+    orm: {
+      public: {
+        RecommendationTracker: collection(),
+        RecommendationArchive: collection(),
+        RecommendationStatusHistory: collection(),
+      },
+    },
   };
+  return { __esModule: true, default: mock, db8: mock };
 });
 
 // ─── Imports ──────────────────────────────────────────────────────────────
@@ -72,22 +74,11 @@ import {
   ARCHIVE_AFTER_DAYS,
 } from "@/lib/services/recommendationPerformanceService";
 
-
-const prisma = require("@/lib/prisma").default as {
-  recommendationTracker: {
-    findMany: jest.Mock;
-    count: jest.Mock;
-    delete: jest.Mock;
-  };
-  recommendationArchive: {
-    findMany: jest.Mock;
-    create: jest.Mock;
-  };
-  recommendationStatusHistory: {
-    findMany: jest.Mock;
-  };
-  $queryRaw: jest.Mock;
-};
+const db8Mock = require("@/lib/prisma").db8;
+const tracker = db8Mock.orm.public.RecommendationTracker as Record<string, jest.Mock>;
+const archive = db8Mock.orm.public.RecommendationArchive as Record<string, jest.Mock>;
+const history = db8Mock.orm.public.RecommendationStatusHistory as Record<string, jest.Mock>;
+const dynamicRawQuery = require("@/lib/db-raw").dynamicRawQuery as jest.Mock;
 
 const { recommendationsCache } = require("@/lib/cache") as {
   recommendationsCache: { get: jest.Mock; set: jest.Mock; del: jest.Mock; flushAll: jest.Mock; keys: jest.Mock };
@@ -118,15 +109,15 @@ describe("recommendationPerformanceService", () => {
     recommendationsCache.get.mockReset();
     recommendationsCache.get.mockReturnValue(null);
     recommendationsCache.set.mockReset();
-    prisma.recommendationTracker.findMany.mockReset();
-    prisma.recommendationTracker.count.mockReset();
-    prisma.recommendationTracker.delete.mockReset();
-    prisma.recommendationArchive.findMany.mockReset();
-    prisma.recommendationArchive.findMany.mockResolvedValue([]);
-    prisma.recommendationArchive.create.mockReset();
-    prisma.recommendationStatusHistory.findMany.mockReset();
-    prisma.recommendationStatusHistory.findMany.mockResolvedValue([]);
-    prisma.$queryRaw.mockReset();
+    tracker.all.mockReset();
+    tracker.aggregate.mockReset();
+    tracker.delete.mockReset();
+    archive.all.mockReset();
+    archive.all.mockResolvedValue([]);
+    archive.create.mockReset();
+    history.all.mockReset();
+    history.all.mockResolvedValue([]);
+    dynamicRawQuery.mockReset();
     recommendationsCache.keys.mockReset();
     recommendationsCache.keys.mockReturnValue([]);
   });
@@ -143,29 +134,31 @@ describe("recommendationPerformanceService", () => {
 
   describe("getPerformanceList", () => {
     it("excludes trackers created today (next-day promotion)", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([makeTracker()]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
+      tracker.all.mockResolvedValue([makeTracker()]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
 
       const res = await getPerformanceList({ limit: 10, offset: 0 });
 
-      expect(prisma.recommendationTracker.findMany).toHaveBeenCalledTimes(1);
-      const where = prisma.recommendationTracker.findMany.mock.calls[0][0].where;
-      expect(where.createdAt.lt).toBeInstanceOf(Date);
+      expect(tracker.all).toHaveBeenCalledTimes(1);
+      const predicate = tracker.where.mock.calls[0][0];
+      const lt = jest.fn(() => "CUTOFF");
+      predicate({ createdAt: { lt } });
+      expect(lt.mock.calls[0][0]).toBeInstanceOf(Date);
       expect(res.items).toHaveLength(1);
       expect(res.total).toBe(1);
       expect(res.columns.length).toBeGreaterThan(0);
     });
 
     it("computes returnPercent from current vs entry price", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([makeTracker()]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
+      tracker.all.mockResolvedValue([makeTracker()]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
 
       const res = await getPerformanceList({});
       expect(res.items[0].returnPercent).toBeCloseTo(4.0, 1); // (2600-2500)/2500*100
     });
 
     it("bridges null currentPrice from the latest daily_prices close (single batched query)", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([
+      tracker.all.mockResolvedValue([
         makeTracker({
           id: "t-bridge",
           symbol: "RELIANCE",
@@ -173,33 +166,33 @@ describe("recommendationPerformanceService", () => {
           currentPrice: null, // fresh tracker — perf-check cron hasn't run yet
         }),
       ]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
       // One DISTINCT ON batch query returns the latest close
-      prisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2625 }]);
+      dynamicRawQuery.mockResolvedValue([{ ticker: "RELIANCE", close: 2625 }]);
 
       const res = await getPerformanceList({});
 
       expect(res.items[0].currentPrice).toBe(2625);
       expect(res.items[0].returnPercent).toBeCloseTo(5.0, 1); // (2625-2500)/2500*100
       // One batched bridge query shared across all null-price symbols — no N+1
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(dynamicRawQuery).toHaveBeenCalledTimes(1);
     });
 
     it("does not run the bridge when every tracker already has a currentPrice", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([makeTracker()]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
+      tracker.all.mockResolvedValue([makeTracker()]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
 
       await getPerformanceList({});
 
-      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(dynamicRawQuery).not.toHaveBeenCalled();
     });
 
     it("gracefully falls back to null currentPrice when the bridge query fails", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([
+      tracker.all.mockResolvedValue([
         makeTracker({ id: "t-fail", symbol: "RELIANCE", currentPrice: null }),
       ]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
-      prisma.$queryRaw.mockRejectedValue(new Error("db down"));
+      tracker.aggregate.mockResolvedValue({ n: 1 });
+      dynamicRawQuery.mockRejectedValue(new Error("db down"));
 
       const res = await getPerformanceList({});
 
@@ -209,50 +202,46 @@ describe("recommendationPerformanceService", () => {
     });
 
     it("applies status / category / recommendation filters to the query", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([]);
-      prisma.recommendationTracker.count.mockResolvedValue(0);
+      tracker.all.mockResolvedValue([]);
+      tracker.aggregate.mockResolvedValue({ n: 0 });
 
       await getPerformanceList({ status: "target_achieved", category: "btst", recommendation: "BUY" });
 
-      const where = prisma.recommendationTracker.findMany.mock.calls[0][0].where;
-      expect(where.status).toBe("target_achieved");
-      expect(where.timeHorizon).toBe("btst");
-      expect(where.aiRecommendation).toBe("BUY");
+      expect(tracker.where).toHaveBeenCalledWith({ status: "target_achieved" });
+      expect(tracker.where).toHaveBeenCalledWith({ timeHorizon: "btst" });
+      expect(tracker.where).toHaveBeenCalledWith({ aiRecommendation: "BUY" });
     });
 
     it("sorts by returnPercent in JS (computed field, not stored)", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([
+      tracker.all.mockResolvedValue([
         makeTracker({ id: "t1", symbol: "AAA", entryPrice: 100, currentPrice: 110 }), // +10%
         makeTracker({ id: "t2", symbol: "BBB", entryPrice: 100, currentPrice: 95 }), // -5%
         makeTracker({ id: "t3", symbol: "CCC", entryPrice: 100, currentPrice: 130 }), // +30%
       ]);
-      prisma.recommendationTracker.count.mockResolvedValue(3);
+      tracker.aggregate.mockResolvedValue({ n: 3 });
 
       const res = await getPerformanceList({ sort: "returnPercent", order: "desc" });
       expect(res.items.map((i) => i.symbol)).toEqual(["CCC", "AAA", "BBB"]);
     });
 
     it("orders by INVERTED createdAt when sorting on the computed daysTracked field (regression: passed raw daysTracked to Prisma → 500; and createdAt direction flip — daysTracked is inverse-monotonic with createdAt)", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([makeTracker()]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
+      tracker.all.mockResolvedValue([makeTracker()]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
 
       await getPerformanceList({ sort: "daysTracked", order: "desc" });
 
       // Never pass the computed field to Prisma. daysTracked = floor((now-createdAt)/day)+1,
       // so DESC daysTracked (largest first = oldest) must map to createdAt ASC.
-      const callArgs = prisma.recommendationTracker.findMany.mock.calls[0][0];
-      expect(callArgs.orderBy).toEqual({ createdAt: "asc" });
-      expect(Object.keys(callArgs.orderBy)).not.toContain("daysTracked");
+      expect(tracker.orderBy).toHaveBeenCalledWith({ field: "createdAt", direction: "asc" });
 
       // And daysTracked ASC (smallest first = newest) maps to createdAt DESC.
       await getPerformanceList({ sort: "daysTracked", order: "asc" });
-      const callArgs2 = prisma.recommendationTracker.findMany.mock.calls[1][0];
-      expect(callArgs2.orderBy).toEqual({ createdAt: "desc" });
+      expect(tracker.orderBy).toHaveBeenLastCalledWith({ field: "createdAt", direction: "desc" });
     });
 
     it("caches the response and serves subsequent calls from cache", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([makeTracker()]);
-      prisma.recommendationTracker.count.mockResolvedValue(1);
+      tracker.all.mockResolvedValue([makeTracker()]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
 
       await getPerformanceList({ limit: 25, offset: 0 });
       expect(recommendationsCache.set).toHaveBeenCalledTimes(1);
@@ -264,7 +253,7 @@ describe("recommendationPerformanceService", () => {
         columns: [],
       });
       await getPerformanceList({ limit: 25, offset: 0 });
-      expect(prisma.recommendationTracker.findMany).toHaveBeenCalledTimes(1);
+      expect(tracker.all).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -283,9 +272,9 @@ describe("recommendationPerformanceService", () => {
     });
 
     it("archives trackers older than 360 days and hard-deletes them", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([oldTracker]);
-      prisma.recommendationArchive.findMany.mockResolvedValue([]); // nothing archived yet
-      prisma.recommendationStatusHistory.findMany.mockResolvedValue([
+      tracker.all.mockResolvedValue([oldTracker]);
+      archive.all.mockResolvedValue([]); // nothing archived yet
+      history.all.mockResolvedValue([
         {
           previousStatus: "active",
           newStatus: "tracking",
@@ -294,14 +283,14 @@ describe("recommendationPerformanceService", () => {
           createdAt: new Date("2026-08-01T10:00:00.000Z"),
         },
       ]);
-      prisma.recommendationArchive.create.mockResolvedValue({ id: "arch-1" });
-      prisma.recommendationTracker.delete.mockResolvedValue({ id: "old-1" });
+      archive.create.mockResolvedValue({ id: "arch-1" });
+      tracker.delete.mockResolvedValue({ id: "old-1" });
 
       const result = await archiveRecommendations();
 
       expect(result.archived).toBe(1);
-      expect(prisma.recommendationArchive.create).toHaveBeenCalledTimes(1);
-      const snapshot = prisma.recommendationArchive.create.mock.calls[0][0].data;
+      expect(archive.create).toHaveBeenCalledTimes(1);
+      const snapshot = archive.create.mock.calls[0][0];
       expect(snapshot.symbol).toBe("RELIANCE");
       expect(snapshot.trackerId).toBe("old-1");
       expect(snapshot.finalStatus).toBe("tracking");
@@ -311,52 +300,46 @@ describe("recommendationPerformanceService", () => {
       expect(typeof snapshot.statusHistory[0].createdAt).toBe("string");
       // returnPercent snapshot: (2800-2500)/2500*100 = 12
       expect(snapshot.returnPercent).toBe(12);
-      expect(prisma.recommendationTracker.delete).toHaveBeenCalledWith({ where: { id: "old-1" } });
+      expect(tracker.where).toHaveBeenCalledWith({ id: "old-1" });
+      expect(tracker.delete).toHaveBeenCalledTimes(1);
     });
 
     it("is idempotent — skips trackers already snapshotted", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([oldTracker]);
+      tracker.all.mockResolvedValue([oldTracker]);
       // trackerId already exists in archives → skip
-      prisma.recommendationArchive.findMany.mockResolvedValue([{ trackerId: "old-1" }]);
+      archive.all.mockResolvedValue([{ trackerId: "old-1" }]);
 
       const result = await archiveRecommendations();
 
       expect(result.archived).toBe(0);
-      expect(prisma.recommendationArchive.create).not.toHaveBeenCalled();
-      expect(prisma.recommendationTracker.delete).not.toHaveBeenCalled();
+      expect(archive.create).not.toHaveBeenCalled();
+      expect(tracker.delete).not.toHaveBeenCalled();
     });
 
     it("does nothing when no trackers are eligible", async () => {
-      prisma.recommendationTracker.findMany.mockResolvedValue([]);
+      tracker.all.mockResolvedValue([]);
 
       const result = await archiveRecommendations();
 
       expect(result.archived).toBe(0);
-      expect(prisma.recommendationArchive.create).not.toHaveBeenCalled();
+      expect(archive.create).not.toHaveBeenCalled();
     });
 
     it("keeps trackers younger than 360 days untouched", async () => {
-      const youngTracker = makeTracker({
-        id: "young-1",
-        createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      });
-      // Emulate the age filter: only return the tracker if it is older than the cutoff
-      prisma.recommendationTracker.findMany.mockImplementation(({ where }: any) => {
-        const cutoff = where?.createdAt?.lte;
-        return Promise.resolve(
-          cutoff && youngTracker.createdAt.getTime() <= new Date(cutoff).getTime()
-            ? [youngTracker]
-            : []
-        );
-      });
+      // The age filter is a DB predicate; assert the sweep queries with a
+      // cutoff ~ARCHIVE_AFTER_DAYS in the past.
+      tracker.all.mockResolvedValue([]);
 
       const result = await archiveRecommendations();
 
       expect(result.archived).toBe(0);
-      expect(prisma.recommendationTracker.delete).not.toHaveBeenCalled();
-      // Verify the sweep actually queried with an age cutoff
-      const callWhere = prisma.recommendationTracker.findMany.mock.calls[0][0].where;
-      expect(callWhere.createdAt.lte).toBeInstanceOf(Date);
+      expect(tracker.delete).not.toHaveBeenCalled();
+      const predicate = tracker.where.mock.calls[0][0];
+      const lte = jest.fn(() => "CUTOFF");
+      predicate({ createdAt: { lte } });
+      const cutoff = lte.mock.calls[0][0] as Date;
+      const expected = Date.now() - ARCHIVE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+      expect(Math.abs(cutoff.getTime() - expected)).toBeLessThan(5000);
     });
   });
 });

@@ -19,7 +19,7 @@
 // so cron/work don't halt entirely — and re-elect on DB recovery.
 
 import os from "os";
-import prisma, { db8 } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { isBenignUniqueConflict, isDbUnavailableError } from "@/lib/db-utils";
 
@@ -99,14 +99,12 @@ export async function acquireLeaderLock(
   let createPath = false;
   try {
     // 1) Claim an expired lock if one exists.
-    const ws8 = db8?.orm?.public?.WorkerStatus;
+    const ws8 = db8.orm.public.WorkerStatus;
     const staleBefore = new Date(Date.now() - LEADER_STALENESS_MS);
-    const claimed = ws8
-      ? await ws8.where({ workerId }).where((w) => w.lastHeartbeat.lt(staleBefore)).updateAndCount(toRow(role, "leader"))
-      : (await prisma.workerStatus.updateMany({
-          where: { workerId, lastHeartbeat: { lt: staleBefore } },
-          data: toRow(role, "leader"),
-        })).count;
+    const claimed = await ws8
+      .where({ workerId })
+      .where((w) => w.lastHeartbeat.lt(staleBefore))
+      .updateAndCount(toRow(role, "leader"));
     if (claimed > 0) {
       logger.info({ msg: "Leader lock acquired (stale claimed)", role, workerId, self: LEADER_SELF });
       return true;
@@ -115,8 +113,7 @@ export async function acquireLeaderLock(
     // 2) No stale row — upsert to own it (fail on unique conflict = someone else leads).
     createPath = true;
     try {
-      if (ws8) await ws8.create(toRow(role, "leader"));
-      else await prisma.workerStatus.create({ data: toRow(role, "leader") });
+      await ws8.create(toRow(role, "leader"));
       logger.info({ msg: "Leader lock acquired (created)", role, workerId, self: LEADER_SELF });
       return true;
     } catch (createErr) {
@@ -174,13 +171,10 @@ export async function renewLeaderLock(
 ): Promise<boolean> {
   const workerId = leaderWorkerId(role);
   try {
-    const ws8 = db8?.orm?.public?.WorkerStatus;
-    const updated = ws8
-      ? await ws8.where({ workerId, workerName: LEADER_SELF }).updateAndCount(toRow(role, "leader"))
-      : (await prisma.workerStatus.updateMany({
-          where: { workerId, workerName: LEADER_SELF },
-          data: toRow(role, "leader"),
-        })).count;
+    const ws8 = db8.orm.public.WorkerStatus;
+    const updated = await ws8
+      .where({ workerId, workerName: LEADER_SELF })
+      .updateAndCount(toRow(role, "leader"));
     return updated > 0;
   } catch (error) {
     if (isDbUnavailableError(error)) {
@@ -241,9 +235,8 @@ export function startLeaderHeartbeat(
 export async function releaseLeaderLock(role: LeaderRole): Promise<void> {
   const workerId = leaderWorkerId(role);
   try {
-    const ws8 = db8?.orm?.public?.WorkerStatus;
-    if (ws8) await ws8.where({ workerId, workerName: LEADER_SELF }).deleteAndCount();
-    else await prisma.workerStatus.deleteMany({ where: { workerId, workerName: LEADER_SELF } });
+    const ws8 = db8.orm.public.WorkerStatus;
+    await ws8.where({ workerId, workerName: LEADER_SELF }).deleteAndCount();
     logger.info({ msg: "Leader lock released", role, workerId, self: LEADER_SELF });
   } catch (error) {
     if (!isDbUnavailableError(error)) {
@@ -270,8 +263,7 @@ export async function releaseLeaderLock(role: LeaderRole): Promise<void> {
 export async function isLeader(role: LeaderRole, options: { failOpen?: boolean } = {}): Promise<boolean> {
   const workerId = leaderWorkerId(role);
   try {
-    const ws8 = db8?.orm?.public?.WorkerStatus;
-    const row = ws8 ? await ws8.first({ workerId }) : await prisma.workerStatus.findUnique({ where: { workerId } });
+    const row = await db8.orm.public.WorkerStatus.first({ workerId });
     return row?.workerName === LEADER_SELF;
   } catch (error) {
     if (isDbUnavailableError(error)) {
@@ -286,8 +278,7 @@ export async function isLeader(role: LeaderRole, options: { failOpen?: boolean }
 export async function getLeaderInfo(role: LeaderRole): Promise<LeaderRow | null> {
   const workerId = leaderWorkerId(role);
   try {
-    const ws8 = db8?.orm?.public?.WorkerStatus;
-    return ws8 ? await ws8.first({ workerId }) : await prisma.workerStatus.findUnique({ where: { workerId } });
+    return await db8.orm.public.WorkerStatus.first({ workerId });
   } catch {
     return null;
   }

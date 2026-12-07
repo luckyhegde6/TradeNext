@@ -34,20 +34,20 @@ export async function GET(req: NextRequest) {
     switch (section) {
       case "subscribers": {
         const [subs, total] = await Promise.all([
-          prisma.recommendationAlertSubscription.findMany({
-            orderBy: { createdAt: "desc" },
-            skip: offset,
-            take: limit,
-          }),
-          prisma.recommendationAlertSubscription.count(),
+          prisma.orm.public.RecommendationAlertSubscription
+            .orderBy((s) => s.createdAt.desc())
+            .offset(offset)
+            .limit(limit)
+            .all(),
+          prisma.orm.public.RecommendationAlertSubscription.aggregate((a) => ({ n: a.count() })),
         ]);
 
         // Enrich with user info
         const userIds = [...new Set(subs.map((s) => s.userId))];
-        const users = await prisma.user.findMany({
-          where: { id: { in: userIds } },
-          select: { id: true, email: true, name: true },
-        });
+        const users = await prisma.orm.public.User
+          .where((u) => u.id.in(userIds))
+          .select("id", "email", "name")
+          .all();
         const userMap = new Map(users.map((u) => [u.id, u]));
 
         return NextResponse.json({
@@ -55,67 +55,63 @@ export async function GET(req: NextRequest) {
             ...s,
             user: userMap.get(s.userId) || null,
           })),
-          total,
+          total: total.n,
           limit,
           offset,
         });
       }
 
       case "deliveries": {
-        const where = {
-          action: {
-            in: [
-              "TELEGRAM_SUBSCRIBE",
-              "TELEGRAM_UNSUBSCRIBE",
-              "TELEGRAM_COMMAND",
-              "TELEGRAM_BROADCAST",
-            ],
-          },
-        };
+        const actions = [
+          "TELEGRAM_SUBSCRIBE",
+          "TELEGRAM_UNSUBSCRIBE",
+          "TELEGRAM_COMMAND",
+          "TELEGRAM_BROADCAST",
+        ];
 
         const [logs, total] = await Promise.all([
-          prisma.auditLog.findMany({
-            where,
-            orderBy: { createdAt: "desc" },
-            skip: offset,
-            take: limit,
-          }),
-          prisma.auditLog.count({ where }),
+          prisma.orm.public.AuditLog
+            .where((l) => l.action.in(actions))
+            .orderBy((l) => l.createdAt.desc())
+            .offset(offset)
+            .limit(limit)
+            .all(),
+          prisma.orm.public.AuditLog
+            .where((l) => l.action.in(actions))
+            .aggregate((a) => ({ n: a.count() })),
         ]);
 
         return NextResponse.json({
           deliveries: logs,
-          total,
+          total: total.n,
           limit,
           offset,
         });
       }
 
       case "calls": {
-        const where = {
-          action: {
-            in: [
-              "AI_AGENT_TRIGGER",
-              "AI_AGENT_SUCCESS",
-              "AI_AGENT_FAILURE",
-              "AI_AGENT_FALLBACK",
-            ],
-          },
-        };
+        const actions = [
+          "AI_AGENT_TRIGGER",
+          "AI_AGENT_SUCCESS",
+          "AI_AGENT_FAILURE",
+          "AI_AGENT_FALLBACK",
+        ];
 
         const [logs, total] = await Promise.all([
-          prisma.auditLog.findMany({
-            where,
-            orderBy: { createdAt: "desc" },
-            skip: offset,
-            take: limit,
-          }),
-          prisma.auditLog.count({ where }),
+          prisma.orm.public.AuditLog
+            .where((l) => l.action.in(actions))
+            .orderBy((l) => l.createdAt.desc())
+            .offset(offset)
+            .limit(limit)
+            .all(),
+          prisma.orm.public.AuditLog
+            .where((l) => l.action.in(actions))
+            .aggregate((a) => ({ n: a.count() })),
         ]);
 
         return NextResponse.json({
           calls: logs,
-          total,
+          total: total.n,
           limit,
           offset,
         });
@@ -123,6 +119,18 @@ export async function GET(req: NextRequest) {
 
       case "stats":
       default: {
+        const telegramActions = [
+          "TELEGRAM_SUBSCRIBE",
+          "TELEGRAM_UNSUBSCRIBE",
+          "TELEGRAM_COMMAND",
+          "TELEGRAM_BROADCAST",
+        ];
+        const aiActions = [
+          "AI_AGENT_TRIGGER",
+          "AI_AGENT_SUCCESS",
+          "AI_AGENT_FAILURE",
+          "AI_AGENT_FALLBACK",
+        ];
         const [
           totalSubscribers,
           activeSubscribers,
@@ -130,45 +138,29 @@ export async function GET(req: NextRequest) {
           totalAIEvents,
           recentSubscribers,
         ] = await Promise.all([
-          prisma.recommendationAlertSubscription.count(),
-          prisma.recommendationAlertSubscription.count({ where: { isActive: true } }),
-          prisma.auditLog.count({
-            where: {
-              action: {
-                in: [
-                  "TELEGRAM_SUBSCRIBE",
-                  "TELEGRAM_UNSUBSCRIBE",
-                  "TELEGRAM_COMMAND",
-                  "TELEGRAM_BROADCAST",
-                ],
-              },
-            },
-          }),
-          prisma.auditLog.count({
-            where: {
-              action: {
-                in: [
-                  "AI_AGENT_TRIGGER",
-                  "AI_AGENT_SUCCESS",
-                  "AI_AGENT_FAILURE",
-                  "AI_AGENT_FALLBACK",
-                ],
-              },
-            },
-          }),
-          prisma.recommendationAlertSubscription.findMany({
-            orderBy: { createdAt: "desc" },
-            take: 5,
-            select: { id: true, userId: true, chatId: true, isActive: true, createdAt: true },
-          }),
+          prisma.orm.public.RecommendationAlertSubscription.aggregate((a) => ({ n: a.count() })),
+          prisma.orm.public.RecommendationAlertSubscription
+            .where({ isActive: true })
+            .aggregate((a) => ({ n: a.count() })),
+          prisma.orm.public.AuditLog
+            .where((l) => l.action.in(telegramActions))
+            .aggregate((a) => ({ n: a.count() })),
+          prisma.orm.public.AuditLog
+            .where((l) => l.action.in(aiActions))
+            .aggregate((a) => ({ n: a.count() })),
+          prisma.orm.public.RecommendationAlertSubscription
+            .select("id", "userId", "chatId", "isActive", "createdAt")
+            .orderBy((s) => s.createdAt.desc())
+            .limit(5)
+            .all(),
         ]);
 
         return NextResponse.json({
-          totalSubscribers,
-          activeSubscribers,
-          inactiveSubscribers: totalSubscribers - activeSubscribers,
-          totalTelegramEvents,
-          totalAIEvents,
+          totalSubscribers: totalSubscribers.n,
+          activeSubscribers: activeSubscribers.n,
+          inactiveSubscribers: totalSubscribers.n - activeSubscribers.n,
+          totalTelegramEvents: totalTelegramEvents.n,
+          totalAIEvents: totalAIEvents.n,
           recentSubscribers,
         });
       }

@@ -5,7 +5,7 @@
  * Computes estimated dividend income based on user holdings.
  */
 
-import prisma, { db8 } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { isDbUnavailableError } from "@/lib/db-utils";
 import { getSqliteFallback } from "@/lib/sqlite";
@@ -205,30 +205,6 @@ async function fetchDividends(
   limit?: number
 ): Promise<DividendEvent[]> {
   try {
-    // Transitional Jest/mock compatibility: older suites mock the Prisma-7
-    // client only; the real runtime always supplies db8.
-    if (!db8?.orm?.public?.CorporateAction) {
-      const legacy = await prisma.corporateAction.findMany({
-        where: { actionType: "DIVIDEND", exDate: { gte: startDate, lte: endDate } },
-        orderBy: { exDate: "asc" },
-        ...(limit !== undefined ? { take: limit } : {}),
-      });
-      return legacy.map((r) => ({
-        id: r.id,
-        symbol: r.symbol,
-        companyName: r.companyName,
-        exDate: r.exDate?.toISOString() ?? null,
-        recordDate: r.recordDate?.toISOString() ?? null,
-        dividendPerShare: r.dividendPerShare != null ? Number(r.dividendPerShare) : null,
-        dividendYield: r.dividendYield != null ? Number(r.dividendYield) : null,
-        currentPrice: null,
-        faceValue: r.faceValue ?? null,
-        ratio: r.ratio ?? null,
-        actionType: r.actionType,
-        source: r.source,
-        isin: r.isin ?? null,
-      }));
-    }
     const baseQuery = db8.orm.public.CorporateAction.where({ actionType: "DIVIDEND" })
       .where((c) => c.exDate.gte(startDate))
       .where((c) => c.exDate.lte(endDate))

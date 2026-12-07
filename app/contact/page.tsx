@@ -9,10 +9,7 @@ export const metadata: Metadata = {
 };
 
 async function getAdminUser() {
-  const admin = await prisma.user.findFirst({
-    where: { role: "admin" },
-    select: { id: true },
-  });
+  const admin = await prisma.orm.public.User.where({ role: "admin" }).select("id").first();
   return admin;
 }
 
@@ -28,14 +25,12 @@ async function submitContactForm(formData: FormData) {
   const admin = await getAdminUser();
 
   if (admin) {
-    await prisma.notification.create({
-      data: {
-        userId: admin.id,
-        type: "contact_message",
-        title: `New Contact: ${subject}`,
-        message: `From: ${name} (${email})\n\nSubject: ${subject}\n\nMessage: ${message}\n\nNewsletter: ${newsletter ? "Yes" : "No"}`,
-        link: "/admin/utils/tasks",
-      },
+    await prisma.orm.public.Notification.create({
+      userId: admin.id,
+      type: "contact_message",
+      title: `New Contact: ${subject}`,
+      message: `From: ${name} (${email})\n\nSubject: ${subject}\n\nMessage: ${message}\n\nNewsletter: ${newsletter ? "Yes" : "No"}`,
+      link: "/admin/utils/tasks",
     });
 
     await createAuditLog({

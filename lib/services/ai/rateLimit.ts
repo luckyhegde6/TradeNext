@@ -8,7 +8,7 @@
  * - Automatic cooldown after repeated violations
  * - Rate limit status for headers
  */
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -196,9 +196,7 @@ export async function recordViolation(userId: number, ipAddress: string): Promis
   const key = userId > 0 ? `user:${userId}` : `ip:${ipAddress}`;
 
   try {
-    const record = await prisma.aIRateLimit.findFirst({
-      where: { key },
-    });
+    const record = await db8.orm.public.AIRateLimit.where({ key }).first();
 
     if (record) {
       const violations = record.violations + 1;
@@ -206,29 +204,24 @@ export async function recordViolation(userId: number, ipAddress: string): Promis
 
       if (violations >= threshold) {
         const cooldownMinutes = userId > 0 ? USER_CONFIG.cooldownMinutes : ANON_CONFIG.cooldownMinutes;
-        await prisma.aIRateLimit.update({
-          where: { id: record.id },
-          data: {
-            violations,
-            cooldownUntil: new Date(Date.now() + cooldownMinutes * 60000),
-            updatedAt: new Date(),
-          },
+        await db8.orm.public.AIRateLimit.where({ id: record.id }).update({
+          violations,
+          cooldownUntil: new Date(Date.now() + cooldownMinutes * 60000),
+          updatedAt: new Date(),
         });
       } else {
-        await prisma.aIRateLimit.update({
-          where: { id: record.id },
-          data: { violations, updatedAt: new Date() },
+        await db8.orm.public.AIRateLimit.where({ id: record.id }).update({
+          violations,
+          updatedAt: new Date(),
         });
       }
     } else {
-      await prisma.aIRateLimit.create({
-        data: {
-          key,
-          userId: userId > 0 ? userId : null,
-          ipAddress,
-          violations: 1,
-          tokenUsage: 0,
-        },
+      await db8.orm.public.AIRateLimit.create({
+        key,
+        userId: userId > 0 ? userId : null,
+        ipAddress,
+        violations: 1,
+        tokenUsage: 0,
       });
     }
   } catch (err) {
@@ -252,7 +245,7 @@ export function getRateLimitHeaders(result: RateLimitResult): Record<string, str
 
 async function getCooldown(key: string): Promise<{ until: Date } | null> {
   try {
-    const record = await prisma.aIRateLimit.findFirst({ where: { key } });
+    const record = await db8.orm.public.AIRateLimit.where({ key }).first();
     if (record?.cooldownUntil && record.cooldownUntil > new Date()) {
       return { until: record.cooldownUntil };
     }
@@ -265,15 +258,18 @@ async function getCooldown(key: string): Promise<{ until: Date } | null> {
 async function persistUsage(userId: number, tokenCount: number): Promise<void> {
   try {
     const key = `user:${userId}`;
-    const existing = await prisma.aIRateLimit.findFirst({ where: { key } });
+    const existing = await db8.orm.public.AIRateLimit.where({ key }).first();
     if (existing) {
-      await prisma.aIRateLimit.update({
-        where: { id: existing.id },
-        data: { tokenUsage: tokenCount, updatedAt: new Date() },
+      await db8.orm.public.AIRateLimit.where({ id: existing.id }).update({
+        tokenUsage: tokenCount,
+        updatedAt: new Date(),
       });
     } else {
-      await prisma.aIRateLimit.create({
-        data: { key, userId, tokenUsage: tokenCount, violations: 0 },
+      await db8.orm.public.AIRateLimit.create({
+        key,
+        userId,
+        tokenUsage: tokenCount,
+        violations: 0,
       });
     }
   } catch {

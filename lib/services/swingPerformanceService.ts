@@ -20,7 +20,8 @@
 //     run itself records one SWING_PERFORMANCE_CHECK entry (design parity with
 //     checkRecommendationPerformance §3/§8).
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import { recordSystemEvent } from "./unifiedEventService";
@@ -211,11 +212,11 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
 
   let active: ActiveSwingSignal[];
   try {
-    active = await prisma.swingSignal.findMany({
-      where: { status: "active" },
-      orderBy: { postedAt: "desc" },
-      take: 500,
-    });
+    active = await db8.orm.public.SwingSignal
+      .where({ status: "active" })
+      .orderBy((r) => r.postedAt.desc())
+      .limit(500)
+      .all();
   } catch (err) {
     if (isDbUnavailableError(err)) {
       logger.warn({
@@ -310,16 +311,13 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
 
       // Persist to Prisma (best-effort, idempotent).
       try {
-        await prisma.swingSignal.update({
-          where: { id: s.id },
-          data: {
-            ...(next.analysis != null ? { analysis: next.analysis as any } : {}),
-            aiRecommendation: next.aiRecommendation ?? undefined,
-            confidence: next.confidence ?? undefined,
-            targetPrice: next.targetPrice ?? undefined,
-            stopLoss: next.stopLoss ?? undefined,
-            analysisMode: next.analysisMode ?? undefined,
-          },
+        await db8.orm.public.SwingSignal.where({ id: s.id }).update({
+          ...(next.analysis != null ? { analysis: next.analysis as any } : {}),
+          aiRecommendation: next.aiRecommendation ?? undefined,
+          confidence: next.confidence ?? undefined,
+          targetPrice: next.targetPrice ?? undefined,
+          stopLoss: next.stopLoss ?? undefined,
+          analysisMode: next.analysisMode ?? undefined,
         });
       } catch (e) {
         if (!isDbUnavailableError(e)) {
@@ -376,12 +374,13 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
   // Batch fetch latest closes for ALL signals in ONE query.
   let latestPrices: Array<{ ticker: string; close: number | null }> = [];
   try {
-    latestPrices = await prisma.$queryRaw<{ ticker: string; close: number | null }[]>`
-      SELECT DISTINCT ON (ticker) ticker, close
+    latestPrices = await dynamicRawQuery<{ ticker: string; close: number | null }>(
+      `SELECT DISTINCT ON (ticker) ticker, close
       FROM daily_prices
-      WHERE ticker = ANY(${symbols})
-      ORDER BY ticker, "tradeDate" DESC
-    `;
+      WHERE ticker = ANY($1)
+      ORDER BY ticker, "tradeDate" DESC`,
+      [symbols],
+    );
   } catch (err) {
     if (isDbUnavailableError(err)) {
       logger.warn({
@@ -407,14 +406,15 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
   );
   let windowBars: Array<{ ticker: string; tradeDate: Date; high: number | null; low: number | null }> = [];
   try {
-    windowBars = await prisma.$queryRaw<
-      { ticker: string; tradeDate: Date; high: number | null; low: number | null }[]
-    >`
-      SELECT ticker, "tradeDate", high, low
+    windowBars = await dynamicRawQuery<
+      { ticker: string; tradeDate: Date; high: number | null; low: number | null }
+    >(
+      `SELECT ticker, "tradeDate", high, low
       FROM daily_prices
-      WHERE ticker = ANY(${symbols}) AND "tradeDate" >= ${new Date(minPostedAt)}
-      ORDER BY ticker, "tradeDate" ASC
-    `;
+      WHERE ticker = ANY($1) AND "tradeDate" >= $2
+      ORDER BY ticker, "tradeDate" ASC`,
+      [symbols, new Date(minPostedAt)],
+    );
   } catch (err) {
     if (isDbUnavailableError(err)) {
       logger.warn({
@@ -573,14 +573,11 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
     updates.push(
       (async () => {
         try {
-          await prisma.swingSignal.update({
-            where: { id: signal.id },
-            data: {
-              ...(evaluated.status !== "active" ? { status: evaluated.status } : {}),
-              currentPrice,
-              returnPercent,
-              lastCheckedAt: new Date(),
-            },
+          await db8.orm.public.SwingSignal.where({ id: signal.id }).update({
+            ...(evaluated.status !== "active" ? { status: evaluated.status } : {}),
+            currentPrice,
+            returnPercent,
+            lastCheckedAt: new Date(),
           });
         } catch (err) {
           if (isDbUnavailableError(err)) {

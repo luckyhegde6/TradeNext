@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { db8 } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 import logger from '@/lib/logger';
 import { isDbUnavailableError } from '@/lib/db-utils';
@@ -15,15 +15,17 @@ export async function GET() {
 
         const userId = Number(session.user.id);
 
-        const notifications = await prisma.notification.findMany({
-            where: { userId },
-            orderBy: { createdAt: 'desc' },
-            take: 20,
-        });
+        const notifications = await db8.orm.public.Notification
+            .where({ userId })
+            .orderBy((n) => n.createdAt.desc())
+            .limit(20)
+            .all();
 
-        const unreadCount = await prisma.notification.count({
-            where: { userId, isRead: false },
-        });
+        const unreadCount = (
+            await db8.orm.public.Notification
+                .where({ userId, isRead: false })
+                .aggregate((a) => ({ n: a.count() }))
+        ).n;
 
         return NextResponse.json({ notifications, unreadCount });
     } catch (err) {

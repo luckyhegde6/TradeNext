@@ -9,81 +9,81 @@ export async function GET(req: Request) {
         const fromDate = searchParams.get("fromDate"); // gte
         const toDate = searchParams.get("toDate"); // lte
 
-        const where: Record<string, unknown> = {};
-
         // Exact single day match (for admin history)
+        let range: { gte: Date; lt?: Date; lte?: Date } | null = null;
         if (date && !fromDate) {
             const selectedDate = new Date(date);
             const nextDate = new Date(selectedDate);
             nextDate.setDate(nextDate.getDate() + 1);
-            where.date = {
-                gte: selectedDate,
-                lt: nextDate,
-            };
+            range = { gte: selectedDate, lt: nextDate };
         }
         // Range query (gte, optionally lte)
         else if (fromDate) {
-            const start = new Date(fromDate);
-            where.date = { gte: start };
-            if (toDate) {
-                where.date = {
-                    gte: start,
-                    lte: new Date(toDate),
-                };
-            }
+            range = toDate
+                ? { gte: new Date(fromDate), lte: new Date(toDate) }
+                : { gte: new Date(fromDate) };
         }
 
         let data: unknown[] = [];
         let totalCount = 0;
 
         if (dealType === "block_deal") {
-            data = await prisma.blockDeal.findMany({
-                where,
-                orderBy: { date: "desc" },
-                take: 1000,
-            });
-            totalCount = await prisma.blockDeal.count({ where });
+            let query = prisma.orm.public.BlockDeal;
+            if (range) {
+                const { gte, lt, lte } = range;
+                query = query.where((d) => d.date.gte(gte));
+                if (lt) query = query.where((d) => d.date.lt(lt));
+                if (lte) query = query.where((d) => d.date.lte(lte));
+            }
+            data = await query.orderBy((d) => d.date.desc()).limit(1000).all();
+            totalCount = (await query.aggregate((a) => ({ n: a.count() }))).n;
         } else if (dealType === "bulk_deal") {
-            data = await prisma.bulkDeal.findMany({
-                where,
-                orderBy: { date: "desc" },
-                take: 1000,
-            });
-            totalCount = await prisma.bulkDeal.count({ where });
+            let query = prisma.orm.public.BulkDeal;
+            if (range) {
+                const { gte, lt, lte } = range;
+                query = query.where((d) => d.date.gte(gte));
+                if (lt) query = query.where((d) => d.date.lt(lt));
+                if (lte) query = query.where((d) => d.date.lte(lte));
+            }
+            data = await query.orderBy((d) => d.date.desc()).limit(1000).all();
+            totalCount = (await query.aggregate((a) => ({ n: a.count() }))).n;
         } else if (dealType === "short_selling") {
-            data = await prisma.shortSelling.findMany({
-                where,
-                orderBy: { date: "desc" },
-                take: 1000,
-            });
-            totalCount = await prisma.shortSelling.count({ where });
+            let query = prisma.orm.public.ShortSelling;
+            if (range) {
+                const { gte, lt, lte } = range;
+                query = query.where((d) => d.date.gte(gte));
+                if (lt) query = query.where((d) => d.date.lt(lt));
+                if (lte) query = query.where((d) => d.date.lte(lte));
+            }
+            data = await query.orderBy((d) => d.date.desc()).limit(1000).all();
+            totalCount = (await query.aggregate((a) => ({ n: a.count() }))).n;
         }
 
         // Get available dates
         let dates: string[] = [];
         if (dealType === "block_deal") {
-            const result = await prisma.blockDeal.findMany({
-                select: { date: true },
-                distinct: ["date"],
-                orderBy: { date: "desc" },
-                take: 100,
-            });
+            const result = await prisma.orm.public.BlockDeal
+                .select("date")
+                .orderBy((d) => d.date.desc())
+                .distinctOn("date")
+                .limit(100)
+                .all();
             dates = result.map(r => r.date.toISOString().split("T")[0]);
         } else if (dealType === "bulk_deal") {
-            const result = await prisma.bulkDeal.findMany({
-                select: { date: true },
-                distinct: ["date"],
-                orderBy: { date: "desc" },
-                take: 100,
-            });
+            const result = await prisma.orm.public.BulkDeal
+                .select("date")
+                .orderBy((d) => d.date.desc())
+                .distinctOn("date")
+                .limit(100)
+                .all();
             dates = result.map(r => r.date.toISOString().split("T")[0]);
         } else if (dealType === "short_selling") {
-            const result = await prisma.shortSelling.findMany({
-                select: { date: true },
-                distinct: ["date"],
-                orderBy: { date: "desc" },
-                take: 100,
-            });
+            const result = await prisma.orm.public.ShortSelling
+                .select("date")
+                .orderBy((d) => d.date.desc())
+                .distinctOn("date")
+                .limit(100)
+                .all();
             dates = result.map(r => r.date.toISOString().split("T")[0]);
         }
 

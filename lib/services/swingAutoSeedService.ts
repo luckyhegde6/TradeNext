@@ -67,11 +67,11 @@ export async function hasStoredSwingTargetsForUser(
     let latestJob: Record<string, unknown> | null = mirrorLatest;
     if (!latestJob) {
       try {
-        const prisma = (await import("@/lib/prisma")).default;
-        latestJob = (await prisma.swingAnalysisJob.findFirst({
-          where: { status: { in: ["pending", "running", "done", "failed"] } },
-          orderBy: { createdAt: "desc" },
-        })) as Record<string, unknown> | null;
+        const prisma = (await import("@/lib/prisma")).db8;
+        latestJob = (await prisma.orm.public.SwingAnalysisJob
+          .where((r) => r.status.in(["pending", "running", "done", "failed"]))
+          .orderBy((r) => r.createdAt.desc())
+          .first()) as Record<string, unknown> | null;
       } catch {
         // Prisma unavailable — fall through to serve-first probe.
       }

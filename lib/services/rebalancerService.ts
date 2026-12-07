@@ -192,16 +192,16 @@ export function validateTargets(categories: AllocationCategory[]): {
 
 // ─── Prisma integration ───────────────────────────────────────────────────
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 
 /**
  * Get all rebalancer profiles for a user.
  */
 export async function getUserProfiles(userId: number): Promise<RebalancerProfile[]> {
-  const configs = await prisma.rebalancerConfig.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
-  });
+  const configs = await db8.orm.public.RebalancerConfig
+    .where({ userId })
+    .orderBy((r) => r.updatedAt.desc())
+    .all();
   return configs.map(mapConfig);
 }
 
@@ -209,7 +209,7 @@ export async function getUserProfiles(userId: number): Promise<RebalancerProfile
  * Get a single profile by id.
  */
 export async function getProfileById(id: string): Promise<RebalancerProfile | null> {
-  const config = await prisma.rebalancerConfig.findUnique({ where: { id } });
+  const config = await db8.orm.public.RebalancerConfig.first({ id });
   return config ? mapConfig(config) : null;
 }
 
@@ -220,13 +220,11 @@ export async function createProfile(
   userId: number,
   data: { name?: string; categories: AllocationCategory[]; driftThreshold?: number }
 ): Promise<RebalancerProfile> {
-  const config = await prisma.rebalancerConfig.create({
-    data: {
-      userId,
-      name: data.name || "Default",
-      categories: data.categories as any,
-      driftThreshold: data.driftThreshold ?? 5,
-    },
+  const config = await db8.orm.public.RebalancerConfig.create({
+    userId,
+    name: data.name || "Default",
+    categories: data.categories as any,
+    driftThreshold: String(data.driftThreshold ?? 5),
   });
   return mapConfig(config);
 }
@@ -239,16 +237,13 @@ export async function updateProfile(
   userId: number,
   data: Partial<{ name: string; categories: AllocationCategory[]; driftThreshold: number }>
 ): Promise<RebalancerProfile | null> {
-  const config = await prisma.rebalancerConfig.findFirst({ where: { id, userId } });
+  const config = await db8.orm.public.RebalancerConfig.where({ id, userId }).first();
   if (!config) return null;
 
-  const updated = await prisma.rebalancerConfig.update({
-    where: { id },
-    data: {
-      ...(data.name !== undefined && { name: data.name }),
-      ...(data.categories !== undefined && { categories: data.categories as any }),
-      ...(data.driftThreshold !== undefined && { driftThreshold: data.driftThreshold }),
-    },
+  const updated = await db8.orm.public.RebalancerConfig.where({ id }).update({
+    ...(data.name !== undefined && { name: data.name }),
+    ...(data.categories !== undefined && { categories: data.categories as any }),
+    ...(data.driftThreshold !== undefined && { driftThreshold: String(data.driftThreshold) }),
   });
   return mapConfig(updated);
 }
@@ -258,9 +253,9 @@ export async function updateProfile(
  */
 export async function deleteProfile(id: string, userId: number): Promise<boolean> {
   try {
-    const config = await prisma.rebalancerConfig.findFirst({ where: { id, userId } });
+    const config = await db8.orm.public.RebalancerConfig.where({ id, userId }).first();
     if (!config) return false;
-    await prisma.rebalancerConfig.delete({ where: { id } });
+    await db8.orm.public.RebalancerConfig.where({ id }).delete();
     return true;
   } catch (err) {
     logger.error({ msg: "Failed to delete rebalancer profile", id, userId, error: err });

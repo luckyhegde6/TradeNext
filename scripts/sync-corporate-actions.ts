@@ -7,12 +7,11 @@
  * and stores them in the corporate_actions table.
  */
 
-import { PrismaClient } from "@prisma/client";
+import { db8 } from "../lib/prisma";
+import { closeDb } from "./close-db";
 import { nseFetch } from "@/lib/nse-client";
 import { syncActions } from "@/lib/services/sync-service";
 import { CorpActionDTO } from "@/lib/nse/dto";
-
-const prisma = new PrismaClient();
 
 const BATCH_SIZE = 50;
 const DELAY_MS = 2000; // Delay between batches to avoid rate limiting
@@ -43,10 +42,10 @@ async function main() {
   console.log("Starting corporate action sync...\n");
 
   // Get all symbols from database
-  const symbols = await prisma.symbol.findMany({
-    select: { symbol: true },
-    orderBy: { symbol: "asc" },
-  });
+  const symbols = await db8.orm.public.Symbol
+    .select("symbol")
+    .orderBy((s) => s.symbol.asc())
+    .all();
 
   console.log(`Found ${symbols.length} symbols to process`);
 
@@ -107,5 +106,5 @@ main()
     process.exit(1);
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await closeDb();
   });

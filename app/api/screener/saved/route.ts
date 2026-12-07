@@ -13,17 +13,11 @@ export async function GET() {
 
     const userId = parseInt(session.user.id);
 
-    const savedScreens = await prisma.savedScreen.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        name: true,
-        filters: true,
-        createdAt: true,
-        updatedAt: true,
-      }
-    });
+    const savedScreens = await prisma.orm.public.SavedScreen
+      .where({ userId })
+      .select('id', 'name', 'filters', 'createdAt', 'updatedAt')
+      .orderBy((s) => s.createdAt.desc())
+      .all();
 
     return NextResponse.json({ savedScreens });
   } catch (error) {
@@ -46,19 +40,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Name and filters are required" }, { status: 400 });
     }
 
-    const savedScreen = await prisma.savedScreen.create({
-      data: {
+    const savedScreen = await prisma.orm.public.SavedScreen
+      .select('id', 'name', 'filters', 'createdAt')
+      .create({
         userId,
         name,
         filters: filters as any,
-      },
-      select: {
-        id: true,
-        name: true,
-        filters: true,
-        createdAt: true,
-      }
-    });
+      });
 
     return NextResponse.json({ savedScreen }, { status: 201 });
   } catch (error) {
@@ -82,12 +70,12 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Screen ID required" }, { status: 400 });
     }
 
-    await prisma.savedScreen.deleteMany({
-      where: {
+    await prisma.orm.public.SavedScreen
+      .where({
         id: parseInt(id),
         userId,
-      }
-    });
+      })
+      .deleteAll();
 
     return NextResponse.json({ success: true });
   } catch (error) {

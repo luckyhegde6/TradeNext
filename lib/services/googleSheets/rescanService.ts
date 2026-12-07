@@ -140,7 +140,7 @@ export async function precheckCustomRescan(configId: string): Promise<CustomResc
     return { ok: false, reason: "db_unavailable", error: "Database unavailable" };
   }
   try {
-    const config = await prisma.scanConfig.findUnique({ where: { id: configId } });
+    const config = await prisma.orm.public.ScanConfig.first({ id: configId });
     if (!config) {
       return { ok: false, reason: "not_found", error: `Config not found: ${configId}` };
     }

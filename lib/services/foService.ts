@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -89,38 +89,33 @@ export async function getPositions(
   userId: number,
   options?: { status?: FOStatus; symbol?: string }
 ): Promise<FOPositionData[]> {
-  const where: any = { userId };
-  if (options?.status) where.status = options.status;
-  if (options?.symbol) where.symbol = options.symbol;
+  let query = db8.orm.public.FOPosition.where({ userId });
+  if (options?.status) query = query.where({ status: options.status });
+  if (options?.symbol) query = query.where({ symbol: options.symbol });
 
-  const positions = await prisma.fOPosition.findMany({
-    where,
-    orderBy: { updatedAt: "desc" },
-  });
+  const positions = await query.orderBy((p) => p.updatedAt.desc()).all();
   return positions.map(mapPosition);
 }
 
 export async function getPositionById(id: string, userId: number): Promise<FOPositionData | null> {
-  const pos = await prisma.fOPosition.findFirst({ where: { id, userId } });
+  const pos = await db8.orm.public.FOPosition.where({ id, userId }).first();
   return pos ? mapPosition(pos) : null;
 }
 
 export async function createPosition(userId: number, input: FOPositionInput): Promise<FOPositionData> {
   const expiry = input.expiry ? new Date(input.expiry) : null;
 
-  const pos = await prisma.fOPosition.create({
-    data: {
-      userId,
-      symbol: input.symbol.toUpperCase(),
-      type: input.type,
-      direction: input.direction,
-      quantity: input.quantity,
-      entryPrice: input.entryPrice,
-      premium: input.premium ?? null,
-      strike: input.strike ?? null,
-      expiry,
-      notes: input.notes || null,
-    },
+  const pos = await db8.orm.public.FOPosition.create({
+    userId,
+    symbol: input.symbol.toUpperCase(),
+    type: input.type,
+    direction: input.direction,
+    quantity: input.quantity,
+    entryPrice: String(input.entryPrice),
+    premium: input.premium == null ? null : String(input.premium),
+    strike: input.strike == null ? null : String(input.strike),
+    expiry,
+    notes: input.notes || null,
   });
   return mapPosition(pos);
 }
@@ -130,26 +125,26 @@ export async function updatePosition(
   userId: number,
   input: FOPositionUpdate
 ): Promise<FOPositionData | null> {
-  const existing = await prisma.fOPosition.findFirst({ where: { id, userId } });
+  const existing = await db8.orm.public.FOPosition.where({ id, userId }).first();
   if (!existing) return null;
 
   const data: any = {};
-  if (input.currentPrice !== undefined) data.currentPrice = input.currentPrice;
+  if (input.currentPrice !== undefined) data.currentPrice = String(input.currentPrice);
   if (input.status !== undefined) data.status = input.status;
-  if (input.closePrice !== undefined) data.closePrice = input.closePrice;
+  if (input.closePrice !== undefined) data.closePrice = String(input.closePrice);
   if (input.closeDate !== undefined) data.closeDate = new Date(input.closeDate);
-  if (input.pnl !== undefined) data.pnl = input.pnl;
+  if (input.pnl !== undefined) data.pnl = String(input.pnl);
   if (input.notes !== undefined) data.notes = input.notes;
 
-  const updated = await prisma.fOPosition.update({ where: { id }, data });
+  const updated = await db8.orm.public.FOPosition.where({ id }).update(data);
   return mapPosition(updated);
 }
 
 export async function deletePosition(id: string, userId: number): Promise<boolean> {
   try {
-    const existing = await prisma.fOPosition.findFirst({ where: { id, userId } });
+    const existing = await db8.orm.public.FOPosition.where({ id, userId }).first();
     if (!existing) return false;
-    await prisma.fOPosition.delete({ where: { id } });
+    await db8.orm.public.FOPosition.where({ id }).delete();
     return true;
   } catch (err) {
     logger.error({ msg: "Failed to delete F&O position", id, userId, error: err });
@@ -160,7 +155,7 @@ export async function deletePosition(id: string, userId: number): Promise<boolea
 // ─── Summary ─────────────────────────────────────────────────────────────
 
 export async function getPortfolioSummary(userId: number): Promise<FOPortfolioSummary> {
-  const all = await prisma.fOPosition.findMany({ where: { userId } });
+  const all = await db8.orm.public.FOPosition.where({ userId }).all();
   const open = all.filter((p) => p.status === "OPEN");
   const closed = all.filter((p) => p.status === "CLOSED");
 

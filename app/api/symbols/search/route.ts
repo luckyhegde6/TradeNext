@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { or } from "@prisma/orm-postgres/orm-client";
 import prisma from "@/lib/prisma";
 import { getIndexStocks, syncStocksToDatabase } from "@/lib/index-service";
 import { searchNseSymbols } from "@/lib/services/nseScripList";
@@ -10,20 +11,18 @@ export const runtime = "nodejs";
 async function createAdminNotification(title: string, message: string) {
     try {
         // Find admin users
-        const adminUsers = await prisma.user.findMany({
-            where: { role: 'admin' },
-            select: { id: true }
-        });
+        const adminUsers = await prisma.orm.public.User
+            .where({ role: 'admin' })
+            .select('id')
+            .all();
 
         for (const admin of adminUsers) {
-            await prisma.notification.create({
-                data: {
-                    userId: admin.id,
-                    title,
-                    message,
-                    type: 'SYSTEM',
-                    isRead: false,
-                }
+            await prisma.orm.public.Notification.create({
+                userId: admin.id,
+                title,
+                message,
+                type: 'SYSTEM',
+                isRead: false,
             });
         }
     } catch (e) {
@@ -48,24 +47,19 @@ export async function GET(req: Request) {
         // NSE round-trip or DB write. DB rows supplement + dedupe below.
         const constantMatches = searchNseSymbols(search, 15);
 
+        const findSymbolMatches = () => prisma.orm.public.Symbol
+            .where((s) => or(
+                s.symbol.like(`%${search}%`),
+                s.companyName.ilike(`%${query}%`),
+            ))
+            .where({ isActive: true })
+            .select('symbol', 'companyName')
+            .orderBy((s) => s.symbol.asc())
+            .limit(15)
+            .all();
+
         // Supplement from database
-        const dbMatches = await prisma.symbol.findMany({
-            where: {
-                OR: [
-                    { symbol: { contains: search } },
-                    { companyName: { contains: query, mode: 'insensitive' } },
-                ],
-                isActive: true,
-            },
-            take: 15,
-            select: {
-                symbol: true,
-                companyName: true,
-            },
-            orderBy: [
-                { symbol: 'asc' }
-            ]
-        });
+        const dbMatches = await findSymbolMatches();
 
         const symbols = mergeSymbolSuggestions(constantMatches, dbMatches, 15);
 
@@ -89,23 +83,7 @@ export async function GET(req: Request) {
                 await syncStocksToDatabase("NIFTY TOTAL MARKET");
                 
                 // Try again from database after sync
-                const refreshedSymbols = await prisma.symbol.findMany({
-                    where: {
-                        OR: [
-                            { symbol: { contains: search } },
-                            { companyName: { contains: query, mode: 'insensitive' } },
-                        ],
-                        isActive: true,
-                    },
-                    take: 15,
-                    select: {
-                        symbol: true,
-                        companyName: true,
-                    },
-                    orderBy: [
-                        { symbol: 'asc' }
-                    ]
-                });
+                const refreshedSymbols = await findSymbolMatches();
 
                 if (refreshedSymbols.length > 0) {
                     return NextResponse.json({ symbols: refreshedSymbols, source: 'nse' });

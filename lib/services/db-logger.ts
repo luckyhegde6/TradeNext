@@ -1,5 +1,5 @@
 // lib/services/db-logger.ts - Database-backed logger (durable, queryable)
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { randomUUID } from "crypto";
 
@@ -91,26 +91,17 @@ export async function getDbLogs(options: {
 }>; total: number }> {
   const { level, source, taskId, fromDate, toDate, limit = 100, offset = 0 } = options;
 
-  const where: Record<string, unknown> = {};
-  
-  if (level) where.level = level;
-  if (source) where.source = source;
-  if (taskId) where.taskId = taskId;
-  
-  if (fromDate || toDate) {
-    where.createdAt = {};
-    if (fromDate) (where.createdAt as Record<string, Date>).gte = fromDate;
-    if (toDate) (where.createdAt as Record<string, Date>).lte = toDate;
-  }
+  let query = db8.orm.public.ServerLog;
+
+  if (level) query = query.where({ level });
+  if (source) query = query.where({ source });
+  if (taskId) query = query.where({ taskId });
+  if (fromDate) query = query.where((r) => r.createdAt.gte(fromDate));
+  if (toDate) query = query.where((r) => r.createdAt.lte(toDate));
 
   const [rawLogs, total] = await Promise.all([
-    prisma.serverLog.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: limit,
-      skip: offset,
-    }),
-    prisma.serverLog.count({ where }),
+    query.orderBy((r) => r.createdAt.desc()).limit(limit).offset(offset).all(),
+    query.aggregate((a) => ({ n: a.count() })),
   ]);
 
   // Transform logs to ensure metadata is properly typed
@@ -119,7 +110,7 @@ export async function getDbLogs(options: {
     metadata: log.metadata as Record<string, unknown> | null,
   }));
 
-  return { logs, total };
+  return { logs, total: total.n };
 }
 
 /**
@@ -130,14 +121,12 @@ export async function cleanupOldLogs(retentionDays = DEFAULT_RETENTION_DAYS): Pr
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const result = await prisma.serverLog.deleteMany({
-      where: {
-        createdAt: { lt: cutoffDate },
-      },
-    });
+    const deleted = await db8.orm.public.ServerLog
+      .where((r) => r.createdAt.lt(cutoffDate))
+      .deleteAndCount();
 
-    logger.info({ msg: "Cleaned up old server logs", deleted: result.count, retentionDays });
-    return result.count;
+    logger.info({ msg: "Cleaned up old server logs", deleted, retentionDays });
+    return deleted;
   } catch (error) {
     logger.error({ msg: "Failed to cleanup old logs", error });
     return 0;
@@ -155,31 +144,25 @@ export async function getLogStats(): Promise<{
   newest: Date | null;
 }> {
   const [total, byLevelRaw, bySourceRaw, oldest, newest] = await Promise.all([
-    prisma.serverLog.count(),
-    prisma.serverLog.groupBy({
-      by: ["level"],
-      _count: { id: true },
-    }),
-    prisma.serverLog.groupBy({
-      by: ["source"],
-      _count: { id: true },
-    }),
-    prisma.serverLog.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
-    prisma.serverLog.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    db8.orm.public.ServerLog.aggregate((a) => ({ n: a.count() })),
+    db8.orm.public.ServerLog.groupBy("level").aggregate((a) => ({ n: a.count() })),
+    db8.orm.public.ServerLog.groupBy("source").aggregate((a) => ({ n: a.count() })),
+    db8.orm.public.ServerLog.select("createdAt").orderBy((r) => r.createdAt.asc()).first(),
+    db8.orm.public.ServerLog.select("createdAt").orderBy((r) => r.createdAt.desc()).first(),
   ]);
 
   const byLevel: Record<string, number> = {};
   for (const item of byLevelRaw) {
-    byLevel[item.level] = item._count.id;
+    byLevel[item.level] = item.n;
   }
 
   const bySource: Record<string, number> = {};
   for (const item of bySourceRaw) {
-    bySource[item.source || "null"] = item._count.id;
+    bySource[item.source || "null"] = item.n;
   }
 
   return {
-    total,
+    total: total.n,
     byLevel,
     bySource,
     oldest: oldest?.createdAt || null,

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { db8 } from '@/lib/prisma';
 import { auth } from '@/lib/auth';
 
 export async function POST() {
@@ -11,10 +11,9 @@ export async function POST() {
 
         const userId = Number(session.user.id);
 
-        await prisma.notification.updateMany({
-            where: { userId, isRead: false },
-            data: { isRead: true },
-        });
+        await db8.orm.public.Notification
+            .where({ userId, isRead: false })
+            .updateAll({ isRead: true });
 
         return NextResponse.json({ success: true });
     } catch (err) {

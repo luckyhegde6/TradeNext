@@ -33,7 +33,7 @@
     "postinstall": "npx prisma contract emit",
     "prisma:gen": "prisma contract emit",
     "prisma:migrate": "prisma db migrate",
-    "prisma:studio": "npx prisma@7.10.1 studio",
+    "seed": "npx tsx prisma/seed.ts",
     "timescale:enable": "ts-node scripts/enable_timescale.ts",
     "db:up": "bash scripts/dev-db-up.sh",
     "db:down": "bash scripts/dev-db-down.sh",
@@ -58,10 +58,6 @@
     "@opentelemetry/sdk-trace-base": "^2.12.0",
     "@opentelemetry/sdk-trace-node": "^2.12.0",
     "@opentelemetry/semantic-conventions": "^1.45.0",
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
-    "@prisma/extension-accelerate": "^3.0.1",
-    "@prisma/instrumentation": "^7.10.1",
     "@prisma/orm-postgres": "^8.0.0-rc.24",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/bcryptjs": "^3.0.0",
@@ -165,9 +161,6 @@
     "ts-api-utils": {
       "typescript": "5.9.3"
     }
-  },
-  "prisma": {
-    "seed": "npx tsx prisma/seed.ts"
   },
   "repository": {
     "type": "git",

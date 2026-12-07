@@ -263,7 +263,7 @@ export async function syncCronJobs(): Promise<{ registered: number }> {
         config: parseConfig(r.config),
       }));
   } else {
-    jobs = await prisma.cronJob.findMany({ where: { isActive: true } });
+    jobs = await prisma.orm.public.CronJob.where({ isActive: true }).all();
     // Reseed the local mirror so subsequent resyncs hit SQLite.
     for (const j of jobs) sqlite?.upsertCronJob?.(j);
   }
@@ -349,7 +349,7 @@ async function fireJob(jobId: string): Promise<void> {
     return;
   }
   try {
-    const job = await prisma.cronJob.findUnique({ where: { id: jobId } });
+    const job = await prisma.orm.public.CronJob.first({ id: jobId });
     if (!job || !job.isActive) return;
     await spawnDueCronJob(job);
   } catch (error) {

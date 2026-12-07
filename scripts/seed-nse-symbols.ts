@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { db8 } from '../lib/prisma';
+import { closeDb } from './close-db';
 import { nseFetch } from '../lib/nse-client';
-
-const prisma = new PrismaClient();
 
 async function main() {
     console.log("Fetching NIFTY TOTAL MARKET symbols from NSE...");
@@ -31,22 +30,20 @@ async function main() {
                 const industry = item.meta?.industry || null;
                 const series = item.meta?.activeSeries?.[0] || item.series || 'EQ';
 
-                await prisma.symbol.upsert({
-                    where: { symbol: symbol },
-                    update: {
-                        companyName: companyName,
-                        industry: industry,
-                        series: series,
-                        isActive: true,
-                    },
-                    create: {
-                        symbol: symbol,
-                        companyName: companyName,
-                        industry: industry,
-                        series: series,
-                        isActive: true,
-                    }
-                });
+                // symbol uniqueness is an index, not a constraint, so
+                // upsert's conflictOn can't target it: find-then-write.
+                const data = {
+                    companyName: companyName,
+                    industry: industry,
+                    series: series,
+                    isActive: true,
+                };
+                const existing = await db8.orm.public.Symbol.where({ symbol }).first();
+                if (existing) {
+                    await db8.orm.public.Symbol.where({ id: existing.id }).update(data);
+                } else {
+                    await db8.orm.public.Symbol.create({ symbol, ...data });
+                }
                 upsertedCount++;
             } catch (error) {
                 console.error(`Failed to upsert symbol ${item.symbol}:`, error);
@@ -62,7 +59,7 @@ async function main() {
     } catch (error) {
         console.error("Error fetching or processing symbols:", error);
     } finally {
-        await prisma.$disconnect();
+        await closeDb();
     }
 }
 

@@ -222,8 +222,8 @@ export async function GET(req: Request) {
     let cachedGlobal: { payload: unknown; capturedAt: Date; id: string } | null = null;
     try {
       [cachedIndia, cachedGlobal] = await Promise.all([
-        prisma.marketSnapshot.findFirst({ where: { type: 'news_india' }, orderBy: { capturedAt: 'desc' } }),
-        prisma.marketSnapshot.findFirst({ where: { type: 'news_global' }, orderBy: { capturedAt: 'desc' } }),
+        prisma.orm.public.MarketSnapshot.where({ type: 'news_india' }).orderBy((s) => s.capturedAt.desc()).first(),
+        prisma.orm.public.MarketSnapshot.where({ type: 'news_global' }).orderBy((s) => s.capturedAt.desc()).first(),
       ]);
     } catch (dbErr) {
       dbAvailable = false;
@@ -242,8 +242,8 @@ export async function GET(req: Request) {
       indiaNews = await getIndiaNews();
       // Fire-and-forget DB write
       if (dbAvailable) {
-        prisma.marketSnapshot.upsert({
-          where: { id: cachedIndia?.id || 'news_india' },
+        prisma.orm.public.MarketSnapshot.upsert({
+          conflictOn: { id: cachedIndia?.id || 'news_india' },
           update: { payload: JSON.parse(JSON.stringify({ news: indiaNews })), capturedAt: new Date() },
           create: { id: 'news_india', type: 'news_india', payload: JSON.parse(JSON.stringify({ news: indiaNews })) },
         }).catch(() => {});
@@ -255,8 +255,8 @@ export async function GET(req: Request) {
     if (shouldFetchGlobal) {
       globalNews = await getGlobalNews();
       if (dbAvailable) {
-        prisma.marketSnapshot.upsert({
-          where: { id: cachedGlobal?.id || 'news_global' },
+        prisma.orm.public.MarketSnapshot.upsert({
+          conflictOn: { id: cachedGlobal?.id || 'news_global' },
           update: { payload: JSON.parse(JSON.stringify({ news: globalNews })), capturedAt: new Date() },
           create: { id: 'news_global', type: 'news_global', payload: JSON.parse(JSON.stringify({ news: globalNews })) },
         }).catch(() => {});

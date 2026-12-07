@@ -35,32 +35,32 @@ export async function GET(req: Request) {
       }
 
       case "rate-limits": {
-        const rateLimits = await prisma.rateLimitConfig.findMany({
-          orderBy: { updatedAt: 'desc' },
-          take: 100
-        });
+        const rateLimits = await prisma.orm.public.RateLimitConfig
+          .orderBy((r) => r.updatedAt.desc())
+          .limit(100)
+          .all();
         logHttpRequest('GET', url, 200, Date.now() - startTime, ip, userAgent);
         return NextResponse.json(rateLimits);
       }
 
       case "nse-logs": {
-        const nseLogs = await prisma.aPIRequestLog.findMany({
-          where: { isNSE: true },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          select: {
-            id: true,
-            requestId: true,
-            path: true,
-            method: true,
-            statusCode: true,
-            responseTime: true,
-            ipAddress: true,
-            userEmail: true,
-            createdAt: true,
-            isRateLimited: true
-          }
-        });
+        const nseLogs = await prisma.orm.public.APIRequestLog
+          .where({ isNSE: true })
+          .select(
+            "id",
+            "requestId",
+            "path",
+            "method",
+            "statusCode",
+            "responseTime",
+            "ipAddress",
+            "userEmail",
+            "createdAt",
+            "isRateLimited",
+          )
+          .orderBy((l) => l.createdAt.desc())
+          .limit(100)
+          .all();
         logHttpRequest('GET', url, 200, Date.now() - startTime, ip, userAgent);
         return NextResponse.json(nseLogs);
       }
@@ -266,23 +266,23 @@ export async function GET(req: Request) {
       }
 
       case "recent-requests": {
-        const recentRequests = await prisma.aPIRequestLog.findMany({
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          select: {
-            id: true,
-            requestId: true,
-            path: true,
-            method: true,
-            statusCode: true,
-            responseTime: true,
-            ipAddress: true,
-            userEmail: true,
-            createdAt: true,
-            isRateLimited: true,
-            isAnomaly: true
-          }
-        });
+        const recentRequests = await prisma.orm.public.APIRequestLog
+          .select(
+            "id",
+            "requestId",
+            "path",
+            "method",
+            "statusCode",
+            "responseTime",
+            "ipAddress",
+            "userEmail",
+            "createdAt",
+            "isRateLimited",
+            "isAnomaly",
+          )
+          .orderBy((l) => l.createdAt.desc())
+          .limit(100)
+          .all();
         logHttpRequest('GET', url, 200, Date.now() - startTime, ip, userAgent);
         return NextResponse.json(recentRequests);
       }

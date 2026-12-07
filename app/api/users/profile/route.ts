@@ -20,17 +20,10 @@ export async function PUT(req: Request) {
             updateData.password = await bcrypt.hash(password, 12);
         }
 
-        const user = await prisma.user.update({
-            where: { email: session.user.email },
-            data: updateData,
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                mobile: true,
-                role: true
-            }
-        });
+        const user = await prisma.orm.public.User
+            .where({ email: session.user.email })
+            .select("id", "name", "email", "mobile", "role")
+            .update(updateData);
 
         return NextResponse.json(user);
     } catch (error) {

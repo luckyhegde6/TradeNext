@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import type { InputJsonValue } from "@/lib/json-types";
 import logger from "@/lib/logger";
 
@@ -52,15 +52,13 @@ export async function createAlert(
 ): Promise<Alert> {
   logger.info({ msg: "Creating alert", userId, type, symbol });
 
-  const alert = await prisma.alert.create({
-    data: {
-      userId,
-      type,
-      symbol,
-      condition: condition as InputJsonValue,
-      triggered: false,
-      seen: false,
-    },
+  const alert = await db8.orm.public.Alert.create({
+    userId,
+    type,
+    symbol,
+    condition: condition as InputJsonValue,
+    triggered: false,
+    seen: false,
   });
 
   return {
@@ -77,10 +75,10 @@ export async function createAlert(
 }
 
 export async function getUserAlerts(userId: number): Promise<Alert[]> {
-  const alerts = await prisma.alert.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-  });
+  const alerts = await db8.orm.public.Alert
+    .where({ userId })
+    .orderBy((r) => r.createdAt.desc())
+    .all();
 
   return alerts.map((alert) => ({
     id: alert.id,
@@ -96,10 +94,10 @@ export async function getUserAlerts(userId: number): Promise<Alert[]> {
 }
 
 export async function getUnseenAlerts(userId: number): Promise<Alert[]> {
-  const alerts = await prisma.alert.findMany({
-    where: { userId, seen: false },
-    orderBy: { triggeredAt: "desc" },
-  });
+  const alerts = await db8.orm.public.Alert
+    .where({ userId, seen: false })
+    .orderBy((r) => r.triggeredAt.desc())
+    .all();
 
   return alerts.map((alert) => ({
     id: alert.id,
@@ -115,23 +113,21 @@ export async function getUnseenAlerts(userId: number): Promise<Alert[]> {
 }
 
 export async function markAlertSeen(alertId: string, userId: number): Promise<void> {
-  await prisma.alert.updateMany({
-    where: { id: alertId, userId },
-    data: { seen: true },
-  });
+  await db8.orm.public.Alert
+    .where({ id: alertId, userId })
+    .updateAndCount({ seen: true });
 }
 
 export async function markAllAlertsSeen(userId: number): Promise<void> {
-  await prisma.alert.updateMany({
-    where: { userId, seen: false },
-    data: { seen: true },
-  });
+  await db8.orm.public.Alert
+    .where({ userId, seen: false })
+    .updateAndCount({ seen: true });
 }
 
 export async function deleteAlert(alertId: string, userId: number): Promise<void> {
-  await prisma.alert.deleteMany({
-    where: { id: alertId, userId },
-  });
+  await db8.orm.public.Alert
+    .where({ id: alertId, userId })
+    .deleteAndCount();
 }
 
 export async function updateAlert(
@@ -143,18 +139,15 @@ export async function updateAlert(
 ): Promise<Alert> {
   logger.info({ msg: "Updating alert", alertId, userId, type, symbol });
 
-  const alert = await prisma.alert.updateMany({
-    where: { id: alertId, userId },
-    data: {
+  await db8.orm.public.Alert
+    .where({ id: alertId, userId })
+    .updateAndCount({
       type,
       symbol,
       condition: condition as InputJsonValue,
-    },
-  });
+    });
 
-  const updated = await prisma.alert.findUnique({
-    where: { id: alertId },
-  });
+  const updated = await db8.orm.public.Alert.first({ id: alertId });
 
   if (!updated) {
     throw new Error("Alert not found");
@@ -178,13 +171,11 @@ export async function triggerAlert(alertId: string): Promise<void> {
 
   const triggerTime = new Date();
   
-  const alert = await prisma.alert.update({
-    where: { id: alertId },
-    data: {
-      triggered: true,
-      triggeredAt: triggerTime,
-    },
+  const alert = await db8.orm.public.Alert.where({ id: alertId }).update({
+    triggered: true,
+    triggeredAt: triggerTime,
   });
+  if (!alert) throw new Error("Alert not found");
 
   // Create a notification record for the user
   if (alert.userId) {
@@ -192,14 +183,12 @@ export async function triggerAlert(alertId: string): Promise<void> {
     const message = getAlertMessage(alert.type, alert.symbol, alert.condition);
     const timeStr = triggerTime.toLocaleString();
 
-    await prisma.notification.create({
-      data: {
-        userId: alert.userId,
-        type: "alert_triggered",
-        title,
-        message: `${message} (Triggered: ${timeStr})`,
-        link: alert.symbol ? `/company/${alert.symbol}` : "/alerts",
-      },
+    await db8.orm.public.Notification.create({
+      userId: alert.userId,
+      type: "alert_triggered",
+      title,
+      message: `${message} (Triggered: ${timeStr})`,
+      link: alert.symbol ? `/company/${alert.symbol}` : "/alerts",
     });
   }
 }
@@ -267,15 +256,10 @@ export async function checkPriceAlerts(
   currentPrice: number,
   previousPrice: number
 ): Promise<void> {
-  const alerts = await prisma.alert.findMany({
-    where: {
-      symbol,
-      triggered: false,
-      type: {
-        in: ["price_above", "price_below", "price_jump"],
-      },
-    },
-  });
+  const alerts = await db8.orm.public.Alert
+    .where({ symbol, triggered: false })
+    .where((r) => r.type.in(["price_above", "price_below", "price_jump"]))
+    .all();
 
   const changePercent = ((currentPrice - previousPrice) / previousPrice) * 100;
 
@@ -303,13 +287,9 @@ export async function checkVolumeSpikeAlerts(
   currentVolume: bigint,
   averageVolume: number
 ): Promise<void> {
-  const alerts = await prisma.alert.findMany({
-    where: {
-      symbol,
-      triggered: false,
-      type: "volume_spike",
-    },
-  });
+  const alerts = await db8.orm.public.Alert
+    .where({ symbol, triggered: false, type: "volume_spike" })
+    .all();
 
   for (const alert of alerts) {
     const condition = alert.condition as unknown as AlertCondition;
@@ -327,13 +307,9 @@ export async function checkPortfolioValueAlerts(
   currentValue: number,
   previousValue: number
 ): Promise<void> {
-  const alerts = await prisma.alert.findMany({
-    where: {
-      userId,
-      triggered: false,
-      type: "portfolio_value",
-    },
-  });
+  const alerts = await db8.orm.public.Alert
+    .where({ userId, triggered: false, type: "portfolio_value" })
+    .all();
 
   const changePercent = ((currentValue - previousValue) / previousValue) * 100;
 
@@ -356,9 +332,9 @@ export async function checkPortfolioValueAlerts(
 }
 
 export async function getAlertCount(userId: number): Promise<number> {
-  return prisma.alert.count({
-    where: { userId, seen: false },
-  });
+  return (await db8.orm.public.Alert
+    .where({ userId, seen: false })
+    .aggregate((a) => ({ n: a.count() }))).n;
 }
 
 /**
@@ -369,15 +345,11 @@ export async function checkCorporateActionAlerts(): Promise<{ checked: number; t
   logger.info({ msg: "Checking corporate action alerts" });
 
   // Get all active corporate action alerts that are not triggered
-  const corpActionAlerts = await prisma.alert.findMany({
-    where: {
-      triggered: false,
-      symbol: { not: null },
-      type: {
-        in: ["dividend_alert", "bonus_alert", "split_alert", "rights_alert", "buyback_alert", "meeting_alert"],
-      },
-    },
-  });
+  const corpActionAlerts = await db8.orm.public.Alert
+    .where({ triggered: false })
+    .where((r) => r.symbol.isNotNull())
+    .where((r) => r.type.in(["dividend_alert", "bonus_alert", "split_alert", "rights_alert", "buyback_alert", "meeting_alert"]))
+    .all();
 
   if (corpActionAlerts.length === 0) {
     return { checked: 0, triggered: 0 };
@@ -388,12 +360,10 @@ export async function checkCorporateActionAlerts(): Promise<{ checked: number; t
 
   // Get upcoming corporate actions for these symbols (exDate in future)
   const now = new Date();
-  const corporateActions = await prisma.corporateAction.findMany({
-    where: {
-      symbol: { in: alertSymbols },
-      exDate: { gte: now },
-    },
-  });
+  const corporateActions = await db8.orm.public.CorporateAction
+    .where((r) => r.symbol.in(alertSymbols))
+    .where((r) => r.exDate.gte(now))
+    .all();
 
   if (corporateActions.length === 0) {
     return { checked: corpActionAlerts.length, triggered: 0 };
@@ -483,16 +453,13 @@ export async function checkCorporateActionAlerts(): Promise<{ checked: number; t
       await triggerAlert(alert.id);
       
       // Update alert with action details
-      await prisma.alert.update({
-        where: { id: alert.id },
-        data: {
-          condition: {
-            ...condition,
-            triggeredAction: triggeredAction.actionType,
-            exDate: triggeredAction.exDate?.toISOString(),
-            purpose: triggeredAction.subject,
-          } as any,
-        },
+      await db8.orm.public.Alert.where({ id: alert.id }).update({
+        condition: {
+          ...condition,
+          triggeredAction: triggeredAction.actionType,
+          exDate: triggeredAction.exDate?.toISOString(),
+          purpose: triggeredAction.subject,
+        } as any,
       });
       
       triggeredCount++;

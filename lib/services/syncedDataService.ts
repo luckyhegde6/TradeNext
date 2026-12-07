@@ -14,7 +14,7 @@
 // The MarketCache table (prisma.marketCache) is the persistent store, exactly
 // like lib/market-cache.ts — no new tables required.
 
-import prisma, { db8 } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import type { InputJsonValue } from "@/lib/json-types";
 import logger from "@/lib/logger";
 import cache from "@/lib/cache";
@@ -185,12 +185,8 @@ export async function getOrFetchSyncedData<T>(
     }
 
     try {
-      // Transitional: older Jest mocks provide only the Prisma-7 client; the
-      // real runtime always provides db8. Keep both paths until mocks migrate.
-      const marketCache8 = db8?.orm?.public?.MarketCache;
-      const existing = marketCache8
-        ? await marketCache8.first({ cacheKey })
-        : await prisma.marketCache.findUnique({ where: { cacheKey } });
+      const marketCache8 = db8.orm.public.MarketCache;
+      const existing = await marketCache8.first({ cacheKey });
       const unchanged =
         existing !== null && stableStringify(existing.data) === stableStringify(data);
 
@@ -209,12 +205,8 @@ export async function getOrFetchSyncedData<T>(
           syncError: null,
         };
         if (existing) {
-          if (marketCache8) {
-            await marketCache8.where({ id: existing.id }).update(payload);
-          } else {
-            await prisma.marketCache.update({ where: { id: existing.id }, data: payload });
-          }
-        } else if (marketCache8) {
+          await marketCache8.where({ id: existing.id }).update(payload);
+        } else {
           await marketCache8.create({
             cacheKey,
             dataType,
@@ -222,19 +214,6 @@ export async function getOrFetchSyncedData<T>(
             nseLastModified: null,
             marketStatus: "closed",
             ...payload,
-          });
-        } else {
-          await prisma.marketCache.upsert({
-            where: { cacheKey },
-            create: {
-              cacheKey,
-              dataType,
-              indexName: indexName || null,
-              nseLastModified: null,
-              marketStatus: "closed",
-              ...payload,
-            },
-            update: payload,
           });
         }
         logger.info({
@@ -281,9 +260,7 @@ export async function getOrFetchSyncedData<T>(
       row = mirrorReadMarketCache(cacheKey);
     } else {
       try {
-        row = db8?.orm?.public?.MarketCache
-          ? await db8.orm.public.MarketCache.first({ cacheKey })
-          : await prisma.marketCache.findUnique({ where: { cacheKey } });
+        row = await db8.orm.public.MarketCache.first({ cacheKey });
       } catch (dbError) {
         if (!isDbUnavailableError(dbError)) throw dbError;
         logger.warn({

@@ -670,18 +670,16 @@ export async function POST(req: Request) {
       }));
 
       // Create task record in Prisma (and seed mirror best-effort) so it appears in workers/tasks.
-      const task = await prisma.workerTask.create({
-        data: {
-          name: "Deploy prep (synchronous in-request)",
-          taskType: "deploy_prep",
-          taskCategory: "regular",
-          triggeredBy: "admin",
-          priority: 10,
-          status: "running",
-          startedAt: now,
-          payload: { reason: "admin_deploy_prep", triggeredBy: "admin", synchronous: true } as any,
-          createdBy: session.user.id ? parseInt(session.user.id) : null,
-        },
+      const task = await prisma.orm.public.WorkerTask.create({
+        name: "Deploy prep (synchronous in-request)",
+        taskType: "deploy_prep",
+        taskCategory: "regular",
+        triggeredBy: "admin",
+        priority: 10,
+        status: "running",
+        startedAt: now,
+        payload: { reason: "admin_deploy_prep", triggeredBy: "admin", synchronous: true } as any,
+        createdBy: session.user.id ? parseInt(session.user.id) : null,
       });
       taskId = task.id;
       try {
@@ -700,8 +698,8 @@ export async function POST(req: Request) {
         /* non-fatal mirror seed */
       }
       try {
-        await prisma.taskEvent.create({
-          data: { taskId: task.id, eventType: "task_started", message: "Deploy prep started (synchronous in-request)", metadata: { action: "deploy_prep" } as any },
+        await prisma.orm.public.TaskEvent.create({
+          taskId: task.id, eventType: "task_started", message: "Deploy prep started (synchronous in-request)", metadata: { action: "deploy_prep" } as any,
         });
       } catch { /* non-fatal */ }
 
@@ -750,19 +748,16 @@ export async function POST(req: Request) {
         sqlite: health.sqlite,
       };
 
-      await prisma.workerTask.update({
-        where: { id: task.id },
-        data: {
-          status: "completed",
-          result: result as any,
-          completedAt: new Date(),
-          error: null,
-        },
+      await prisma.orm.public.WorkerTask.where({ id: task.id }).update({
+        status: "completed",
+        result: result as any,
+        completedAt: new Date(),
+        error: null,
       });
       try {
         sqliteBefore?.upsertWorkerTask?.({ id: task.id, name: task.name, taskType: task.taskType, priority: task.priority, status: "completed", createdAt: task.createdAt, payload: task.payload, assignedTo: null, cronJobId: null } as any);
-        await prisma.taskEvent.create({
-          data: { taskId: task.id, eventType: "task_completed", message: "Deploy prep completed (synchronous in-request)", metadata: { rowsFlushed } as any },
+        await prisma.orm.public.TaskEvent.create({
+          taskId: task.id, eventType: "task_completed", message: "Deploy prep completed (synchronous in-request)", metadata: { rowsFlushed } as any,
         });
       } catch { /* non-fatal */ }
 
@@ -787,12 +782,11 @@ export async function POST(req: Request) {
       const detail = err instanceof Error ? err.message : String(err);
       if (taskId) {
         try {
-          await prisma.workerTask.update({
-            where: { id: taskId },
-            data: { status: "failed", error: detail, completedAt: new Date() },
+          await prisma.orm.public.WorkerTask.where({ id: taskId }).update({
+            status: "failed", error: detail, completedAt: new Date(),
           });
-          await prisma.taskEvent.create({
-            data: { taskId, eventType: "task_failed", message: "Deploy prep failed (synchronous in-request)", metadata: { error: detail } as any },
+          await prisma.orm.public.TaskEvent.create({
+            taskId, eventType: "task_failed", message: "Deploy prep failed (synchronous in-request)", metadata: { error: detail } as any,
           }).catch(() => {});
         } catch { /* non-fatal */ }
       }

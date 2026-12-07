@@ -58,26 +58,19 @@ export async function POST(req: Request) {
     const body = await req.json();
     const validated = heartbeatSchema.parse(body);
 
-    const worker = await prisma.workerStatus.upsert({
-      where: { workerId: validated.workerId },
-      create: {
-        workerId: validated.workerId,
-        workerName: validated.workerName,
-        status: validated.status,
-        currentTaskId: validated.currentTaskId,
-        cpuUsage: validated.cpuUsage,
-        memoryUsage: validated.memoryUsage,
-        lastHeartbeat: new Date(),
-      },
-      update: {
-        workerName: validated.workerName,
-        status: validated.status,
-        currentTaskId: validated.currentTaskId,
-        cpuUsage: validated.cpuUsage,
-        memoryUsage: validated.memoryUsage,
-        lastHeartbeat: new Date(),
-      },
-    });
+    const heartbeat = {
+      workerName: validated.workerName,
+      status: validated.status,
+      currentTaskId: validated.currentTaskId,
+      cpuUsage: validated.cpuUsage,
+      memoryUsage: validated.memoryUsage,
+      lastHeartbeat: new Date(),
+    };
+    // workerId is a unique index (not a unique constraint), so upsert
+    // conflictOn cannot target it: update-or-create keeps the same behavior.
+    const worker =
+      (await prisma.orm.public.WorkerStatus.where({ workerId: validated.workerId }).update(heartbeat)) ??
+      (await prisma.orm.public.WorkerStatus.create({ workerId: validated.workerId, ...heartbeat }));
 
     return NextResponse.json(worker);
   } catch (error) {
@@ -108,10 +101,10 @@ export async function GET(req: Request) {
     const take = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 1000) : 200;
 
     try {
-      const workers = await prisma.workerStatus.findMany({
-        orderBy: { lastHeartbeat: "desc" },
-        take,
-      });
+      const workers = await prisma.orm.public.WorkerStatus
+        .orderBy((w) => w.lastHeartbeat.desc())
+        .limit(take)
+        .all();
       return NextResponse.json(filterWorkers(workers, includeOffline));
     } catch (error) {
       if (!isDbUnavailableError(error)) throw error;

@@ -28,6 +28,7 @@
 
 import { randomUUID } from "crypto";
 import { getSqliteFallback, getSqlitePriceRange } from "@/lib/sqlite";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { staticCache } from "@/lib/cache";
 import { createAuditLog } from "@/lib/audit";
@@ -603,18 +604,19 @@ async function fetchRecentCloses(
 
   const bySymbol = new Map<string, number[]>();
   try {
-    const prisma = (await import("@/lib/prisma")).default;
-    const rows = await prisma.$queryRaw<{ ticker: string; close: number }[]>`
-      SELECT ticker, close::float8 AS close
+    const prisma = (await import("@/lib/prisma")).db8;
+    const rows = await dynamicRawQuery<{ ticker: string; close: number }>(
+      `SELECT ticker, close::float8 AS close
       FROM (
         SELECT ticker, close, "tradeDate",
                ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY "tradeDate" DESC) AS rn
         FROM daily_prices
-        WHERE ticker = ANY(${symbols.map((s) => s.toUpperCase())}::text[])
+        WHERE ticker = ANY($1::text[])
       ) t
       WHERE t.rn <= 25
-      ORDER BY t.ticker, t."tradeDate" ASC
-    `;
+      ORDER BY t.ticker, t."tradeDate" ASC`,
+      [symbols.map((s) => s.toUpperCase())],
+    );
 
     for (const row of rows) {
       const list = bySymbol.get(row.ticker) ?? [];
@@ -1456,10 +1458,10 @@ export async function getSwingRecommendations(
     if (!forceRefresh && jobs.length === 0) {
       let prismaRow: Record<string, unknown> | null = null;
       try {
-        const prisma = (await import("@/lib/prisma")).default;
-        prismaRow = (await prisma.swingAnalysisJob.findFirst({
-          orderBy: { createdAt: "desc" },
-        })) as Record<string, unknown> | null;
+        const prisma = (await import("@/lib/prisma")).db8;
+        prismaRow = (await prisma.orm.public.SwingAnalysisJob
+          .orderBy((r) => r.createdAt.desc())
+          .first()) as Record<string, unknown> | null;
       } catch (e) {
         logger.warn({
           msg: "Swing Prisma fallback lookup failed — proceeding with fresh run",

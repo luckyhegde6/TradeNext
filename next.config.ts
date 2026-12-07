@@ -64,14 +64,11 @@ const nextConfig: NextConfig = {
     // production while working in dev/tests. Keep it external so the WASM
     // is resolvable from node_modules/sql.js/dist on the runtime server.
     'sql.js',
-    // Deploy fix (function bundles >250MB): keep the Prisma client + CLI out
+    // Deploy fix (function bundles >250MB): keep the Prisma CLI + runtime out
     // of server bundles. NOTE: Next 16 key is `serverExternalPackages`, NOT
     // `experimental.serverComponentsExternalPackages`.
     'prisma',
-    '@prisma/client',
-    '.prisma/client',
-    '@prisma/engines',
-    '@prisma/extension-accelerate'
+    '@prisma/orm-postgres'
   ],
   // Ensure proper headers for production
   async headers() {

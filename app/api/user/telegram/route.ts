@@ -7,7 +7,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -23,10 +23,9 @@ export async function GET() {
     }
     const userId = Number(session.user.id);
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { telegramChatId: true, telegramVerified: true },
-    });
+    const user = await db8.orm.public.User
+      .select("telegramChatId", "telegramVerified")
+      .first({ id: userId });
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -85,12 +84,10 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if chat ID is already used by another user
-    const existing = await prisma.user.findFirst({
-      where: {
-        telegramChatId: trimmedChatId,
-        id: { not: userId },
-      },
-    });
+    const existing = await db8.orm.public.User
+      .where({ telegramChatId: trimmedChatId })
+      .where((u) => u.id.neq(userId))
+      .first();
     if (existing) {
       return NextResponse.json(
         { error: "This Telegram chat ID is already registered by another user." },
@@ -99,12 +96,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Update user
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        telegramChatId: trimmedChatId,
-        telegramVerified: false, // Reset verification on change
-      },
+    await db8.orm.public.User.where({ id: userId }).update({
+      telegramChatId: trimmedChatId,
+      telegramVerified: false, // Reset verification on change
     });
 
     logger.info({ msg: "User registered Telegram chat ID", userId, chatId: trimmedChatId });
@@ -132,12 +126,9 @@ export async function DELETE() {
     }
     const userId = Number(session.user.id);
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        telegramChatId: null,
-        telegramVerified: false,
-      },
+    await db8.orm.public.User.where({ id: userId }).update({
+      telegramChatId: null,
+      telegramVerified: false,
     });
 
     logger.info({ msg: "User removed Telegram subscription", userId });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { sendEmailAlert, buildAlertEmailHtml, type EmailConfig } from "@/lib/alerts/delivery/email";
 import { sendWebhookAlert, type WebhookConfig } from "@/lib/alerts/delivery/webhook";
@@ -22,9 +22,7 @@ export async function POST(
     const userId = parseInt(session.user.id);
     const { id } = await params;
 
-    const channel = await prisma.alertChannel.findFirst({
-      where: { id, userId },
-    });
+    const channel = await db8.orm.public.AlertChannel.where({ id, userId }).first();
     if (!channel) {
       return NextResponse.json({ error: "Channel not found" }, { status: 404 });
     }

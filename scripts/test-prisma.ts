@@ -1,28 +1,17 @@
-
-import { PrismaClient } from '@prisma/client';
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { db8 } from "../lib/prisma";
+import { closeDb } from "./close-db";
 
 async function main() {
-    console.log('Importing dependencies...');
-    try {
-        const connectionString = process.env.DATABASE_URL;
-        const pool = new Pool({ connectionString });
-        const adapter = new PrismaPg(pool);
-
-        console.log('Instantiating PrismaClient with adapter...');
-        const prisma = new PrismaClient({ adapter });
-
-        console.log('Connecting...');
-        await prisma.$connect();
-        console.log('Connected to database successfully');
-
-        await prisma.$disconnect();
-        console.log('Disconnected');
-    } catch (e) {
-        console.error('Error:', e);
-        process.exit(1);
-    }
+  console.log("Checking the shared Prisma 8 runtime...");
+  try {
+    const users = await db8.orm.public.User.aggregate((a) => ({ n: a.count() }));
+    console.log("Connected to database successfully", users);
+  } catch (e) {
+    console.error("Error:", e);
+    process.exitCode = 1;
+  } finally {
+    await closeDb();
+  }
 }
 
 main();

@@ -44,9 +44,9 @@ const seedSecret = (name: string, metadata: any) => {
 
 const findRec = (name: string) => mockSecretStore.find((r) => r.name === name);
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     secret: {
       findFirst: jest.fn(async ({ where }: { where: { name: string } }) => {
         const rec = mockSecretStore.find((r) => r.name === where.name);
@@ -75,8 +75,9 @@ jest.mock("@/lib/prisma", () => ({
         return rec;
       }),
     },
-  },
-}));
+  });
+  return { __esModule: true, default: mock, db8: mock };
+});
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/logger", () => ({
   __esModule: true,

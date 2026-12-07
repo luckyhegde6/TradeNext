@@ -177,15 +177,13 @@ async function computeBeta(
 ): Promise<number | null> {
   try {
     // Fetch NIFTY 50 daily closes for the same period
-    const indexData = await prisma.indexClose.findMany({
-      where: {
-        indexName: "NIFTY 50",
-        asOf: { gte: new Date(startDate) },
-        close: { not: null },
-      },
-      orderBy: { asOf: "asc" },
-      select: { asOf: true, close: true },
-    });
+    const indexData = await prisma.orm.public.IndexClose
+      .where({ indexName: "NIFTY 50" })
+      .where((r) => r.asOf.gte(new Date(startDate)))
+      .where((r) => r.close.isNotNull())
+      .select("asOf", "close")
+      .orderBy((r) => r.asOf.asc())
+      .all();
 
     if (indexData.length < portfolioDailyReturns.length + 1) {
       return null; // not enough index data

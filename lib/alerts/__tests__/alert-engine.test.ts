@@ -1,3 +1,9 @@
+// The ORM combinators package is ESM-only, which Jest's CJS runtime cannot
+// require; the alert engine only needs the combinator to compose predicates.
+jest.mock("@prisma/orm-postgres/orm-client", () => ({
+  or: jest.fn((...conditions: unknown[]) => conditions),
+}));
+
 import { evaluateAlertRule } from "../alert-engine";
 import type { FilterGroup } from "@/lib/screener/condition-tree";
 

@@ -1,6 +1,6 @@
 // lib/__tests__/prismaRuntime.test.ts
 //
-// Singleton parity for the transitional Prisma 7 + Prisma 8 runtime module.
+// Singleton wiring for the Prisma 8 runtime module.
 // The Prisma 8 runtime packages are ESM-only and Jest runs CJS, so the client
 // factories are mocked; the module's own singleton wiring is what is exercised.
 
@@ -11,20 +11,6 @@ jest.mock("@prisma/orm-postgres/runtime", () => ({
 jest.mock("@prisma/orm-postgres/static", () => ({
   contractFromJson: jest.fn(() => ({ mockContract: true })),
 }));
-jest.mock("@prisma/extension-accelerate", () => ({
-  withAccelerate: () => () => ({}),
-}));
-jest.mock("@prisma/adapter-pg", () => ({
-  PrismaPg: class PrismaPgMock {},
-}));
-jest.mock("@prisma/client", () => {
-  class PrismaClientMock {
-    $extends() {
-      return this;
-    }
-  }
-  return { PrismaClient: PrismaClientMock };
-});
 
 describe("lib/prisma singletons", () => {
   it("aliases point at the same instances", () => {

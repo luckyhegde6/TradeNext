@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 export type MetricType = 'ai_response_time' | 'screener_duration' | 'delivery_rate' | 'db_query_time' | 'uptime';
@@ -32,15 +32,13 @@ export interface MetricPoint {
 
 export async function recordMetric(metric: HealthMetric): Promise<void> {
   try {
-    await prisma.systemHealthLog.create({
-      data: {
-        metricType: metric.metricType,
-        metricName: metric.metricName,
-        value: metric.value,
-        unit: metric.unit,
-        source: metric.source,
-        metadata: (metric.metadata || {}) as unknown as Record<string, string>,
-      },
+    await db8.orm.public.SystemHealthLog.create({
+      metricType: metric.metricType,
+      metricName: metric.metricName,
+      value: metric.value,
+      unit: metric.unit,
+      source: metric.source,
+      metadata: (metric.metadata || {}) as unknown as Record<string, string>,
     });
   } catch (error) {
     logger.error({ msg: "Failed to record health metric", error: error instanceof Error ? error.message : String(error), metricType: metric.metricType, metricName: metric.metricName });
@@ -133,12 +131,10 @@ export async function getHealthSummary(options: {
   const alerts: string[] = [];
 
   try {
-    const where: Record<string, unknown> = {
-      createdAt: { gte: since },
-    };
-    if (options.source) where.source = options.source;
+    let query = db8.orm.public.SystemHealthLog.where((m) => m.createdAt.gte(since));
+    if (options.source) query = query.where({ source: options.source });
 
-    const recentMetrics = await prisma.systemHealthLog.findMany({ where });
+    const recentMetrics = await query.all();
 
     let totalAiResponse = 0;
     let aiCount = 0;
@@ -247,16 +243,12 @@ export async function getMetricHistory(
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
 
   try {
-    const where: Record<string, unknown> = {
-      metricType,
-      createdAt: { gte: since },
-    };
-    if (options.source) where.source = options.source;
+    let query = db8.orm.public.SystemHealthLog
+      .where({ metricType })
+      .where((m) => m.createdAt.gte(since));
+    if (options.source) query = query.where({ source: options.source });
 
-    const metrics = await prisma.systemHealthLog.findMany({
-      where,
-      orderBy: { createdAt: 'asc' },
-    });
+    const metrics = await query.orderBy((m) => m.createdAt.asc()).all();
 
     const bucketMinutes = options.bucketMinutes ?? 30;
     const bucketMs = bucketMinutes * 60 * 1000;

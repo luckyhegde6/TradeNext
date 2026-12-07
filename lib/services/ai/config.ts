@@ -158,8 +158,8 @@ export async function loadConfig(): Promise<AIConfig> {
   const envConfig = getDefaultConfig();
   try {
     // Lazy import keeps this module Prisma-free at top level (client-safe).
-    const { default: prisma } = await import("@/lib/prisma");
-    const stored = await prisma.secret.findFirst({ where: { name: "ai_config" } });
+    const { db8 } = await import("@/lib/prisma");
+    const stored = await db8.orm.public.Secret.where({ name: "ai_config" }).first();
     if (stored?.metadata && typeof stored.metadata === "object") {
       const db = stored.metadata as Record<string, unknown>;
       return {

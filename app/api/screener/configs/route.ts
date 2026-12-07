@@ -18,22 +18,11 @@ export async function GET() {
 
     const userId = typeof session.user.id === 'string' ? parseInt(session.user.id) : session.user.id;
 
-    const configs = await prisma.scanConfig.findMany({
-      where: { userId },
-      orderBy: { updatedAt: "desc" },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        isPublic: true,
-        schedule: true,
-        lastRunAt: true,
-        runCount: true,
-        createdAt: true,
-        updatedAt: true,
-        // Exclude filters/columns for list view (load individually)
-      },
-    });
+    const configs = await prisma.orm.public.ScanConfig
+      .where({ userId })
+      .select('id', 'name', 'description', 'isPublic', 'schedule', 'lastRunAt', 'runCount', 'createdAt', 'updatedAt')
+      .orderBy((c) => c.updatedAt.desc())
+      .all();
 
     return NextResponse.json(configs);
   } catch (error) {
@@ -66,16 +55,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Filter must have at least one condition" }, { status: 400 });
     }
 
-    const config = await prisma.scanConfig.create({
-      data: {
-        userId,
-        name: body.name,
-        description: body.description || null,
-        filters: body.filters,
-        columns: body.columns || null,
-        schedule: body.schedule || null,
-        isPublic: body.isPublic || false,
-      },
+    const config = await prisma.orm.public.ScanConfig.create({
+      userId,
+      name: body.name,
+      description: body.description || null,
+      filters: body.filters,
+      columns: body.columns || null,
+      schedule: body.schedule || null,
+      isPublic: body.isPublic || false,
     });
 
     logger.info({ msg: "Scan config created", configId: config.id, userId, name: config.name });

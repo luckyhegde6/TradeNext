@@ -21,23 +21,20 @@ export async function GET(req: NextRequest) {
     const type = url.searchParams.get("type");
     const includeSecrets = url.searchParams.get("includeSecrets") === "true";
 
-    const where: any = {};
-    if (userId) where.userId = parseInt(userId);
-    if (type) where.type = type;
+    let query = prisma.orm.public.AlertChannel;
+    if (userId) query = query.where({ userId: parseInt(userId) });
+    if (type) query = query.where({ type });
 
-    const channels = await prisma.alertChannel.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-    });
+    const channels = await query.orderBy((c) => c.createdAt.desc()).all();
 
     // If includeSecrets, resolve secrets referenced in config
     if (includeSecrets) {
       for (const ch of channels) {
         const config = typeof ch.config === "string" ? JSON.parse(ch.config) : ch.config;
         if (config.secretRefs) {
-          const secrets = await prisma.secret.findMany({
-            where: { id: { in: config.secretRefs } },
-          });
+          const secrets = await prisma.orm.public.Secret
+            .where((s) => s.id.in(config.secretRefs))
+            .all();
           (config as any)._resolvedSecrets = secrets.map((s) => ({
             id: s.id,
             name: s.name,
@@ -89,14 +86,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const channel = await prisma.alertChannel.create({
-      data: {
-        userId: 0, // system-wide
-        type,
-        name,
-        config,
-        isActive: isActive !== false,
-      },
+    const channel = await prisma.orm.public.AlertChannel.create({
+      userId: 0, // system-wide
+      type,
+      name,
+      config,
+      isActive: isActive !== false,
     });
 
     logger.info({
@@ -139,10 +134,7 @@ export async function PUT(req: NextRequest) {
     if (body.config) data.config = body.config;
     if (body.type) data.type = body.type;
 
-    const channel = await prisma.alertChannel.update({
-      where: { id },
-      data,
-    });
+    const channel = await prisma.orm.public.AlertChannel.where({ id }).update(data);
 
     logger.info({ msg: "Admin: Alert channel updated", channelId: id });
     return NextResponse.json(channel);
@@ -171,7 +163,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "id query param is required" }, { status: 400 });
     }
 
-    await prisma.alertChannel.delete({ where: { id } });
+    await prisma.orm.public.AlertChannel.where({ id }).delete();
 
     logger.info({ msg: "Admin: Alert channel deleted", channelId: id });
     return NextResponse.json({ success: true });

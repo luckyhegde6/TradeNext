@@ -33,7 +33,8 @@ jest.mock("@/lib/db-utils", () => ({
 }));
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     workerTask: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -53,10 +54,13 @@ jest.mock("@/lib/prisma", () => {
     },
     workerStatus: {
       upsert: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
       findMany: jest.fn(),
     },
-  };
-  return { __esModule: true, default: mock };
+  });
+  return { __esModule: true, default: mock, db8: mock };
 });
 
 jest.mock("@/lib/services/worker/worker-service", () => ({
@@ -685,21 +689,21 @@ describe("pollAndExecute", () => {
       }),
     });
 
-    // Immediate busy heartbeat at claim + idle heartbeat in finally = 2 upserts.
-    expect(prisma.workerStatus.upsert).toHaveBeenCalledTimes(2);
-    const firstHeartbeat = (prisma.workerStatus.upsert as jest.Mock).mock.calls[0][0];
-    expect(firstHeartbeat.create.currentTaskId).toBe("task-1");
-    expect(firstHeartbeat.create.status).toBe("busy");
-    const idleHeartbeat = (prisma.workerStatus.upsert as jest.Mock).mock.calls[1][0];
-    expect(idleHeartbeat.create.currentTaskId).toBeNull();
-    expect(idleHeartbeat.create.status).toBe("idle");
+    // Immediate busy heartbeat at claim + idle heartbeat in finally = 2 writes.
+    expect(prisma.workerStatus.create).toHaveBeenCalledTimes(2);
+    const firstHeartbeat = (prisma.workerStatus.create as jest.Mock).mock.calls[0][0];
+    expect(firstHeartbeat.data.currentTaskId).toBe("task-1");
+    expect(firstHeartbeat.data.status).toBe("busy");
+    const idleHeartbeat = (prisma.workerStatus.create as jest.Mock).mock.calls[1][0];
+    expect(idleHeartbeat.data.currentTaskId).toBeNull();
+    expect(idleHeartbeat.data.status).toBe("idle");
   });
 
   it("skips execution when another worker wins the atomic claim (count 0)", async () => {
     prisma.workerTask.updateMany.mockResolvedValue({ count: 0 });
     await pollAndExecute();
     expect(mockExecuteTask).not.toHaveBeenCalled();
-    expect(prisma.workerStatus.upsert).not.toHaveBeenCalled();
+    expect(prisma.workerStatus.create).not.toHaveBeenCalled();
     expect(prisma.workerTask.update).not.toHaveBeenCalled();
   });
 
@@ -708,7 +712,7 @@ describe("pollAndExecute", () => {
     await pollAndExecute();
     expect(prisma.workerTask.updateMany).not.toHaveBeenCalled();
     expect(mockExecuteTask).not.toHaveBeenCalled();
-    expect(prisma.workerStatus.upsert).not.toHaveBeenCalled();
+    expect(prisma.workerStatus.create).not.toHaveBeenCalled();
   });
 
   it("no-ops entirely when the plan-limit breaker is OPEN", async () => {
@@ -716,7 +720,7 @@ describe("pollAndExecute", () => {
     await pollAndExecute();
     expect(prisma.workerTask.findFirst).not.toHaveBeenCalled();
     expect(prisma.workerTask.updateMany).not.toHaveBeenCalled();
-    expect(prisma.workerStatus.upsert).not.toHaveBeenCalled();
+    expect(prisma.workerStatus.create).not.toHaveBeenCalled();
     expect(mockExecuteTask).not.toHaveBeenCalled();
   });
 
@@ -750,13 +754,13 @@ describe("pollAndExecute", () => {
     await flushMicrotasks(20);
 
     // Immediate busy heartbeat + 2 interval ticks (no idle yet — task running).
-    expect(prisma.workerStatus.upsert).toHaveBeenCalledTimes(3);
+    expect(prisma.workerStatus.create).toHaveBeenCalledTimes(3);
 
     resolveExecute({ success: true, result: { x: 1 } });
     await pollPromise;
 
     // + idle heartbeat in finally; the interval stops after the task ends.
-    expect(prisma.workerStatus.upsert).toHaveBeenCalledTimes(4);
+    expect(prisma.workerStatus.create).toHaveBeenCalledTimes(4);
     expect(prisma.workerTask.update).toHaveBeenCalledWith({
       where: { id: "task-1" },
       data: expect.objectContaining({ status: "completed" }),

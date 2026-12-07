@@ -14,23 +14,20 @@ export async function POST(req: Request) {
         const { portfolioId, type, amount, date, notes } = body;
 
         // Verify ownership
-        const portfolio = await prisma.portfolio.findUnique({
-            where: { id: portfolioId },
-            select: { userId: true }
-        });
+        const portfolio = await prisma.orm.public.Portfolio
+            .select('userId')
+            .first({ id: portfolioId });
 
         if (!portfolio || (portfolio.userId !== Number(session.user.id) && session.user.role !== 'admin')) {
             return NextResponse.json({ error: "Portfolio not found or access denied" }, { status: 403 });
         }
 
-        const fundTransaction = await prisma.fundTransaction.create({
-            data: {
-                portfolioId,
-                type,
-                amount,
-                date,
-                notes
-            }
+        const fundTransaction = await prisma.orm.public.FundTransaction.create({
+            portfolioId,
+            type,
+            amount: String(amount),
+            date: date ? new Date(date) : undefined,
+            notes
         });
 
         await createAuditLog({
