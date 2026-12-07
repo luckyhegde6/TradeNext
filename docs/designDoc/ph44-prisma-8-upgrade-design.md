@@ -1,29 +1,28 @@
-# Prisma-8 Transitional Runtime & Shared DB Guard (Spec 44 / Plan 44) (v3.64.0 draft)
+# Prisma 8 Runtime & Shared DB Guard (Spec 44 / Plan 44) (v3.64.2 draft)
 
-> **Executive summary.** TradeNext on branch `feature/prisma-8-upgrade` moves from a single
-> Prisma 7 runtime toward a **transitional dual runtime** (Plan 44, phases 1–3 in progress).
+> **Executive summary.** TradeNext on branch `feature/prisma-8-upgrade` runs on **Prisma 8 only**
+> in the codebase (Plan 44 phases 1–3 complete locally; production cutover pending).
 > A native Prisma-8 contract source `prisma/contract.prisma` + `prisma.config.ts`
-> (`definePrismaConfig`/`ormConfig`, `contract` + `migrations.dir` + `output`) replaces
-> `prisma7Schema(...)`. `prisma contract emit` produces `prisma/generated/contract.{json,d.ts}`.
-> `lib/prisma.ts` keeps the Prisma 7 client (`prisma`/`db`, `@prisma/client@^7.10.1`,
-> `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation`, `$extends`
-> `$allOperations`) **and** adds a Prisma 8 core (`prisma8`/`db8`, `@prisma/orm-postgres@^8.0.0-rc.24`,
-> CLI `prisma@^8.0.0-rc.34`, `postgres({contract, pg, middleware, log})`, `contractFromJson`).
+> (`definePrismaConfig`/`ormConfig`, `contract` + `migrations.dir` + `output`) is canonical;
+> `prisma contract emit` produces `prisma/generated/contract.{json,d.ts}`.
+> `lib/prisma.ts` exposes ONE runtime (`prisma`/`db`/default = `db8`,
+> `@prisma/orm-postgres@^8.0.0-rc.24`, CLI `prisma@^8.0.0-rc.34`,
+> `postgres({contract, pg, middleware, log})`, `contractFromJson`). The Prisma 7 packages
+> (`@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`,
+> `@prisma/instrumentation`) are removed.
 > Cross-cutting resilience (IST ops counting, `DB_WRITE_BUDGET`, plan-limit breaker `P6003`/
-> `hold on your account`/`planLimitReached`, `PlanLimitOpenError`, per-query timeout
-> `PRISMA_QUERY_TIMEOUT_MS`, error classification, `P2002`→`23505`, query logging, breaker
-> recovery, URL selection) is extracted to a **Prisma-free shared `lib/db-guard.ts`** so both
-> runtimes cannot drift. A reviewed Prisma 8 raw lane `lib/db-raw.ts` and `lib/json-types.ts`
-> are added. Prisma 8 migrations use `prisma migrations/app/*` + `prisma/migrations/snapshots/*`
+> `hold on your account`/`planLimitReached`, `PlanLimitOpenError`, per-query timeout,
+> error classification, benign unique conflicts, query logging, URL selection) lives in the
+> **Prisma-free shared `lib/db-guard.ts`**. The reviewed raw lane `lib/db-raw.ts` and
+> `lib/json-types.ts` are used by the call sites. Prisma 8 migrations use
+> `prisma/migrations/app/*` + `prisma/migrations/snapshots/*`
 > (`db sign` / `migration plan` / `db migrate` / `db verify`); no `prisma generate`, no
 > `prisma migrate deploy`, no `prisma db push`, no `prisma validate`, no `prisma db migrate`
-> on Netlify. **Not pure Prisma 8; not production-cutover; not tested in this doc pass.**
-> Prisma-7 `prisma/schema.prisma` retained; `lib/sqlite.ts` sql.js mirror unaffected.
-> Call-site migration (Phase 3) is partial (e.g. `lib/services/syncedDataService.ts`,
-> `lib/services/intelligence/cache.ts`, `lib/services/accelerateProbe.ts`,
-> `lib/services/dividendCalendarService.ts`, `lib/services/leader.ts`,
-> `lib/services/historicalPriceSyncService.ts`, `lib/services/chartinkScreenerService.ts`,
-> `lib/services/alertService.ts`, `lib/index-service.ts`, `lib/db-utils.ts`).
+> on Netlify. **Not production-cutover.** `prisma/schema.prisma` is a legacy reference;
+> `lib/sqlite.ts` sql.js mirror runs on the Prisma 8 surface.
+> Every call site is ported (API routes, server components, services, SQLite mirror/push sinks,
+> scripts, `prisma/seed.ts`); local Docker PG16 verification: tsc clean, Jest 139/139, lint
+> 0 errors, quickbuild 198/198, `db verify` pass, `migration status` up to date.
 > See `.agents/specs/44-prisma-8-upgrade.md`, `.agents/plans/44-prisma-8-upgrade.md`,
 > `.agents/docs/prisma-8-upgrade.md`, `.agents/docs/prisma-8-call-site-migration.md`,
 > `.agents/skills/prisma-8/`, `.agents/changelog/versions-v3.64.md`.

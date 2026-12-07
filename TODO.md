@@ -511,8 +511,9 @@ All implementations must follow:
 # Setup
 npm install
 npm run db:up
-npx prisma migrate dev
-npx prisma db seed
+npx prisma contract emit
+npx prisma db migrate
+npm run seed
 
 # Development
 npm run dev

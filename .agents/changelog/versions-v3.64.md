@@ -43,6 +43,17 @@ Per `.agents/docs/prisma-8-call-site-migration.md`, `.agents/master-todo.md` (`#
 
 - Full pure Prisma 8; remove Prisma 7 packages; no production cutover; no `prisma db migrate` on Netlify; no prod DB; no `.env*`; no `DATABASE_URL`/`DIRECT_URL` read; no `prisma db update` prod; no reset/drop; no `prisma contract emit`/`db sign`/`migration plan`/`db migrate`/`db verify` re-run in this doc pass; no tested full matrix; no package change; no schema change; no API/UI change; no commit/push/PR/merge/deploy; no auto git; no `experimental.subagent_depth`. Claims in `.agents/docs/prisma-8-upgrade.md` §11 / `.agents/master-todo.md` streams are not re-verified by this doc-writer pass.
 
+## v3.64.3 (draft) — durable serverless worker/cron + swing auto-generation (2026-12-07)
+
+Branch `feature/prisma-8-upgrade`. Local build verified; **deploy is user-controlled**.
+
+- **Production diagnosis (read-only, user-approved, via Prisma-Remote MCP):** every system cron row is active but system tasks are reaped with "pending past 60 min without being claimed" (the in-process daemon does not survive Netlify suspension). Last successful performance check 2026-11-30T17:26Z; 1635 active trackers with `lastCheckedAt` ≤ 2026-12-04; last swing job 2026-09-07; outbound telegram: 5 rows ever (newest failed 2026-12-04); `google_sheets_config` has **no row** (sync not configured).
+- **Durable execution restored** (Spec 42 chain, removed in v3.60.0): `netlify/functions/worker-dispatch.mjs` (scheduled `*/5 * * * *`, fixed envelope, sanitized response) → `netlify/functions/worker-runner-background.mts` (POST-only, constant-time bearer `WORKER_DISPATCH_SECRET`, 4 KB cap, strict zod envelope, 13-minute budget) → `lib/services/worker/netlify-runner.ts` runner (Prisma 8 port: shared lease, cron tick, one atomic pending→running claim, conservative per-task-type budget, deferral). `netlify/functions/package.json` restored.
+- **`WORKER_DISPATCH_SECRET`** set in Netlify env (functions scope, secret; generated in place, never printed).
+- **Function size:** `worker-runner-background.zip` was **608 MB** (NFT traced the whole repo via `lib/sqlite.ts` wasm probes and logs dirs). `[functions."worker-runner-background"] included_files = ["!.next/**","!logs/**","!worker_logs/**","!.env","!**/*.map"]` → **38 MB**; all 4 functions < 250 MB.
+- **Swing auto-generation** (user decision: run automatically): `isSwingAutoDue(now, latestJobCreatedAt)` (weekday, ≥16:00 IST, no job created today) + `autoGenerateSwingAnalysis()` (in-flight guard, 30-min retry backoff, calls `getSwingRecommendations({ forceRefresh: true, analyze: true })`), wired into the daemon resync tick; 5 new tests.
+- **Verified:** `npx tsc --noEmit` clean · Jest **140/140 (2081 pass / 4 skip)** · lint **0 errors / 90 warnings** · Netlify functions bundling OK (known Windows-only edge bundling failure remains). Production cutover not done; deploy is user-only.
+
 ## v3.64.2 (draft) — full Prisma 8 cutover (2026-12-07)
 
 Branch `feature/prisma-8-upgrade`. Local only. **No production cutover, no deploy.** Prisma 7 packages removed.

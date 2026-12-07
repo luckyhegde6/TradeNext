@@ -136,7 +136,7 @@
     "Prisma-Remote": {
       "type": "remote",
       "url": "https://mcp.prisma.io/mcp",
-      "enabled": false
+      "enabled": true
     },
     "sequential-thinking": {
       "type": "local",

@@ -1,4 +1,17 @@
-## Current (2026-12-07 — Prisma 8 cutover complete locally; no production cutover)
+## Current (2026-12-07 — Prisma 8 cutover + durable serverless worker/cron; no production cutover)
+
+### Done (2026-12-07 second slice)
+- [x] Production diagnosis (read-only, approved): system tasks reaped unclaimed; last perf check 2026-11-30; last swing job 2026-09-07; telegram outbound sparse; `google_sheets_config` empty.
+- [x] Restored `worker-dispatch` (scheduled 5-min) + `worker-runner-background` (13-min bounded) + `lib/services/worker/netlify-runner.ts` (Prisma 8) + 10 tests; `WORKER_DISPATCH_SECRET` in Netlify env; function 608→38 MB; all 4 functions < 250 MB.
+- [x] Swing auto-generation (`isSwingAutoDue` + `autoGenerateSwingAnalysis`) on the daemon tick + 5 tests.
+- [x] Verified: tsc clean · Jest **140/140 (2081 pass / 4 skip)** · lint 0 errors / 90 warnings.
+
+### Follow-up (user/deploy)
+- [ ] Deploy to Netlify (user-only) and confirm the scheduled function runs + tasks are claimed.
+- [ ] Configure Google Sheets in the admin console (sheet ID + enabled) before sync can work.
+- [ ] Confirm Telegram subscription for the daily broadcast.
+
+## Previous (2026-12-07 — Prisma 8 cutover complete locally; no production cutover)
 
 ### Done (this cutover; local only)
 - [x] Removed the Prisma 7 runtime entirely: `lib/prisma.ts` exports one Prisma 8 client (`prisma`/`db`/default = `db8`); `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation` uninstalled.

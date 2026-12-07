@@ -102,8 +102,8 @@ async function waitForPostgres(composeCmd, maxAttempts = 60, intervalMs = 2000) 
     console.log('Helpful commands:');
     console.log('  Trigger ingestion:');
     console.log('    curl -X POST http://localhost:3000/api/ingest/run -H "Content-Type: application/json" -d \'{"csvPath":"./api/sample_nse.csv"}\'');
-    console.log('  Prisma Studio:');
-    console.log(`    ${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx prisma@7.10.1 studio"`);
+    console.log('  Prisma contract + DB commands:');
+    console.log(`    ${composeCmd} run --rm tradenext sh -c "npm ci --no-audit --no-fund && npx prisma contract emit && npx prisma db verify"`);
     console.log('  Enter container:');
     console.log(`    ${composeCmd} exec tradenext sh`);
   } catch (err) {

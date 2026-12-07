@@ -4,6 +4,14 @@
 
 ## Current State
 
+### Prisma 8 cutover complete locally (2026-12-07; no production cutover)
+- `lib/prisma.ts` exposes ONE runtime: `prisma`/`db`/default = `db8` (`@prisma/orm-postgres@^8.0.0-rc.24`, CLI `prisma@^8.0.0-rc.34`); Prisma 7 packages removed; shared `lib/db-guard.ts`, `lib/db-raw.ts`, `lib/json-types.ts`.
+- All call sites ported to `db8.orm.public.<Model>`; `prisma/seed.ts` + scripts on the Prisma 8 runtime; no `@prisma/client` imports remain.
+- Local Docker PG16.16 verified: `db verify` pass, `migration status` up to date, seed completes, tsc clean, Jest 139/139 (2066 pass / 4 skip), lint 0 errors / 89 warnings, quickbuild 198/198.
+- Production cutover NOT done (separate approval); Playwright and Netlify preview re-run pending.
+- Durable serverless worker/cron: scheduled `worker-dispatch` + background `worker-runner-background` restored (5-minute schedule, `WORKER_DISPATCH_SECRET` set in Netlify env, 38 MB bundle) to fix tasks reaped as unclaimed on Netlify; swing auto-generation added on the daemon tick.
+- Google Sheets sync is not configured in production (`google_sheets_config` empty) — needs the admin console sheet ID + enabled flag.
+
 ### Doc-writer verification corrections (2026-12-06; docs-only; not tested)
 - Verified `package.json`, `prisma.config.ts`, `lib/prisma.ts`, `lib/db-guard.ts`, `lib/db-raw.ts`, `lib/db-utils.ts`, `lib/json-types.ts`. Corrected `@prisma/extension-accelerate` `^3.0.1`, `prisma@^8.0.0-rc.34`, `contract`, `db8.orm.public`, `db8.raw`, `db8.close()`, `P2021`/`P2025` not remapped, P2002+`23505` no rewrite, `lib/prisma.ts` exports, `getMigrationUrl`. No code/API/schema/package/env/prod; no `.env*`; no auto git; not tested.
 ## Current State (2026-12-06 — doc-writer reconciliation; hybrid Prisma-8; no production; not tested)

@@ -70,9 +70,9 @@ model User {
 
 ### C. Migration Notes
 
-- Migration name: `2026MMDDHHMMSS_add_example_model`
-- Applied via: `prisma migrate dev --name <name>` (dev) / `migrate deploy` (prod)
-- ⚠️ Local DB caveat: if local DB has no `_prisma_migrations` ledger, use `migrate diff --to-schema` + `db execute` instead of `migrate dev`
+- Migration name: `prisma migration plan --name <name>` (Prisma 8 writes `prisma/migrations/app/<timestamp>_<name>`)
+- Applied via: `prisma db migrate` (non-prod) / approved production runbook with backup + rollback
+- ⚠️ Disposable DB caveat: `prisma db update` syncs a schema without a migration ledger, but it is never for production
 
 ---
 
@@ -286,8 +286,8 @@ model User {
 - [ ] All functions implemented per section 4
 - [ ] All files created/modified per section 5
 - [ ] All routes working per section 2 + contract in section 7
-- [ ] Prisma schema updated + migration applied
-- [ ] `npx prisma generate` run (client regenerated)
+- [ ] Prisma contract updated + migration applied
+- [ ] `npx prisma contract emit` run (contract + ORM artifacts regenerated)
 - [ ] Unit tests written and passing (`npm run test`)
 - [ ] `npx tsc --noEmit` passes (0 new errors beyond baseline)
 - [ ] `npm run lint` passes

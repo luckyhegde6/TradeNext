@@ -210,6 +210,17 @@ export async function startCronDaemon(): Promise<{ alreadyRunning: boolean; regi
           logger.error({ msg: "Swing analysis drain failed", error: error instanceof Error ? error.message : String(error) }),
         );
     }
+    // 2026-12-07: auto-generate one swing run per trading day after the close
+    // (the tab was manual-refresh-only). Gated inside the service: weekday,
+    // ≥16:00 IST, no job created today, 30-min retry backoff, in-flight guard.
+    import("@/lib/services/swingRecommendationService")
+      .then((m) => m.autoGenerateSwingAnalysis())
+      .then((result) => {
+        if (result.started) logger.info({ msg: "Swing auto-generation started" });
+      })
+      .catch((error) =>
+        logger.warn({ msg: "Swing auto-generation failed", error: error instanceof Error ? error.message : String(error) }),
+      );
   }, RESYNC_INTERVAL_MS);
 
   heartbeatInterval = setInterval(() => {

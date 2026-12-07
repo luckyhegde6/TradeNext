@@ -28,6 +28,26 @@
   NPM_FLAGS = "--no-audit --no-fund"
   SECRETS_SCAN_OMIT_PATHS = "AGENTS.md,README.md,USAGE.md,prisma/seed.ts,.netlify,.agents,.githooks,.opencode,opencode.json,tests,.agents/README.md,app/api/openapi,TODO.md,scripts/check-remote-db.ts,e2e,.github/workflows/playwright.yml,.env.example,lib/__tests__/sqlite.test.ts,public/sql-wasm.wasm"
 
+# Durable worker/cron execution on serverless: a scheduled function wakes every
+# 5 minutes and dispatches to the background runner, which claims pending tasks
+# even when no app instance is alive (the in-process daemon is suspended by
+# Netlify). The dispatch is a thin courier; the background function holds the
+# bounded runner (15-minute platform cap, 13-minute budget).
+[functions."worker-dispatch"]
+  schedule = "*/5 * * * *"
+
+# The runner imports the worker/service graph; Node File Tracing follows
+# runtime fs probes (sql wasm lookup in .next/public, logs dirs) and would zip
+# the whole repo (608 MB). Keep only what the function executes with.
+[functions."worker-runner-background"]
+  included_files = [
+    "!.next/**",
+    "!logs/**",
+    "!worker_logs/**",
+    "!.env",
+    "!**/*.map"
+  ]
+
 # File-based plugin config takes precedence over the UI-installed copy
 # (https://docs.netlify.com/extend/install-and-use/build-plugins/), so the
 # exact version pinned in package.json devDependencies is what runs.

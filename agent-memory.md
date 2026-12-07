@@ -1,3 +1,10 @@
+### 2026-12-07 | Durable serverless worker/cron + swing auto-generation (v3.64.3 draft; local only)
+
+**Request:** PR #179 checks pass; diagnose stale Performance tab, missing Telegram, swing not triggered, Google Sheets sync.
+**Evidence (prod DB, read-only, user-approved):** system tasks reaped "pending past 60 min without being claimed" (in-process daemon dies with Netlify instance); last successful performance check 2026-11-30; last swing job 2026-09-07; telegram outbound 5 rows ever (newest failed); `google_sheets_config` empty → not configured.
+**Fix:** restored Spec 42 chain on Prisma 8 (`worker-dispatch` scheduled 5-min courier → `worker-runner-background` 13-min bounded runner → `lib/services/worker/netlify-runner.ts`), `WORKER_DISPATCH_SECRET` set in Netlify env; function size 608 MB → **38 MB** via `included_files` exclusions; swing auto-generation (`isSwingAutoDue` + `autoGenerateSwingAnalysis`) on the daemon tick.
+**Verified:** tsc clean · Jest **140/140 (2081 pass / 4 skip)** · lint **0 errors / 90 warnings** · functions 0.32/38/38/72 MB. Google Sheets needs configuration (admin UI sheet ID) before it can sync. Deploy user-only.
+
 ### 2026-12-07 | Full Prisma 8 cutover (v3.64.2 draft; local only; no prod)
 
 **Request:** no Prisma 7 usage left; upgrade scripts + CI to Prisma 8 commands; verify locally.

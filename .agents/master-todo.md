@@ -662,4 +662,16 @@ Temporary script (repo root, deleted after the run) imported `@prisma/orm-postgr
 
 **Commit:** requested commit made on `feature/prisma-8-upgrade`; no push/PR/merge/deploy by subagents. Lessons 188–189.
 
+## Stream serverless-worker-durable-2026-12-07
+
+**Agent:** orchestrator (inline) + prod DB read-only diagnosis via Prisma-Remote (user-approved). **Outcome:** `completed` locally; deploy user-only.
+
+- Evidence: system tasks reaped "pending past 60 min without being claimed"; last perf check 2026-11-30T17:26Z; 1635 active trackers stale; last swing job 2026-09-07; telegram outbound 5 rows ever; `google_sheets_config` empty.
+- Restored Spec 42 chain on Prisma 8: `netlify/functions/worker-dispatch.mjs` (schedule `*/5 * * * *`) → `worker-runner-background.mts` → `lib/services/worker/netlify-runner.ts` (+ `netlify-runner.test.ts` 10 tests). `netlify/functions/package.json` restored.
+- `WORKER_DISPATCH_SECRET` set in Netlify env (functions scope, secret). Netlify Console approval used for the DB reads only.
+- Function size 608.38 MB → 38.00 MB with `[functions."worker-runner-background"] included_files` exclusions; all 4 functions < 250 MB.
+- Swing auto-generation (`isSwingAutoDue`, `autoGenerateSwingAnalysis`) on the daemon tick + 5 tests (user decision: run automatically).
+- Verified: tsc clean · Jest 140/140 (2081 pass / 4 skip) · lint 0 errors / 90 warnings. Lesson 190.
+- Next: user deploys; then confirm scheduled dispatch runs and tasks are claimed; configure Google Sheets; check Telegram subscription.
+
 

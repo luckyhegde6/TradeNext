@@ -183,6 +183,7 @@ import {
   patchSwingSignalAnalysis,
   SWING_TOP_N,
   SWING_JOB_MAX_ATTEMPTS,
+  isSwingAutoDue,
   jobToResponse,
 } from "@/lib/services/swingRecommendationService";
 import type { UnifiedScreenerResult } from "@/lib/services/chartinkUnifiedScreenerService";
@@ -1652,5 +1653,38 @@ describe("jobToResponse", () => {
   it("maps pending/running jobs to a frozen pending feed (never claims done)", () => {
     expect(jobToResponse(baseJob).analysisStatus).toBe("pending");
     expect(jobToResponse({ ...baseJob, status: "running" }).analysisStatus).toBe("pending");
+  });
+});
+
+// ─── isSwingAutoDue (auto-generation gate) ────────────────────────────────
+
+describe("isSwingAutoDue", () => {
+  // 2026-12-07 is a Monday. 12:00 UTC = 17:30 IST (after the window).
+  const afterWindow = new Date("2026-12-07T12:00:00.000Z");
+
+  it("is not due before the IST window", () => {
+    // 09:00 UTC = 14:30 IST, before SWING_AUTO_HOUR_IST.
+    expect(isSwingAutoDue(new Date("2026-12-07T09:00:00.000Z"), null).reason).toBe("before-window");
+  });
+
+  it("is not due on weekends", () => {
+    // 2026-12-06 is a Sunday.
+    expect(isSwingAutoDue(new Date("2026-12-06T12:00:00.000Z"), null).reason).toBe("weekend");
+  });
+
+  it("is due after the window when no job was created today", () => {
+    expect(isSwingAutoDue(afterWindow, null)).toEqual({ due: true, reason: "due" });
+    expect(isSwingAutoDue(afterWindow, new Date("2026-12-04T12:00:00.000Z"))).toEqual({ due: true, reason: "due" });
+  });
+
+  it("is not due when a job was already created today (any status)", () => {
+    expect(isSwingAutoDue(afterWindow, new Date("2026-12-07T05:00:00.000Z")).reason).toBe("already-ran-today");
+    expect(isSwingAutoDue(afterWindow, new Date("2026-12-07T13:00:00.000Z")).reason).toBe("already-ran-today");
+  });
+
+  it("treats a 23:30 UTC previous day as today in IST", () => {
+    // 2026-12-07T23:30Z = 2026-12-08T05:00 IST → Tuesday early morning.
+    const tuesdayEarly = new Date("2026-12-07T23:30:00.000Z");
+    expect(isSwingAutoDue(tuesdayEarly, new Date("2026-12-07T14:00:00.000Z")).reason).toBe("before-window");
   });
 });
