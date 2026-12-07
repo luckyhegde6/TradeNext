@@ -642,4 +642,24 @@ Temporary script (repo root, deleted after the run) imported `@prisma/orm-postgr
 
 **Blocked / next (owner: orchestrator).** Reconcile the six new workflow docs + INDEX row with the existing uncommitted working tree; verify GitHub Mermaid rendering and doc-size budget; apply the mandatory docs sweep after any implementation; run verification commands only when requested. No prod, no deploy, no merge, no auto git.
 
+## Stream prisma8-cutover-2026-12-07
+
+**Agent:** orchestrator + 6 parallel `general` subagents (Tier A, probe `PROBE_OK`). **Outcome:** `completed`. **No production cutover.** No nested subagents; no `experimental.subagent_depth`; no `.opencode/skills`; subagents ran no git commands.
+
+**Scope:** remove every Prisma 7 usage (the user's direction) and finish the Prisma 8 cutover so CI stops failing on the ungenerated `.prisma/client`.
+
+**Streams (disjoint file sets, each verified tsc + targeted Jest):**
+1. `lib/sqlite.ts` + `lib/sqlitePushSinks.ts` + mirror tests → `completed` (118 targeted tests).
+2. `app/api/admin/**` + admin-route tests → `completed` (10 suites / 187 tests).
+3. `app/api/user|auth|alerts|notifications|updates/**` + `lib/auth.ts`, `lib/alerts*`, tests → `completed` (7 suites / 75 tests).
+4. market/data API routes + `lib/market-cache.ts`, `lib/rate-limit.ts`, `lib/index-service.ts`, `lib/stock-service.ts`, tests → `completed` (3 suites / 26 tests).
+5. `lib/services/**` + 19 suites → `completed` (455 tests).
+6. `scripts/**` (+ `.cjs` → `.ts`, `scripts/close-db.ts`) → `completed` (read-only scripts exit 0 on local DB).
+
+**Orchestrator-owned:** `lib/prisma.ts` single runtime (`prisma`/`db` = `db8`), `prisma/seed.ts`, `jest.config.cjs`, `next.config.ts`, `package.json` + `npm install` (11 Prisma 7 packages removed; user-approved once), leftover services (`leader.ts`, `syncedDataService.ts`, `dividendCalendarService.ts`), server components (`app/contact`, `app/posts/[id]`), and reconciliation of all mock failures.
+
+**Verification (run + observed):** `npx tsc --noEmit` clean · Jest **139/139 suites, 2066 passed / 4 skipped** · `npm run lint` **0 errors / 89 warnings** · `npm run quickbuild` **198/198** · `npm run seed` completes · `prisma db verify` pass · `prisma migration status` up to date (Docker PG16.16).
+
+**Commit:** requested commit made on `feature/prisma-8-upgrade`; no push/PR/merge/deploy by subagents. Lessons 188–189.
+
 

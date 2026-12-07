@@ -1,6 +1,6 @@
 # Prisma 8 Upgrade Planning (Spec 44)
 
-> Status: **Hybrid, not pure Prisma 8.** Planning/documentation started 2026-11-21; **partial local implementation** recorded in §11 "Status update 2026-12-06". **Not production; no package/schema/env change by doc-writer; no tested full-migration claim.** Prisma 8 CLI `prisma@8.0.0-rc.34` + `@prisma/orm-postgres@8.0.0-rc.24`; Prisma 7 `@prisma/client@7.10.1` + `@prisma/adapter-pg@7.10.1` + `@prisma/extension-accelerate@3.0.1` + `@prisma/instrumentation@7.10.1` retained transitionally.
+> Status (2026-12-07): **Prisma 8 only in the codebase; NOT production-cutover.** Prisma 8 CLI `prisma@8.0.0-rc.34` + `@prisma/orm-postgres@8.0.0-rc.24`; Prisma 7 packages removed; `lib/prisma.ts` exposes one runtime (`prisma`/`db` = `db8`). Verified locally on Docker PG16: tsc clean, Jest 139/139, lint 0 errors, quickbuild 198/198, seed OK, `db verify` pass, `migration status` up to date. Production migration still needs separate approval. Earlier hybrid notes below are historical.
 > Target: Prisma ORM **7.10.1 → 8.0.0-rc.34** (RC used for CLI/MCP planning; final implementation version to be re-confirmed).
 > Spec/Plan: `.agents/specs/44-prisma-8-upgrade.md`, `.agents/plans/44-prisma-8-upgrade.md`
 

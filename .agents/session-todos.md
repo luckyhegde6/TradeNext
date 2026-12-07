@@ -1,4 +1,16 @@
-## Current (2026-12-06 — doc-writer reconciliation; Prisma 8 hybrid state; no production; not tested)
+## Current (2026-12-07 — Prisma 8 cutover complete locally; no production cutover)
+
+### Done (this cutover; local only)
+- [x] Removed the Prisma 7 runtime entirely: `lib/prisma.ts` exports one Prisma 8 client (`prisma`/`db`/default = `db8`); `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation` uninstalled.
+- [x] Ported every call site to `db8.orm.public.<Model>` (API routes, server components, services, sqlite mirror/push sinks, scripts, seed) across 6 parallel streams; `.cjs` helpers → `.ts`; `scripts/close-db.ts`; Prisma-7 Jest mock/externals/studio/seed-config removed; `npm run seed` added.
+- [x] Verified locally (Docker PG16.16): `db verify` pass · `migration status` up to date · seed completes · `tsc` clean · Jest **139/139 (2066 pass / 4 skip)** · lint **0 errors / 89 warnings** · quickbuild **198/198**.
+
+### Carried forward
+- [ ] Production migration rehearsal/cutover (separate explicit approval; backup + rollback; no `prisma db migrate` on Netlify).
+- [ ] Full parity audit (OTel spans, cache middleware, error remap, `null→HOLD` mapping, `runInChunks`).
+- [ ] Playwright suite + Netlify preview re-run after this cutover.
+
+## Previous (2026-12-06 — doc-writer reconciliation; Prisma 8 hybrid state; no production; not tested)
 
 ### Done (this doc-writer pass; docs-only; no code change; no test run)
 - [x] Doc-writer verification corrections: `@prisma/extension-accelerate` `^3.0.1`; `prisma@^8.0.0-rc.34`; `contract` not `prisma7Schema`; `db8.orm.public`, `db8.raw`, `db8.close()`; `P2021`/`P2025` not remapped in `lib/db-utils.ts`/`lib/db-guard.ts`; `P2002`+`23505` benign no rewrite; `lib/prisma.ts` exports corrected; `getMigrationUrl` actual `DIRECT_URL || getDatabaseUrl()`. No code; no API/OpenAPI; no schema/package/env/prod; not tested.

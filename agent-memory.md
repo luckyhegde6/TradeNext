@@ -1,3 +1,9 @@
+### 2026-12-07 | Full Prisma 8 cutover (v3.64.2 draft; local only; no prod)
+
+**Request:** no Prisma 7 usage left; upgrade scripts + CI to Prisma 8 commands; verify locally.
+**Done:** `lib/prisma.ts` single runtime (`prisma`/`db` = `db8`); removed `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation`; ported every call site to `db8.orm.public.<Model>` (API routes, server components, services, sqlite mirror/push sinks, scripts, seed) via 6 parallel subagent streams; `.cjs` helpers → `.ts`; `scripts/close-db.ts`; removed Prisma-7 jest mock/externals/studio/seed-config; added `npm run seed`; documented API differences (Lessons 189).
+**Verified (Docker PG16.16):** `db verify` pass, `migration status` up to date, seed completes, tsc clean, Jest **139/139 (2066 pass / 4 skip)**, lint **0 errors / 89 warnings**, quickbuild **198/198**. No prod DB; no deploy.
+
 ### 2026-12-06 | Local Prisma-8 DB verification + dynamic-raw fix (v3.64.1 draft; local Docker only; not prod)
 
 **Request:** check all Prisma 8 locally, clean + migrate local Docker, check all Prisma ops work.

@@ -1,8 +1,13 @@
 # Prisma 8 call-site migration (Plan 44 Phase 3) — transforms & review guide
 
+> **2026-12-07 update: the migration is complete (local).** `@/lib/prisma` now exports
+> only the Prisma 8 runtime: `prisma` / `db` / default = `db8`. There is no Prisma 7
+> client to mix with. The guide below is kept as the historical transform reference;
+> for API differences found during the port see `Lessons.md` 188–189.
+
 Bounded, manual pilot guide. It is **not** a codemod framework: apply one file at a
-time, keep the file's Jest suite green, and review the diff. `@/lib/prisma` exports
-both clients during the migration:
+time, keep the file's Jest suite green, and review the diff. During the migration
+`@/lib/prisma` exported both clients:
 
 - `prisma` / `db` / default → Prisma 7 client (`prisma.<model>.<op>`), transitional.
 - `prisma8` / `db8` → Prisma 8 runtime (`db8.orm.<namespace>.<Model>`, `db8.raw`).

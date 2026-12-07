@@ -1,13 +1,21 @@
 ---
 handoff_version: "1.1"
-session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
-agent: "system"
-timestamp: "2026-11-29"
+session_id: "sess-20261207-prisma8-cutover"
+agent: "orchestrator"
+timestamp: "2026-12-07"
 status: "in_progress"
-priority: "medium"
-checkpoint: "openrouter-hardening-spec45-tests-docs-commit-pr-pending"
-branch: "fix/openrouter-integration-audit"
+priority: "high"
+checkpoint: "prisma8-cutover-local-verified-commit-pending"
+branch: "feature/prisma-8-upgrade"
 ---
+
+## Live Resume — 2026-12-07 Prisma 8 cutover (local only)
+
+- `lib/prisma.ts`: one runtime; `prisma`/`db`/default = `db8`. Prisma 7 packages removed.
+- All call sites ported to `db8.orm.public.<Model>` (6 parallel subagent streams + orchestrator reconciliation).
+- Verified on Docker PG16.16: `db verify` pass · `migration status` up to date · seed OK · `tsc` clean · Jest **139/139 (2066 pass / 4 skip)** · lint 0 errors · quickbuild 198/198.
+- Not done: production cutover (needs separate approval), full parity audit (OTel/cache/error remap/`null→HOLD`/`runInChunks`), Playwright + Netlify preview re-run.
+- Next: commit docs, push branch, update PR #179 (no merge/deploy).
 
 # Live Resume — **2026-12-01 worker/cron durability v3.62.1 committed `5033ebb`** (not pushed/deployed; see `.agents/sessions/2026-12-01-worker-durability/`; Spec42/fencing/chunking + S0 pending)
 

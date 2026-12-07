@@ -43,6 +43,18 @@ Per `.agents/docs/prisma-8-call-site-migration.md`, `.agents/master-todo.md` (`#
 
 - Full pure Prisma 8; remove Prisma 7 packages; no production cutover; no `prisma db migrate` on Netlify; no prod DB; no `.env*`; no `DATABASE_URL`/`DIRECT_URL` read; no `prisma db update` prod; no reset/drop; no `prisma contract emit`/`db sign`/`migration plan`/`db migrate`/`db verify` re-run in this doc pass; no tested full matrix; no package change; no schema change; no API/UI change; no commit/push/PR/merge/deploy; no auto git; no `experimental.subagent_depth`. Claims in `.agents/docs/prisma-8-upgrade.md` §11 / `.agents/master-todo.md` streams are not re-verified by this doc-writer pass.
 
+## v3.64.2 (draft) — full Prisma 8 cutover (2026-12-07)
+
+Branch `feature/prisma-8-upgrade`. Local only. **No production cutover, no deploy.** Prisma 7 packages removed.
+
+- **Single runtime** `lib/prisma.ts`: `prisma` / `db` / default = `db8`; removed `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation` (11 packages uninstalled, lockfile updated); `withAccelerateCache` stays a pass-through; `getPrisma8Pool()` for dynamic SQL.
+- **All call sites ported** to `db8.orm.public.<Model>` (fluent `where/first/all/create/createAll/update/updateAll/updateAndCount/upsert/delete/deleteAll/aggregate/groupBy/transaction/include/select/orderBy/limit/offset`): app/api routes, server components (`app/contact`, `app/posts/[id]`), lib services, alerts, auth, market-cache, rate-limit, index-service, stock-service, `lib/sqlite.ts` mirror + `lib/sqlitePushSinks.ts`, scripts, `prisma/seed.ts`.
+- **Helpers/scripts**: `scripts/*.cjs` (reset-passwords, add-token-version) converted to `.ts` so they import the shared runtime; `scripts/close-db.ts` calls `db8.close()` then `pool.end()` (caller-owned pool keeps Node alive otherwise).
+- **Removed**: `__mocks__/@prisma/client.js` + its jest mapping, Prisma-7 entries in `next.config.ts` externals, `prisma:studio` script (`prisma@7.10.1 studio`; Prisma 8 CLI has no studio), `prisma.seed` block (Prisma 8 has no `db seed`); added `npm run seed`.
+- **Test mocks** migrated to the P8 surface (`lib/__tests__/helpers/prisma8Mock.ts` + per-suite mocks).
+- **Verified locally (Docker PG16.16)**: contract `b2e1318e…`, `prisma db verify` pass, `prisma migration status` up to date, `npm run seed` completes, `npx tsc --noEmit` clean, Jest **139/139 suites (2066 pass / 4 skip)**, lint **0 errors / 89 warnings**, quickbuild **198/198**.
+- Lessons 188–189. No git auto ops beyond the requested commit.
+
 ## v3.64.1 (draft) — local Prisma-8 DB verification + runtime fixes (2026-12-06)
 
 Branch `feature/prisma-8-upgrade`. **Local Docker only; not production; no commit/push/PR/deploy.**
