@@ -2,6 +2,7 @@ import { hash } from 'bcryptjs';
 import * as fs from 'fs';
 import * as path from 'path';
 import { db8 as prisma } from '../lib/prisma';
+import { closeDb } from '../scripts/close-db';
 
 console.log("DEBUG: USE_REMOTE_DB:", process.env.USE_REMOTE_DB);
 console.log("DEBUG: DATABASE_URL:", process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 50) + '...' : 'not set');
@@ -578,10 +579,10 @@ async function main() {
 
 main()
   .then(async () => {
-    await prisma.close();
+    await closeDb();
   })
   .catch(async (e) => {
     console.error(e);
-    await prisma.close();
+    await closeDb();
     process.exit(1);
   });
