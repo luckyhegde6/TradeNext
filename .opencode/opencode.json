@@ -14,9 +14,9 @@
   },
   "lsp": {
     "typescript": {
-      "enabled": true,
       "command": [
         "npx",
+        "-y",
         "typescript-language-server",
         "--stdio"
       ]
