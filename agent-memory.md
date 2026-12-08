@@ -1,3 +1,10 @@
+### 2026-12-09 | Netlify secrets-scan build fix (v3.64.5 draft)
+
+**Request:** PR #179 merged but deploy failed; create a patch branch, fix the build, update AGENTS so it does not recur.
+**Cause:** Netlify secrets scan (not build/TS/functions) — `ADMIN_OTP`'s low-entropy value matched ordinary Prisma doc examples in committed `.claude/skills/prisma-8/` (tool-local duplicate of canonical `.agents/skills`). Same collision pattern as PR #112 (`public/sql-wasm.wasm`). Redaction of the 9 reported lines would not hold — the value recurs.
+**Fix:** added `.claude` to `netlify.toml` `SECRETS_SCAN_OMIT_PATHS`; guardrail in AGENTS.md (`Agent Lessons Learned` + version row), `.agents/rules/checklist.md`, `.agents/CHANGELOG.md`, Primer, Lessons 189.
+**Verified:** `git grep -l` over all tracked files → every `ADMIN_OTP`-value hit is under `.agents/` or `.claude/`, both omitted. Build log evidence: contract emit OK, 198/198 static pages, functions bundled; only scan stage failed. No code/schema/package/env/prod change; no commit/push/deploy; remote preview not run. Open risk: rotate `ADMIN_OTP` to a high-entropy value (user action in Netlify UI).
+
 ### 2026-12-08 | Plug-and-play AI provider (Spec/Plan 48; v3.64.4 draft)
 
 **Request:** check other AI providers besides OpenRouter; approved `AI_BASE_URL`+`AI_API_KEY` plug-and-play proposal.

@@ -26,7 +26,10 @@
   # `NPM_FLAGS=--frozen-lockfile`, in the dashboard. `prune-standalone.mjs`
   # no longer depends on a fresh `npm ci`.
   NPM_FLAGS = "--no-audit --no-fund"
-  SECRETS_SCAN_OMIT_PATHS = "AGENTS.md,README.md,USAGE.md,prisma/seed.ts,.netlify,.agents,.githooks,.opencode,opencode.json,tests,.agents/README.md,app/api/openapi,TODO.md,scripts/check-remote-db.ts,e2e,.github/workflows/playwright.yml,.env.example,lib/__tests__/sqlite.test.ts,public/sql-wasm.wasm"
+  # `.claude/skills/` is a tool-local copy of the canonical `.agents/skills/`.
+  # Its third-party docs contain digit strings that collide with the weak
+  # ADMIN_OTP value; the canonical copies under `.agents` are already omitted.
+  SECRETS_SCAN_OMIT_PATHS = "AGENTS.md,README.md,USAGE.md,prisma/seed.ts,.netlify,.agents,.githooks,.opencode,.claude,opencode.json,tests,.agents/README.md,app/api/openapi,TODO.md,scripts/check-remote-db.ts,e2e,.github/workflows/playwright.yml,.env.example,lib/__tests__/sqlite.test.ts,public/sql-wasm.wasm"
 
 # Durable worker/cron execution on serverless: a scheduled function wakes every
 # 5 minutes and dispatches to the background runner, which claims pending tasks
