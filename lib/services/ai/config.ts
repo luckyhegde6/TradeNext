@@ -20,6 +20,86 @@ import logger from "@/lib/logger";
 // available in the live catalog. Keep builtins + AI_FALLBACK_MODELS in sync.
 export const DEFAULT_MODEL = "openrouter/free";
 
+// ─── Provider endpoint (Spec 48) ──────────────────────────────────────────
+// Plug-and-play AI backend: any OpenAI-compatible endpoint. The default is
+// OpenRouter, so an unset environment behaves exactly as before.
+
+export type AiProvider =
+  | "openrouter"
+  | "gemini"
+  | "groq"
+  | "cerebras"
+  | "mistral"
+  | "together"
+  | "huggingface"
+  | "ollama"
+  | "custom";
+
+/** Known OpenAI-compatible endpoints, by preset name. */
+export const AI_PROVIDER_PRESETS: Record<Exclude<AiProvider, "custom">, string> = {
+  openrouter: "https://openrouter.ai/api/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+  groq: "https://api.groq.com/openai/v1",
+  cerebras: "https://api.cerebras.ai/v1",
+  mistral: "https://api.mistral.ai/v1",
+  together: "https://api.together.xyz/v1",
+  huggingface: "https://router.huggingface.co/v1",
+  ollama: "http://localhost:11434/v1",
+};
+
+const DEFAULT_AI_BASE_URL = AI_PROVIDER_PRESETS.openrouter;
+
+function trimUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+/** Active provider preset; unknown values fall back to OpenRouter (never throws). */
+export function resolveAiProvider(): AiProvider {
+  const raw = (process.env.AI_PROVIDER || "openrouter").trim().toLowerCase();
+  if (raw === "custom") return "custom";
+  if (raw in AI_PROVIDER_PRESETS) return raw as AiProvider;
+  logger.warn({ msg: "AI_PROVIDER unknown — using openrouter", provider: raw });
+  return "openrouter";
+}
+
+/**
+ * Base URL for the AI API. `AI_BASE_URL` wins when it is an absolute http(s)
+ * URL; otherwise the provider preset (or the OpenRouter default) is used.
+ */
+export function resolveAiBaseUrl(): string {
+  const explicit = process.env.AI_BASE_URL?.trim();
+  if (explicit) {
+    try {
+      const parsed = new URL(explicit);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return trimUrl(explicit);
+    } catch {
+      /* fall through to the preset */
+    }
+    logger.warn({ msg: "AI_BASE_URL is not an absolute http(s) URL — using provider preset" });
+  }
+  const provider = resolveAiProvider();
+  if (provider === "custom") {
+    logger.warn({ msg: "AI_PROVIDER=custom without a valid AI_BASE_URL — using openrouter" });
+    return DEFAULT_AI_BASE_URL;
+  }
+  return AI_PROVIDER_PRESETS[provider];
+}
+
+/** API key: `AI_API_KEY` first, then the historical OpenRouter variables. */
+export function resolveAiApiKey(): string {
+  return (
+    process.env.AI_API_KEY ||
+    process.env.OPENROUTERKEY ||
+    process.env.OPENROUTER_API_KEY ||
+    ""
+  ).trim();
+}
+
+/** Everything a call site needs to reach the configured AI backend. */
+export function resolveAiEndpoint(): { provider: AiProvider; baseUrl: string; apiKey: string } {
+  return { provider: resolveAiProvider(), baseUrl: resolveAiBaseUrl(), apiKey: resolveAiApiKey() };
+}
+
 export interface ModelInfo {
   id: string;
   name: string;
@@ -125,7 +205,7 @@ export interface AIConfig {
 export function getDefaultConfig(): AIConfig {
   return {
     model: process.env.AI_MODEL || DEFAULT_MODEL,
-    apiKey: process.env.OPENROUTERKEY || process.env.OPENROUTER_API_KEY || "",
+    apiKey: resolveAiApiKey(),
     temperature: 0.3,
     // 8192 output tokens: a 5-stock analysis batch + JSON reasoning easily
     // exceeds 2048 (observed truncated JSON → HOLD defaults).
@@ -158,8 +238,8 @@ export async function loadConfig(): Promise<AIConfig> {
   const envConfig = getDefaultConfig();
   try {
     // Lazy import keeps this module Prisma-free at top level (client-safe).
-    const { default: prisma } = await import("@/lib/prisma");
-    const stored = await prisma.secret.findFirst({ where: { name: "ai_config" } });
+    const { db8 } = await import("@/lib/prisma");
+    const stored = await db8.orm.public.Secret.where({ name: "ai_config" }).first();
     if (stored?.metadata && typeof stored.metadata === "object") {
       const db = stored.metadata as Record<string, unknown>;
       return {

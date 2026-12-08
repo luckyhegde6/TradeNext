@@ -32,15 +32,19 @@ jest.mock("@/lib/audit", () => ({
 }));
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     swingSignal: {
       findMany: jest.fn(),
       update: jest.fn(),
     },
-    $queryRaw: jest.fn(),
-  };
-  return { __esModule: true, default: mock };
+  });
+  return { __esModule: true, default: mock, db8: mock };
 });
+
+jest.mock("@/lib/db-raw", () => ({
+  dynamicRawQuery: jest.fn(),
+}));
 
 jest.mock("@/lib/stock-service", () => ({
   getStockQuote: jest.fn(),
@@ -70,8 +74,8 @@ const prisma = require("@/lib/prisma").default as {
     findMany: jest.Mock;
     update: jest.Mock;
   };
-  $queryRaw: jest.Mock;
 };
+const dynamicRawQuery = require("@/lib/db-raw").dynamicRawQuery as jest.Mock;
 
 const { getStockQuote } = require("@/lib/stock-service") as { getStockQuote: jest.Mock };
 
@@ -378,7 +382,7 @@ describe("checkSwingPerformance", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.swingSignal.findMany.mockResolvedValue([]);
-    prisma.$queryRaw.mockResolvedValue([]);
+    dynamicRawQuery.mockResolvedValue([]);
     prisma.swingSignal.update.mockResolvedValue({});
     getStockQuote.mockResolvedValue({ lastPrice: 2600 });
   });
@@ -394,7 +398,7 @@ describe("checkSwingPerformance", () => {
       updated: 0,
       executionTimeMs: 0,
     });
-    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(dynamicRawQuery).not.toHaveBeenCalled();
     expect(prisma.swingSignal.update).not.toHaveBeenCalled();
     expect(createAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -406,7 +410,7 @@ describe("checkSwingPerformance", () => {
 
   it("flips a BUY signal to target_achieved and refreshes price + return", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]);
-    prisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2800 }]);
+    dynamicRawQuery.mockResolvedValue([{ ticker: "RELIANCE", close: 2800 }]);
 
     const result = await checkSwingPerformance();
 
@@ -454,7 +458,7 @@ describe("checkSwingPerformance", () => {
     prisma.swingSignal.findMany.mockResolvedValue([
       makeSignal({ symbol: "HDFCBANK", aiRecommendation: "SELL", targetPrice: 2300, stopLoss: 2600 }),
     ]);
-    prisma.$queryRaw.mockResolvedValue([{ ticker: "HDFCBANK", close: 2200 }]);
+    dynamicRawQuery.mockResolvedValue([{ ticker: "HDFCBANK", close: 2200 }]);
 
     const result = await checkSwingPerformance();
     expect(result.targetAchieved).toBe(1);
@@ -465,7 +469,7 @@ describe("checkSwingPerformance", () => {
 
   it("marks a stop_loss_hit when the price crosses the stop", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]);
-    prisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2300 }]);
+    dynamicRawQuery.mockResolvedValue([{ ticker: "RELIANCE", close: 2300 }]);
 
     const result = await checkSwingPerformance();
     expect(result.stopLossHit).toBe(1);
@@ -477,7 +481,7 @@ describe("checkSwingPerformance", () => {
   it("expires signals 45+ days old even without a level crossing", async () => {
     const old = new Date(Date.now() - SWING_EXPIRY_DAYS * DAY_MS - 60 * 60 * 1000);
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal({ postedAt: old })]);
-    prisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2600 }]);
+    dynamicRawQuery.mockResolvedValue([{ ticker: "RELIANCE", close: 2600 }]);
 
     const result = await checkSwingPerformance();
     expect(result.expired).toBe(1);
@@ -488,7 +492,7 @@ describe("checkSwingPerformance", () => {
 
   it("keeps an in-window signal active and refreshes price WITHOUT touching status", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]);
-    prisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2600 }]);
+    dynamicRawQuery.mockResolvedValue([{ ticker: "RELIANCE", close: 2600 }]);
 
     const result = await checkSwingPerformance();
     expect(result.checked).toBe(1);
@@ -507,7 +511,7 @@ describe("checkSwingPerformance", () => {
 
   it("skips signals with no resolvable price (no update, not counted)", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]);
-    prisma.$queryRaw.mockResolvedValue([]); // no daily_prices rows
+    dynamicRawQuery.mockResolvedValue([]); // no daily_prices rows
     getStockQuote.mockResolvedValue(null); // and no live quote
 
     const result = await checkSwingPerformance();
@@ -526,7 +530,7 @@ describe("checkSwingPerformance", () => {
 
   it("bridges missing symbols with a live quote when daily_prices has no rows", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]);
-    prisma.$queryRaw.mockResolvedValue([]);
+    dynamicRawQuery.mockResolvedValue([]);
     getStockQuote.mockResolvedValue({ lastPrice: 2700 });
 
     const result = await checkSwingPerformance();
@@ -539,7 +543,7 @@ describe("checkSwingPerformance", () => {
 
   it("contains the live-quote bridge when getStockQuote throws", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]);
-    prisma.$queryRaw.mockResolvedValue([]);
+    dynamicRawQuery.mockResolvedValue([]);
     getStockQuote.mockRejectedValue(new Error("NSE 419"));
 
     const result = await checkSwingPerformance();
@@ -563,7 +567,7 @@ describe("checkSwingPerformance", () => {
     prisma.swingSignal.findMany.mockResolvedValue([
       makeSignal({ symbol: "PCJEWELLER", targetPrice: 13.91, stopLoss: 10.4 }),
     ]);
-    prisma.$queryRaw
+    dynamicRawQuery
       .mockResolvedValueOnce([{ ticker: "PCJEWELLER", close: 13.3 }])
       .mockResolvedValueOnce([
         { ticker: "PCJEWELLER", tradeDate: IN_WINDOW_DAY, high: 14.1, low: 12.8 },
@@ -601,7 +605,7 @@ describe("checkSwingPerformance", () => {
 
   it("flips a BUY signal to stop_loss_hit when the intraday LOW touched the stop (close above)", async () => {
     prisma.swingSignal.findMany.mockResolvedValue([makeSignal()]); // target 2750 / stop 2375
-    prisma.$queryRaw
+    dynamicRawQuery
       .mockResolvedValueOnce([{ ticker: "RELIANCE", close: 2600 }])
       .mockResolvedValueOnce([
         { ticker: "RELIANCE", tradeDate: IN_WINDOW_DAY, high: 2620, low: 2360 },
@@ -621,7 +625,7 @@ describe("checkSwingPerformance", () => {
     prisma.swingSignal.findMany.mockResolvedValue([
       makeSignal({ postedAt: POSTED_AT }),
     ]);
-    prisma.$queryRaw
+    dynamicRawQuery
       .mockResolvedValueOnce([{ ticker: "RELIANCE", close: 2500 }])
       .mockResolvedValueOnce([
         // tradeDate BEFORE postedAt → excluded; close-only eval keeps it active.

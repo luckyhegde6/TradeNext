@@ -17,59 +17,37 @@ export async function GET(req: Request) {
     const toDate = url.searchParams.get("toDate");
     const source = url.searchParams.get("source");
 
-    // Build where clause
-    const where: any = {};
+    let query = prisma.orm.public.CorporateAction;
 
     if (actionType) {
-      where.actionType = actionType;
+      query = query.where({ actionType });
     }
     if (symbol) {
-      where.symbol = { contains: symbol.toUpperCase() };
+      const symbolFilter = `%${symbol.toUpperCase()}%`;
+      query = query.where((a) => a.symbol.like(symbolFilter));
     }
     if (source) {
-      where.source = source;
+      query = query.where({ source });
+    }
+    if (fromDate) {
+      const from = new Date(fromDate);
+      query = query.where((a) => a.exDate.gte(from));
+    }
+    if (toDate) {
+      const endDate = new Date(toDate);
+      endDate.setHours(23, 59, 59, 999);
+      query = query.where((a) => a.exDate.lte(endDate));
     }
 
-    // Date range (on exDate)
-    if (fromDate || toDate) {
-      where.exDate = {};
-      if (fromDate) where.exDate.gte = new Date(fromDate);
-      if (toDate) {
-        const endDate = new Date(toDate);
-        endDate.setHours(23, 59, 59, 999);
-        where.exDate.lte = endDate;
-      }
-    }
-
-    const actions = await prisma.corporateAction.findMany({
-      where,
-      orderBy: [
-        { exDate: 'desc' },
-        { createdAt: 'desc' }
-      ],
-      select: {
-        id: true,
-        symbol: true,
-        companyName: true,
-        series: true,
-        subject: true,
-        actionType: true,
-        exDate: true,
-        recordDate: true,
-        effectiveDate: true,
-        faceValue: true,
-        oldFV: true,
-        newFV: true,
-        ratio: true,
-        dividendPerShare: true,
-        dividendYield: true,
-        isin: true,
-        bookClosureStartDate: true,
-        bookClosureEndDate: true,
-        announcementDate: true,
-        source: true,
-      },
-    });
+    const actions = await query
+      .select(
+        'id', 'symbol', 'companyName', 'series', 'subject', 'actionType',
+        'exDate', 'recordDate', 'effectiveDate', 'faceValue', 'oldFV', 'newFV',
+        'ratio', 'dividendPerShare', 'dividendYield', 'isin',
+        'bookClosureStartDate', 'bookClosureEndDate', 'announcementDate', 'source',
+      )
+      .orderBy([(a) => a.exDate.desc(), (a) => a.createdAt.desc()])
+      .all();
 
     // Format dates as ISO strings and convert Decimal to number
     const formatted = actions.map(a => ({

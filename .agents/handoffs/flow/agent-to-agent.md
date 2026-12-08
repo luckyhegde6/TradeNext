@@ -44,8 +44,12 @@ Rules:
 
 - **Max 1 retry per stream**; never a retry loop (`.agents/agents/orchestrator-health.md`).
 - A downgrade affects **only that stream** — other streams keep running.
-- Every dispatch outcome is recorded in `## Subagent Status` (one row each).
-- The tier actually used is stated in the response **and** in `## Handoff Summary`.
+- Every dispatch outcome is recorded in `## Subagent Status` (one row each). Closed set: `provider-blocked | timeout | stalled | error | completed`.
+- The tier actually used is stated in the response **and** in `## Handoff Summary`. Tier A parallel if provider permits; Tier B chunked sequential fallback always; never block Tier A.
+- **No shared file parallel.** Parallel only for genuinely independent streams; never assign the same file/ordering/shared decision to parallel streams.
+- **No nested subagents.** Dispatched agents never spawn further subagents; no `experimental.subagent_depth`.
+- **No auto git.** No auto-commit, push, merge, or deploy; sensitive ops need explicit permission.
+- **`ecc-conventions`.** Load `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`); preserve validation/security/error handling; no schema/package/env/prod without explicit permission.
 
 ## Agent Collaboration Model
 
@@ -128,6 +132,10 @@ Agent B:
   └── Processes based on status code
   └── Writes new handoff
 ```
+
+## Canonical skill for dispatched agents
+
+Every dispatched subagent should receive self-contained context and load `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`) when relevant. Preserve TradeNext validation/security/error handling; no extra skills; no nested subagents; no auto commit/push/PR/merge/deploy; no `experimental.subagent_depth`. Use `.agents/AGENT-SKILL-MATRIX.md` for proper agent mappings.
 
 ## Best Practices
 

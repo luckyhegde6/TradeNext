@@ -5,6 +5,7 @@
 
 ## Spec Reference
 
+- **Capability plan (SRS)**: `.agents/specs/NN-feature-name-capability.md` — `product-capability` PRD-to-SRS artifact; human-approved; constraints/invariants/interfaces/unresolved decisions
 - **Spec**: `.agents/specs/NN-feature-name.md`
 - **Branch**: `feature/feature-name`
 - **Created**: YYYY-MM-DD
@@ -18,10 +19,10 @@
 
 ### Phase 1: Database
 
-1. **Add Prisma model(s)** to `prisma/schema.prisma` → verify: `npx prisma validate`
-2. **Generate migration SQL** → `npx prisma migrate diff --from-schema-datamodel prisma/schema.prisma --to-schema prisma/schema.prisma --script > migration.sql` → verify: migration file exists with correct DDL
-3. **Apply migration** → `npx prisma db execute --file migration.sql` (local) / commit migration dir (prod) → verify: `npx prisma db pull` shows new model
-4. **Regenerate client** → `npx prisma generate` → verify: no errors
+1. **Add model(s)** to `prisma/contract.prisma` → verify: `npx prisma contract emit`
+2. **Plan the migration** → `npx prisma migration plan --name <name>` → verify: new dir under `prisma/migrations/app/` with the expected ops
+3. **Apply migration** → `npx prisma db migrate` (non-prod) → verify: `npx prisma db verify`
+4. **Regenerate artifacts** → `npx prisma contract emit` → verify: no errors
 
 ### Phase 2: Service Layer
 
@@ -105,8 +106,8 @@ npm run test                        # All pass
 npm run lint                        # No warnings
 
 # Prisma
-npx prisma validate                 # Schema valid
-npx prisma generate                 # Client regenerated
+npx prisma contract emit            # Contract + ORM artifacts regenerated
+npx prisma db verify                # Database matches the contract
 
 # Build
 npm run build                       # Production build succeeds (optional)

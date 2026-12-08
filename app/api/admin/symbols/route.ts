@@ -14,11 +14,11 @@ async function getSymbolsFromDB(): Promise<string[]> {
     return symbolsCache.data;
   }
 
-  const symbols = await prisma.dailyPrice.findMany({
-    distinct: ['ticker'],
-    select: { ticker: true },
-    orderBy: { ticker: 'asc' },
-  });
+  const symbols = await prisma.orm.public.DailyPrice
+    .select("ticker")
+    .orderBy((d) => d.ticker.asc())
+    .distinctOn("ticker")
+    .all();
 
   const tickerList = symbols.map(s => s.ticker);
 

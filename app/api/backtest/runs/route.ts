@@ -23,23 +23,22 @@ export async function GET(request: Request) {
     const limit = Math.min(parseInt(url.searchParams.get("limit") || "20"), 100);
     const offset = parseInt(url.searchParams.get("offset") || "0");
 
-    const [runs, total] = await Promise.all([
-      prisma.backtestRun.findMany({
-        where: { userId: Number(session.user.id) },
-        orderBy: { createdAt: "desc" },
-        take: limit,
-        skip: offset,
-        include: {
-          _count: { select: { trades: true } },
-        },
-      }),
-      prisma.backtestRun.count({
-        where: { userId: Number(session.user.id) },
-      }),
+    const [runs, totalAgg] = await Promise.all([
+      prisma.orm.public.BacktestRun
+        .where({ userId: Number(session.user.id) })
+        .include('trades', (t) => t.count())
+        .orderBy((r) => r.createdAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all(),
+      prisma.orm.public.BacktestRun
+        .where({ userId: Number(session.user.id) })
+        .aggregate((a) => ({ n: a.count() })),
     ]);
+    const total = totalAgg.n;
 
     return NextResponse.json({
-      runs: runs.map((r: { id: string; name: string; status: string; totalTrades: number; winRate: unknown; totalPnl: unknown; maxDrawdown: unknown; sharpeRatio: unknown; initialCapital: unknown; createdAt: Date; _count: { trades: number } }) => ({
+      runs: runs.map((r) => ({
         id: r.id,
         name: r.name,
         status: r.status,
@@ -50,7 +49,7 @@ export async function GET(request: Request) {
         sharpeRatio: Number(r.sharpeRatio),
         initialCapital: Number(r.initialCapital),
         createdAt: r.createdAt.toISOString(),
-        tradeCount: r._count.trades,
+        tradeCount: r.trades,
       })),
       pagination: { total, limit, offset },
     });

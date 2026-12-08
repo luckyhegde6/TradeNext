@@ -27,9 +27,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Portfolio ID required" }, { status: 400 });
     }
 
-    const portfolio = await prisma.portfolio.findFirst({
-      where: { id: portfolioId, userId },
-    });
+    const portfolio = await prisma.orm.public.Portfolio
+      .where({ id: portfolioId, userId })
+      .first();
 
     if (!portfolio) {
       return NextResponse.json({ error: "Portfolio not found" }, { status: 404 });
@@ -56,16 +56,14 @@ export async function POST(req: Request) {
 
     for (const txn of valid) {
       try {
-        const transaction = await prisma.transaction.create({
-          data: {
-            portfolioId,
-            ticker: txn.ticker,
-            side: txn.side,
-            quantity: txn.quantity,
-            price: txn.price,
-            tradeDate: txn.date,
-            fees: txn.fees || 0,
-          },
+        const transaction = await prisma.orm.public.Transaction.create({
+          portfolioId,
+          ticker: txn.ticker,
+          side: txn.side,
+          quantity: String(txn.quantity),
+          price: String(txn.price),
+          tradeDate: txn.date,
+          fees: String(txn.fees || 0),
         });
         imported.push(transaction);
       } catch (err) {

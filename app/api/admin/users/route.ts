@@ -30,29 +30,40 @@ export async function GET() {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        const users = await prisma.user.findMany({
-            orderBy: { createdAt: 'desc' },
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                role: true,
-                isVerified: true,
-                isBlocked: true,
-                telegramChatId: true,
-                telegramVerified: true,
-                createdAt: true,
-                updatedAt: true,
-                _count: {
-                    select: {
-                        portfolios: true,
-                        posts: true
-                    }
-                }
-            }
-        });
+        const users = await prisma.orm.public.User
+            .select(
+                "id",
+                "name",
+                "email",
+                "role",
+                "isVerified",
+                "isBlocked",
+                "telegramChatId",
+                "telegramVerified",
+                "createdAt",
+                "updatedAt",
+            )
+            .orderBy((u) => u.createdAt.desc())
+            .all();
 
-        return NextResponse.json(users);
+        // `_count` has no direct Prisma 8 select equivalent: derive it in one pass.
+        const [portfolioCounts, postCounts] = await Promise.all([
+            prisma.orm.public.Portfolio
+                .groupBy("userId")
+                .aggregate((a) => ({ n: a.count() })),
+            prisma.orm.public.Post
+                .groupBy("authorId")
+                .aggregate((a) => ({ n: a.count() })),
+        ]);
+        const portfolioMap = new Map(portfolioCounts.map((p) => [p.userId, p.n]));
+        const postMap = new Map(postCounts.map((p) => [p.authorId, p.n]));
+
+        return NextResponse.json(
+            users.map((u) => ({
+                ...u,
+                _count: { portfolios: portfolioMap.get(u.id) ?? 0, posts: postMap.get(u.id) ?? 0 },
+            })),
+        );
     } catch (error) {
         console.error('Admin users GET error:', error);
         return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
@@ -72,9 +83,7 @@ export async function POST(req: Request) {
         const validatedData = createUserSchema.parse(body);
 
         // Check if user already exists
-        const existingUser = await prisma.user.findUnique({
-            where: { email: validatedData.email }
-        });
+        const existingUser = await prisma.orm.public.User.first({ email: validatedData.email });
 
         if (existingUser) {
             return NextResponse.json({ error: "User with this email already exists" }, { status: 400 });
@@ -83,24 +92,23 @@ export async function POST(req: Request) {
         // Hash password
         const hashedPassword = await bcrypt.hash(validatedData.password, 12);
 
-        const user = await prisma.user.create({
-            data: {
+        const user = await prisma.orm.public.User
+            .select(
+                "id",
+                "name",
+                "email",
+                "role",
+                "isVerified",
+                "isBlocked",
+                "createdAt",
+            )
+            .create({
                 name: validatedData.name,
                 email: validatedData.email,
                 password: hashedPassword,
                 role: validatedData.role,
                 isVerified: true // Admin created users are verified by default
-            },
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                role: true,
-                isVerified: true,
-                isBlocked: true,
-                createdAt: true
-            }
-        });
+            });
 
         await createAuditLog({
             action: 'USER_CREATE',

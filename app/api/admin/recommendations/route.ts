@@ -18,17 +18,18 @@ export async function GET() {
     }
 
     const [totalRuns, activeTrackers, recentRuns, performanceStats] = await Promise.all([
-      prisma.dailyRecommendationRun.count(),
-      prisma.recommendationTracker.count({ where: { status: "tracking" } }),
-      prisma.dailyRecommendationRun.findMany({
-        orderBy: { runDate: "desc" },
-        take: 10,
-        include: { stocks: { select: { id: true } } },
-      }),
-      prisma.recommendationTracker.groupBy({
-        by: ["status"],
-        _count: true,
-      }),
+      prisma.orm.public.DailyRecommendationRun.aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.RecommendationTracker
+        .where({ status: "tracking" })
+        .aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.DailyRecommendationRun
+        .include("stocks", (s) => s.select("id"))
+        .orderBy((r) => r.runDate.desc())
+        .limit(10)
+        .all(),
+      prisma.orm.public.RecommendationTracker
+        .groupBy("status")
+        .aggregate((a) => ({ n: a.count() })),
     ]);
 
     // Self-heal: ensure the two SYSTEM-managed recommendation cron jobs exist
@@ -40,7 +41,7 @@ export async function GET() {
 
     const statusBreakdown: Record<string, number> = {};
     for (const s of performanceStats) {
-      statusBreakdown[s.status] = s._count;
+      statusBreakdown[s.status] = s.n;
     }
 
     // Spec 30 §4E: expose the ACTUAL next fire + freshness so the admin engine
@@ -50,8 +51,8 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       stats: {
-        totalRuns,
-        activeTrackers,
+        totalRuns: totalRuns.n,
+        activeTrackers: activeTrackers.n,
         statusBreakdown,
       },
       nextRunAt: freshness.nextRunAt,

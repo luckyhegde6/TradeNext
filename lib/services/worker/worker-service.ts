@@ -1,5 +1,5 @@
 // lib/services/worker/worker-service.ts
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { getIndexStocks, syncStocksToDatabase } from "@/lib/index-service";
 import { logTaskEvent } from "@/lib/services/worker/task-orchestrator";
@@ -157,10 +157,9 @@ export async function recordSystemRunOutcome(taskId: string, taskType: string, s
   const jobName = SYSTEM_JOB_NAME_BY_TASK_TYPE[taskType] ?? null;
   if (!jobName) return;
   try {
-    const task = await prisma.workerTask.findUnique({
-      where: { id: taskId },
-      select: { cronJobId: true, status: true },
-    });
+    const task = await db8.orm.public.WorkerTask
+      .select("cronJobId", "status")
+      .first({ id: taskId });
     // v3.37.0 (issue #119): only record while the task is still RUNNING. The
     // engine's timeout path and the stale-task reaper now record the outcome
     // themselves (BEFORE their failed-status write); a late background
@@ -267,15 +266,17 @@ async function executeCorpActionsSync(payload?: Record<string, unknown>): Promis
         continue; // Skip records without valid exDate
       }
 
-      await prisma.corporateAction.upsert({
-        where: {
-          symbol_actionType_exDate: {
-            symbol: action.symbol,
-            actionType: actionType,
-            exDate: exDate,
-          },
-        },
-        create: {
+      const existingAction = await db8.orm.public.CorporateAction
+        .where({ symbol: action.symbol, actionType, exDate })
+        .first();
+      if (existingAction) {
+        await db8.orm.public.CorporateAction.where({ id: existingAction.id }).update({
+          subject: action.purpose,
+          actionType: actionType,
+          dividendPerShare: dividendAmount == null ? undefined : String(dividendAmount),
+        });
+      } else {
+        await db8.orm.public.CorporateAction.create({
           symbol: action.symbol,
           companyName: action.companyName || action.symbol,
           series: action.series || "EQ",
@@ -284,14 +285,9 @@ async function executeCorpActionsSync(payload?: Record<string, unknown>): Promis
           exDate: exDate,
           recordDate: action.recordDate ? new Date(action.recordDate) : null,
           source: "nse",
-          dividendPerShare: dividendAmount,
-        },
-        update: {
-          subject: action.purpose,
-          actionType: actionType,
-          dividendPerShare: dividendAmount,
-        },
-      });
+          dividendPerShare: dividendAmount == null ? null : String(dividendAmount),
+        });
+      }
       updated++;
     } catch (error) {
       logger.warn({ msg: "Error syncing corporate action", symbol: action.symbol, error });
@@ -497,16 +493,17 @@ async function executeAlertCheck(payload?: Record<string, unknown>): Promise<unk
   logger.info({ msg: "Starting alert check", batchSize });
 
   // 1. Process UserAlerts (User-defined specific targets)
-  const userAlerts = await prisma.userAlert.findMany({
-    where: { status: "active" },
-    take: batchSize,
-  });
+  const userAlerts = await db8.orm.public.UserAlert
+    .where({ status: "active" })
+    .limit(batchSize)
+    .all();
 
   // 2. Process basic Alerts (System/automatic alerts)
-  const systemAlerts = await prisma.alert.findMany({
-    where: { triggered: false, symbol: { not: null } },
-    take: batchSize,
-  });
+  const systemAlerts = await db8.orm.public.Alert
+    .where({ triggered: false })
+    .where((a) => a.symbol.isNotNull())
+    .limit(batchSize)
+    .all();
 
   if (userAlerts.length === 0 && systemAlerts.length === 0) {
     return { checked: 0, triggered: 0, message: "No active alerts in this batch" };
@@ -519,17 +516,17 @@ async function executeAlertCheck(payload?: Record<string, unknown>): Promise<unk
   ].filter(Boolean) as string[])];
 
   // Get current prices
-  const snapshots = await prisma.stockSnapshot.findMany({
-    where: { symbol: { in: symbols } },
-    orderBy: { capturedAt: "desc" },
-    distinct: ["symbol"],
-  });
+  const snapshots = await db8.orm.public.StockSnapshot
+    .where((s) => s.symbol.in(symbols))
+    .orderBy([(s) => s.symbol.asc(), (s) => s.capturedAt.desc()])
+    .distinctOn("symbol")
+    .all();
 
   const priceMap = new Map(snapshots.map(s => [
     s.symbol,
     {
-      price: s.lastPrice?.toNumber() || 0,
-      change: s.change?.toNumber() || 0,
+      price: Number(s.lastPrice) || 0,
+      change: Number(s.change) || 0,
       volume: s.volume ? Number(s.volume) : 0
     }
   ]));
@@ -540,7 +537,7 @@ async function executeAlertCheck(payload?: Record<string, unknown>): Promise<unk
   for (const alert of userAlerts) {
     if (!alert.symbol || !priceMap.has(alert.symbol)) continue;
     const { price } = priceMap.get(alert.symbol)!;
-    const target = alert.targetPrice?.toNumber() || 0;
+    const target = Number(alert.targetPrice) || 0;
 
     let triggered = false;
     if (alert.alertType === "price_above") triggered = price > target;
@@ -548,20 +545,19 @@ async function executeAlertCheck(payload?: Record<string, unknown>): Promise<unk
 
     if (triggered) {
       const now = new Date();
-      await prisma.userAlert.update({
-        where: { id: alert.id },
-        data: { status: "triggered", triggeredAt: now, currentPrice: price },
+      await db8.orm.public.UserAlert.where({ id: alert.id }).update({
+        status: "triggered",
+        triggeredAt: now,
+        currentPrice: String(price),
       });
 
       // Create notification
-      await prisma.notification.create({
-        data: {
-          userId: alert.userId,
-          type: "alert_triggered",
-          title: `Alert Triggered: ${alert.symbol}`,
-          message: `${alert.symbol} hit your target of ${target}. Current price: ${price}`,
-          link: `/company/${alert.symbol}`,
-        }
+      await db8.orm.public.Notification.create({
+        userId: alert.userId,
+        type: "alert_triggered",
+        title: `Alert Triggered: ${alert.symbol}`,
+        message: `${alert.symbol} hit your target of ${target}. Current price: ${price}`,
+        link: `/company/${alert.symbol}`,
       });
 
       triggeredCount++;
@@ -612,25 +608,21 @@ async function executeScreener(payload?: Record<string, unknown>): Promise<unkno
   logger.info({ msg: "Starting screener", configId, filters });
 
   // Get stocks from latest snapshot
-  const snapshots = await prisma.stockSnapshot.findMany({
-    where: {
-      capturedAt: {
-        gte: new Date(Date.now() - 24 * 60 * 60 * 1000), // Last 24 hours
-      },
-    },
-    orderBy: { lastPrice: "desc" },
-    take: 500,
-  });
+  const snapshots = await db8.orm.public.StockSnapshot
+    .where((s) => s.capturedAt.gte(new Date(Date.now() - 24 * 60 * 60 * 1000))) // Last 24 hours
+    .orderBy((s) => s.lastPrice.desc())
+    .limit(500)
+    .all();
 
   // Apply filters (simplified)
   let filtered = snapshots;
 
   if (filters) {
     if (filters.minPrice) {
-      filtered = filtered.filter((s) => (s.lastPrice?.toNumber() || 0) >= (filters.minPrice as number));
+      filtered = filtered.filter((s) => (Number(s.lastPrice) || 0) >= (filters.minPrice as number));
     }
     if (filters.maxPrice) {
-      filtered = filtered.filter((s) => (s.lastPrice?.toNumber() || 0) <= (filters.maxPrice as number));
+      filtered = filtered.filter((s) => (Number(s.lastPrice) || 0) <= (filters.maxPrice as number));
     }
     if (filters.minVolume) {
       filtered = filtered.filter((s) => (s.volume || 0) >= (filters.minVolume as number));
@@ -643,34 +635,29 @@ async function executeScreener(payload?: Record<string, unknown>): Promise<unkno
   // Save results
   if (configId) {
     // Delete old results
-    await prisma.screenerResult.deleteMany({ where: { configId } });
+    await db8.orm.public.ScreenerResult.where({ configId }).deleteAndCount();
 
     // Insert new results
-    await prisma.screenerResult.createMany({
-      data: filtered.map((s) => ({
-        configId,
-        symbol: s.symbol,
-        companyName: s.companyName || s.symbol,
-        lastPrice: s.lastPrice,
-        change: s.change,
-        pChange: s.pChange,
-        volume: s.volume,
-        marketCap: s.marketCap,
-        peRatio: s.pe,
-        pbRatio: s.pb,
-        dividendYield: s.dividendYield,
-        sector: s.sector,
-        industry: s.industry,
-      })),
-    });
+    await db8.orm.public.ScreenerResult.createAll(filtered.map((s) => ({
+      configId,
+      symbol: s.symbol,
+      companyName: s.companyName || s.symbol,
+      lastPrice: s.lastPrice,
+      change: s.change,
+      pChange: s.pChange,
+      volume: s.volume,
+      marketCap: s.marketCap,
+      peRatio: s.pe,
+      pbRatio: s.pb,
+      dividendYield: s.dividendYield,
+      sector: s.sector,
+      industry: s.industry,
+    })));
 
     // Update config
-    await prisma.screenerConfig.update({
-      where: { id: configId },
-      data: {
-        lastRun: new Date(),
-        lastResultCount: filtered.length,
-      },
+    await db8.orm.public.ScreenerConfig.where({ id: configId }).update({
+      lastRun: new Date(),
+      lastResultCount: filtered.length,
     });
   }
 
@@ -923,35 +910,34 @@ async function executeMarketDataSync(payload?: Record<string, unknown>): Promise
 
   for (const stock of stocks) {
     try {
-      await prisma.stockSnapshot.upsert({
-        where: {
-          symbol_capturedAt: {
-            symbol: stock.symbol,
-            capturedAt: now,
-          },
-        },
-        create: {
+      const existing = await db8.orm.public.StockSnapshot.first({
+        symbol: stock.symbol,
+        capturedAt: now,
+      });
+      if (existing) {
+        await db8.orm.public.StockSnapshot.where({ id: existing.id }).update({
+          lastPrice: stock.lastPrice ? String(parseFloat(stock.lastPrice)) : null,
+          change: stock.change ? String(parseFloat(stock.change)) : null,
+          pChange: stock.pChange ? String(parseFloat(stock.pChange)) : null,
+          volume: stock.totalTradedVolume ? BigInt(stock.totalTradedVolume) : null,
+        });
+      } else {
+        await db8.orm.public.StockSnapshot.create({
           symbol: stock.symbol,
           companyName: stock.meta?.companyName || stock.symbol,
-          lastPrice: stock.lastPrice ? parseFloat(stock.lastPrice) : null,
-          change: stock.change ? parseFloat(stock.change) : null,
-          pChange: stock.pChange ? parseFloat(stock.pChange) : null,
-          open: stock.open ? parseFloat(stock.open) : null,
-          high: stock.dayHigh ? parseFloat(stock.dayHigh) : null,
-          low: stock.dayLow ? parseFloat(stock.dayLow) : null,
-          previousClose: stock.previousClose ? parseFloat(stock.previousClose) : null,
+          lastPrice: stock.lastPrice ? String(parseFloat(stock.lastPrice)) : null,
+          change: stock.change ? String(parseFloat(stock.change)) : null,
+          pChange: stock.pChange ? String(parseFloat(stock.pChange)) : null,
+          open: stock.open ? String(parseFloat(stock.open)) : null,
+          high: stock.dayHigh ? String(parseFloat(stock.dayHigh)) : null,
+          low: stock.dayLow ? String(parseFloat(stock.dayLow)) : null,
+          previousClose: stock.previousClose ? String(parseFloat(stock.previousClose)) : null,
           volume: stock.totalTradedVolume ? BigInt(stock.totalTradedVolume) : null,
-          yearHigh: stock.yearHigh ? parseFloat(stock.yearHigh) : null,
-          yearLow: stock.yearLow ? parseFloat(stock.yearLow) : null,
+          yearHigh: stock.yearHigh ? String(parseFloat(stock.yearHigh)) : null,
+          yearLow: stock.yearLow ? String(parseFloat(stock.yearLow)) : null,
           capturedAt: now,
-        },
-        update: {
-          lastPrice: stock.lastPrice ? parseFloat(stock.lastPrice) : null,
-          change: stock.change ? parseFloat(stock.change) : null,
-          pChange: stock.pChange ? parseFloat(stock.pChange) : null,
-          volume: stock.totalTradedVolume ? BigInt(stock.totalTradedVolume) : null,
-        },
-      });
+        });
+      }
       synced++;
     } catch (error) {
       logger.warn({ msg: "Failed to sync stock", symbol: stock.symbol, error });
@@ -1145,16 +1131,19 @@ async function executePasswordReset(taskId: string, payload?: Record<string, unk
 
   // Find the user
   const where = userId ? { id: userId } : { email: userEmail };
-  const user = await prisma.user.findFirst({ where });
+  const user = await db8.orm.public.User.where(where).first();
 
   if (!user) {
     throw new Error(`User not found: ${userId || userEmail}`);
   }
 
   // Increment token version to invalidate all existing sessions
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { tokenVersion: { increment: 1 } },
+  await db8.transaction(async (tx) => {
+    const current = await tx.orm.public.User.where({ id: user.id }).forUpdate().first();
+    if (!current) return;
+    await tx.orm.public.User.where({ id: user.id }).update({
+      tokenVersion: current.tokenVersion + 1,
+    });
   });
 
   return { userId: user.id, email: user.email, message: "Token version incremented, all sessions invalidated" };
@@ -1179,7 +1168,7 @@ async function executeNotificationBroadcast(taskId: string, payload?: Record<str
   let targetUserIds: number[] = [];
 
   if (target === "all") {
-    const users = await prisma.user.findMany({ select: { id: true } });
+    const users = await db8.orm.public.User.select("id").all();
     targetUserIds = users.map((u) => u.id);
   } else {
     targetUserIds = [parseInt(target)];
@@ -1188,14 +1177,12 @@ async function executeNotificationBroadcast(taskId: string, payload?: Record<str
   let sent = 0;
   for (const uid of targetUserIds) {
     try {
-      await prisma.notification.create({
-        data: {
-          userId: uid,
-          type,
-          title,
-          message,
-          link: link ?? null,
-        },
+      await db8.orm.public.Notification.create({
+        userId: uid,
+        type,
+        title,
+        message,
+        link: link ?? null,
       });
       sent++;
     } catch (error) {
@@ -1230,14 +1217,12 @@ async function executeAnnouncementMgmt(taskId: string, payload?: Record<string, 
       throw new Error("title and message are required for creating an announcement");
     }
 
-    const announcement = await prisma.adminAnnouncement.create({
-      data: {
-        title,
-        message,
-        type,
-        target: announcementTarget,
-        createdBy,
-      },
+    const announcement = await db8.orm.public.AdminAnnouncement.create({
+      title,
+      message,
+      type,
+      target: announcementTarget,
+      createdBy,
     });
 
     return { action: "created", id: announcement.id, title };
@@ -1247,10 +1232,7 @@ async function executeAnnouncementMgmt(taskId: string, payload?: Record<string, 
     const id = payload?.id as number;
     if (!id) throw new Error("id required for deactivating announcement");
 
-    await prisma.adminAnnouncement.update({
-      where: { id },
-      data: { isActive: false },
-    });
+    await db8.orm.public.AdminAnnouncement.where({ id }).update({ isActive: false });
 
     return { action: "deactivated", id };
   }
@@ -1268,22 +1250,20 @@ async function executeMaintenance(taskId: string, payload?: Record<string, unkno
   logger.info({ msg: "Starting maintenance cleanup", taskId, daysToKeep, cutoff: cutoff.toISOString() });
 
   // Clean old completed/failed tasks
-  const { count: tasksDeleted } = await prisma.workerTask.deleteMany({
-    where: {
-      status: { in: ["completed", "failed", "cancelled"] },
-      completedAt: { lt: cutoff },
-    },
-  });
+  const tasksDeleted = await db8.orm.public.WorkerTask
+    .where((r) => r.status.in(["completed", "failed", "cancelled"]))
+    .where((r) => r.completedAt.lt(cutoff))
+    .deleteAndCount();
 
   // Clean old task events
-  const { count: eventsDeleted } = await (prisma as any).taskEvent.deleteMany({
-    where: { createdAt: { lt: cutoff } },
-  });
+  const eventsDeleted = await db8.orm.public.TaskEvent
+    .where((r) => r.createdAt.lt(cutoff))
+    .deleteAndCount();
 
   // Clean old API request logs
-  const { count: logsDeleted } = await (prisma as any).aPIRequestLog.deleteMany({
-    where: { createdAt: { lt: cutoff } },
-  });
+  const logsDeleted = await db8.orm.public.APIRequestLog
+    .where((r) => r.createdAt.lt(cutoff))
+    .deleteAndCount();
 
   const result = { tasksDeleted, eventsDeleted, logsDeleted, cutoffDate: cutoff.toISOString() };
   logger.info({ msg: "Maintenance cleanup completed", taskId, ...result });
@@ -1301,11 +1281,11 @@ async function executeFScoreCalculation(payload?: Record<string, unknown>): Prom
   logger.info({ msg: "Starting F-Score calculation", batchSize });
 
   // Get all symbols from database
-  const symbols = await prisma.symbol.findMany({
-    select: { symbol: true },
-    take: batchSize,
-    skip: payload?.offset as number || 0,
-  });
+  const symbols = await db8.orm.public.Symbol
+    .select("symbol")
+    .limit(batchSize)
+    .offset(payload?.offset as number || 0)
+    .all();
 
   let calculated = 0;
   let errors = 0;
@@ -1313,11 +1293,11 @@ async function executeFScoreCalculation(payload?: Record<string, unknown>): Prom
   for (const { symbol } of symbols) {
     try {
       // Get fundamentals for this symbol
-      const fundamentals = await prisma.fundamental.findMany({
-        where: { ticker: symbol },
-        orderBy: { asOf: "desc" },
-        take: 2,
-      });
+      const fundamentals = await db8.orm.public.Fundamental
+        .where({ ticker: symbol })
+        .orderBy((r) => r.asOf.desc())
+        .limit(2)
+        .all();
 
       if (fundamentals.length < 1) {
         continue;
@@ -1330,50 +1310,37 @@ async function executeFScoreCalculation(payload?: Record<string, unknown>): Prom
       const fScore = calculateFScore(current, previous);
       
       // Save to database
-      await prisma.financialScore.upsert({
-        where: {
-          symbol_periodType_asOf: {
-            symbol: symbol,
-            periodType: current.periodType,
-            asOf: current.asOf,
-          }
-        },
-        create: {
-          symbol: symbol,
+      const scoreFields = {
+        fScore: fScore.total,
+        roa: decimalOrNull(fScore.roa),
+        roaChange: decimalOrNull(fScore.roaChange),
+        cfo: decimalOrNull(fScore.cfo),
+        cfoVsNi: decimalOrNull(fScore.cfoVsNi),
+        leverage: decimalOrNull(fScore.leverage),
+        leverageChange: decimalOrNull(fScore.leverageChange),
+        currentRatio: decimalOrNull(fScore.currentRatio),
+        currentRatioChg: decimalOrNull(fScore.currentRatioChg),
+        sharesChange: decimalOrNull(fScore.sharesChange),
+        grossMargin: decimalOrNull(fScore.grossMargin),
+        marginChange: decimalOrNull(fScore.marginChange),
+        assetTurnover: decimalOrNull(fScore.assetTurnover),
+        turnoverChange: decimalOrNull(fScore.turnoverChange),
+      };
+      const existingScore = await db8.orm.public.FinancialScore.first({
+        symbol,
+        periodType: current.periodType,
+        asOf: current.asOf,
+      });
+      if (existingScore) {
+        await db8.orm.public.FinancialScore.where({ id: existingScore.id }).update(scoreFields);
+      } else {
+        await db8.orm.public.FinancialScore.create({
+          symbol,
           periodType: current.periodType,
           asOf: current.asOf,
-          fScore: fScore.total,
-          roa: fScore.roa,
-          roaChange: fScore.roaChange,
-          cfo: fScore.cfo,
-          cfoVsNi: fScore.cfoVsNi,
-          leverage: fScore.leverage,
-          leverageChange: fScore.leverageChange,
-          currentRatio: fScore.currentRatio,
-          currentRatioChg: fScore.currentRatioChg,
-          sharesChange: fScore.sharesChange,
-          grossMargin: fScore.grossMargin,
-          marginChange: fScore.marginChange,
-          assetTurnover: fScore.assetTurnover,
-          turnoverChange: fScore.turnoverChange,
-        },
-        update: {
-          fScore: fScore.total,
-          roa: fScore.roa,
-          roaChange: fScore.roaChange,
-          cfo: fScore.cfo,
-          cfoVsNi: fScore.cfoVsNi,
-          leverage: fScore.leverage,
-          leverageChange: fScore.leverageChange,
-          currentRatio: fScore.currentRatio,
-          currentRatioChg: fScore.currentRatioChg,
-          sharesChange: fScore.sharesChange,
-          grossMargin: fScore.grossMargin,
-          marginChange: fScore.marginChange,
-          assetTurnover: fScore.assetTurnover,
-          turnoverChange: fScore.turnoverChange,
-        },
-      });
+          ...scoreFields,
+        });
+      }
 
       calculated++;
     } catch (error) {
@@ -1405,11 +1372,11 @@ async function executeFScoreBatch(payload?: Record<string, unknown>): Promise<un
 
   for (const symbol of symbolList) {
     try {
-      const fundamentals = await prisma.fundamental.findMany({
-        where: { ticker: symbol },
-        orderBy: { asOf: "desc" },
-        take: 2,
-      });
+      const fundamentals = await db8.orm.public.Fundamental
+        .where({ ticker: symbol })
+        .orderBy((r) => r.asOf.desc())
+        .limit(2)
+        .all();
 
       if (fundamentals.length < 1) {
         skipped++;
@@ -1420,29 +1387,29 @@ async function executeFScoreBatch(payload?: Record<string, unknown>): Promise<un
       const previous = fundamentals[1];
       const fScore = calculateFScore(current, previous);
 
-      await prisma.financialScore.upsert({
-        where: {
-          symbol_periodType_asOf: {
-            symbol: symbol,
-            periodType: current.periodType,
-            asOf: current.asOf,
-          }
-        },
-        create: {
-          symbol: symbol,
+      const batchFields = {
+        fScore: fScore.total,
+        roa: decimalOrNull(fScore.roa),
+        cfo: decimalOrNull(fScore.cfo),
+        leverage: decimalOrNull(fScore.leverage),
+        grossMargin: decimalOrNull(fScore.grossMargin),
+        assetTurnover: decimalOrNull(fScore.assetTurnover),
+      };
+      const existingBatchScore = await db8.orm.public.FinancialScore.first({
+        symbol,
+        periodType: current.periodType,
+        asOf: current.asOf,
+      });
+      if (existingBatchScore) {
+        await db8.orm.public.FinancialScore.where({ id: existingBatchScore.id }).update({ fScore: fScore.total });
+      } else {
+        await db8.orm.public.FinancialScore.create({
+          symbol,
           periodType: current.periodType,
           asOf: current.asOf,
-          fScore: fScore.total,
-          roa: fScore.roa,
-          cfo: fScore.cfo,
-          leverage: fScore.leverage,
-          grossMargin: fScore.grossMargin,
-          assetTurnover: fScore.assetTurnover,
-        },
-        update: {
-          fScore: fScore.total,
-        },
-      });
+          ...batchFields,
+        });
+      }
 
       calculated++;
     } catch (error) {
@@ -1465,11 +1432,11 @@ async function executeFScoreSingle(payload?: Record<string, unknown>): Promise<u
 
   logger.info({ msg: "Calculating F-Score for single symbol", symbol });
 
-  const fundamentals = await prisma.fundamental.findMany({
-    where: { ticker: symbol },
-    orderBy: { asOf: "desc" },
-    take: 2,
-  });
+  const fundamentals = await db8.orm.public.Fundamental
+    .where({ ticker: symbol })
+    .orderBy((r) => r.asOf.desc())
+    .limit(2)
+    .all();
 
   if (fundamentals.length < 1) {
     throw new Error(`No fundamentals data found for ${symbol}`);
@@ -1479,29 +1446,29 @@ async function executeFScoreSingle(payload?: Record<string, unknown>): Promise<u
   const previous = fundamentals[1];
   const fScore = calculateFScore(current, previous);
 
-  await prisma.financialScore.upsert({
-    where: {
-      symbol_periodType_asOf: {
-        symbol: symbol,
-        periodType: current.periodType,
-        asOf: current.asOf,
-      }
-    },
-    create: {
-      symbol: symbol,
+  const singleFields = {
+    fScore: fScore.total,
+    roa: decimalOrNull(fScore.roa),
+    cfo: decimalOrNull(fScore.cfo),
+    leverage: decimalOrNull(fScore.leverage),
+    grossMargin: decimalOrNull(fScore.grossMargin),
+    assetTurnover: decimalOrNull(fScore.assetTurnover),
+  };
+  const existingSingleScore = await db8.orm.public.FinancialScore.first({
+    symbol,
+    periodType: current.periodType,
+    asOf: current.asOf,
+  });
+  if (existingSingleScore) {
+    await db8.orm.public.FinancialScore.where({ id: existingSingleScore.id }).update({ fScore: fScore.total });
+  } else {
+    await db8.orm.public.FinancialScore.create({
+      symbol,
       periodType: current.periodType,
       asOf: current.asOf,
-      fScore: fScore.total,
-      roa: fScore.roa,
-      cfo: fScore.cfo,
-      leverage: fScore.leverage,
-      grossMargin: fScore.grossMargin,
-      assetTurnover: fScore.assetTurnover,
-    },
-    update: {
-      fScore: fScore.total,
-    },
-  });
+      ...singleFields,
+    });
+  }
 
   logger.info({ msg: "F-Score calculated", symbol, fScore: fScore.total });
 
@@ -1510,6 +1477,11 @@ async function executeFScoreSingle(payload?: Record<string, unknown>): Promise<u
     fScore: fScore.total,
     ...fScore,
   };
+}
+
+/** Prisma 8 returns Decimal columns as strings; convert nullable numbers. */
+function decimalOrNull(value: number | null | undefined): string | null {
+  return value == null ? null : String(value);
 }
 
 /**

@@ -25,6 +25,11 @@ jest.mock("@/lib/logger", () => {
 jest.mock("@/lib/services/ai/config", () => ({
   loadConfig: jest.fn(),
   hasValidConfig: jest.fn(),
+  resolveAiEndpoint: jest.fn(() => ({
+    provider: "openrouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    apiKey: "test-key",
+  })),
 }));
 
 jest.mock("@/lib/services/ai/ai-monitoring", () => ({

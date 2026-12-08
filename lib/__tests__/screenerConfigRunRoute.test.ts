@@ -16,10 +16,13 @@ jest.mock("@/lib/logger", () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: { scanConfig: { findUnique: jest.fn() } },
-}));
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  return {
+    __esModule: true,
+    default: makePrisma8Mock({ scanConfig: { findUnique: jest.fn() } }),
+  };
+});
 jest.mock("@/lib/screener/customScanRunner", () => ({
   asFilterGroup: jest.fn((f: unknown) =>
     f && typeof f === "object" && Array.isArray((f as { conditions?: unknown }).conditions) ? f : null,

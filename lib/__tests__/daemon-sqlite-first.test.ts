@@ -16,9 +16,9 @@
 // stay on Prisma by design (cross-instance coordination) — not under test here.
 
 // ─── Mocks (hoisted before imports) ────────────────────────────────────────
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     workerTask: {
       findFirst: jest.fn(),
       updateMany: jest.fn(() => ({ count: 1 })),
@@ -26,8 +26,9 @@ jest.mock("@/lib/prisma", () => ({
     cronJob: {
       findMany: jest.fn(),
     },
-  },
-}));
+  });
+  return { __esModule: true, default: mock, db8: mock };
+});
 
 jest.mock("@/lib/logger", () => ({
   __esModule: true,

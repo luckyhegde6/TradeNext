@@ -21,7 +21,8 @@ import { loadConfig, hasValidConfig, type AIConfig } from "@/lib/services/ai/con
 import { modelFallbackChain } from "@/lib/services/ai/modelChain";
 import { trackAiCall } from "@/lib/services/ai/ai-monitoring";
 import cache from "@/lib/cache";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import type { InputJsonValue } from "@/lib/json-types";
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import type { IpoIssue } from "@/lib/services/nseIpoService";
@@ -534,7 +535,7 @@ export async function getIpoAnalysis(
     | { data: unknown; lastSyncedAt: Date | null; generatedAt: string }
     | undefined;
   try {
-    const row = await prisma.marketCache.findUnique({ where: { cacheKey: key } });
+    const row = await db8.orm.public.MarketCache.first({ cacheKey: key });
     if (row) {
       const generatedAt = (row.data as Record<string, unknown> | null)?.generatedAt as
         | string
@@ -775,27 +776,30 @@ export async function getIpoAnalysis(
   // 4) Persist + short-circuit the next 12h of duplicate calls.
   try {
     const syncedAt = new Date();
-    await prisma.marketCache.upsert({
-      where: { cacheKey: key },
-      create: {
+    const nextSyncAt = new Date(syncedAt.getTime() + IPO_ANALYSIS_CACHE_TTL_SECONDS * 1000);
+    const cachedData = analysis as unknown as InputJsonValue;
+    const existing = await db8.orm.public.MarketCache.first({ cacheKey: key });
+    if (existing) {
+      await db8.orm.public.MarketCache.where({ id: existing.id }).update({
+        data: cachedData,
+        lastSyncedAt: syncedAt,
+        nextSyncAt,
+        syncStatus: "idle",
+        syncError: null,
+      });
+    } else {
+      await db8.orm.public.MarketCache.create({
         cacheKey: key,
         dataType: IPO_ANALYSIS_DATATYPE,
-        data: analysis as unknown as object,
+        data: cachedData,
         recordCount: 1,
         lastSyncedAt: syncedAt,
-        nextSyncAt: new Date(syncedAt.getTime() + IPO_ANALYSIS_CACHE_TTL_SECONDS * 1000),
+        nextSyncAt,
         marketStatus: "closed",
         syncStatus: "idle",
         syncError: null,
-      },
-      update: {
-        data: analysis as unknown as object,
-        lastSyncedAt: syncedAt,
-        nextSyncAt: new Date(syncedAt.getTime() + IPO_ANALYSIS_CACHE_TTL_SECONDS * 1000),
-        syncStatus: "idle",
-        syncError: null,
-      },
-    });
+      });
+    }
     logger.info({ msg: "IPO analysis generated + cached", symbol: upper, model: config.model });
     createAuditLog({
       action: "IPO_ANALYSIS_GENERATED",
@@ -838,12 +842,10 @@ export async function cleanStaleIpoAnalysisRows(
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - retentionDays);
 
-    const { count } = await prisma.marketCache.deleteMany({
-      where: {
-        dataType: IPO_ANALYSIS_DATATYPE,
-        lastSyncedAt: { lt: cutoff },
-      },
-    });
+    const count = await db8.orm.public.MarketCache
+      .where({ dataType: IPO_ANALYSIS_DATATYPE })
+      .where((r) => r.lastSyncedAt.lt(cutoff))
+      .deleteAndCount();
 
     if (count > 0) {
       logger.info({

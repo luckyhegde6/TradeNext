@@ -210,6 +210,17 @@ export async function startCronDaemon(): Promise<{ alreadyRunning: boolean; regi
           logger.error({ msg: "Swing analysis drain failed", error: error instanceof Error ? error.message : String(error) }),
         );
     }
+    // 2026-12-07: auto-generate one swing run per trading day after the close
+    // (the tab was manual-refresh-only). Gated inside the service: weekday,
+    // ≥16:00 IST, no job created today, 30-min retry backoff, in-flight guard.
+    import("@/lib/services/swingRecommendationService")
+      .then((m) => m.autoGenerateSwingAnalysis())
+      .then((result) => {
+        if (result.started) logger.info({ msg: "Swing auto-generation started" });
+      })
+      .catch((error) =>
+        logger.warn({ msg: "Swing auto-generation failed", error: error instanceof Error ? error.message : String(error) }),
+      );
   }, RESYNC_INTERVAL_MS);
 
   heartbeatInterval = setInterval(() => {
@@ -263,7 +274,7 @@ export async function syncCronJobs(): Promise<{ registered: number }> {
         config: parseConfig(r.config),
       }));
   } else {
-    jobs = await prisma.cronJob.findMany({ where: { isActive: true } });
+    jobs = await prisma.orm.public.CronJob.where({ isActive: true }).all();
     // Reseed the local mirror so subsequent resyncs hit SQLite.
     for (const j of jobs) sqlite?.upsertCronJob?.(j);
   }
@@ -349,7 +360,7 @@ async function fireJob(jobId: string): Promise<void> {
     return;
   }
   try {
-    const job = await prisma.cronJob.findUnique({ where: { id: jobId } });
+    const job = await prisma.orm.public.CronJob.first({ id: jobId });
     if (!job || !job.isActive) return;
     await spawnDueCronJob(job);
   } catch (error) {

@@ -22,20 +22,18 @@ export async function POST(req: Request) {
         const targetUserId = (isAdmin && userId) ? Number(userId) : Number(session.user.id);
 
         // Check if user already has a portfolio
-        const existingPortfolio = await prisma.portfolio.findFirst({
-            where: { userId: targetUserId }
-        });
+        const existingPortfolio = await prisma.orm.public.Portfolio
+            .where({ userId: targetUserId })
+            .first();
 
         if (existingPortfolio) {
             return NextResponse.json({ error: "Portfolio already exists for this user" }, { status: 400 });
         }
 
-        const portfolio = await prisma.portfolio.create({
-            data: {
-                name,
-                userId: targetUserId,
-                currency: 'INR',
-            }
+        const portfolio = await prisma.orm.public.Portfolio.create({
+            name,
+            userId: targetUserId,
+            currency: 'INR',
         });
 
         await createAuditLog({

@@ -44,97 +44,88 @@ export async function GET() {
   try {
     const [workers, crons, tasks, leaseRow, pendingCount, recentEvents] =
       await Promise.all([
-        prisma.workerStatus.findMany({
-          where: { lastHeartbeat: { gte: historyCutoff } },
-          orderBy: { lastHeartbeat: "desc" },
-          take: MAX_INSTANCES,
-          select: {
-            workerId: true,
-            workerName: true,
-            status: true,
-            currentTaskId: true,
-            lastHeartbeat: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        }),
-        prisma.cronJob.findMany({
-          orderBy: [{ nextRun: "asc" }, { lastRun: "desc" }],
-          take: MAX_CRONS,
-          select: {
-            id: true,
-            name: true,
-            taskType: true,
-            cronExpression: true,
-            isActive: true,
-            lastRun: true,
-            nextRun: true,
-            runCount: true,
-            successCount: true,
-            failureCount: true,
-            createdAt: true,
-            updatedAt: true,
-            config: true,
-          },
-        }),
-        prisma.workerTask.findMany({
-          where: {
-            taskType: { in: TRACKED_TASK_TYPES },
-            createdAt: { gte: taskHistoryCutoff },
-          },
-          orderBy: { createdAt: "desc" },
-          take: MAX_TASKS,
-          select: {
-            id: true,
-            name: true,
-            taskType: true,
-            taskCategory: true,
-            status: true,
-            triggeredBy: true,
-            cronJobId: true,
-            assignedTo: true,
-            createdAt: true,
-            startedAt: true,
-            completedAt: true,
-            error: true,
-            events: {
-              orderBy: { createdAt: "desc" },
-              take: 6,
-              select: { eventType: true, message: true, createdAt: true },
-            },
-          },
-        }),
+        prisma.orm.public.WorkerStatus
+          .where((w) => w.lastHeartbeat.gte(historyCutoff))
+          .select(
+            "workerId",
+            "workerName",
+            "status",
+            "currentTaskId",
+            "lastHeartbeat",
+            "createdAt",
+            "updatedAt",
+          )
+          .orderBy((w) => w.lastHeartbeat.desc())
+          .limit(MAX_INSTANCES)
+          .all(),
+        prisma.orm.public.CronJob
+          .select(
+            "id",
+            "name",
+            "taskType",
+            "cronExpression",
+            "isActive",
+            "lastRun",
+            "nextRun",
+            "runCount",
+            "successCount",
+            "failureCount",
+            "createdAt",
+            "updatedAt",
+            "config",
+          )
+          .orderBy([(c) => c.nextRun.asc(), (c) => c.lastRun.desc()])
+          .limit(MAX_CRONS)
+          .all(),
+        prisma.orm.public.WorkerTask
+          .where((t) => t.taskType.in(TRACKED_TASK_TYPES))
+          .where((t) => t.createdAt.gte(taskHistoryCutoff))
+          .select(
+            "id",
+            "name",
+            "taskType",
+            "taskCategory",
+            "status",
+            "triggeredBy",
+            "cronJobId",
+            "assignedTo",
+            "createdAt",
+            "startedAt",
+            "completedAt",
+            "error",
+          )
+          .include("events", (e) =>
+            e
+              .select("eventType", "message", "createdAt")
+              .orderBy((x) => x.createdAt.desc())
+              .limit(6)
+          )
+          .orderBy((t) => t.createdAt.desc())
+          .limit(MAX_TASKS)
+          .all(),
         // Lease row — the shared worker lease for serverless runners.
-        prisma.workerStatus.findUnique({
-          where: { workerId: LEASE_WORKER_ID },
-          select: {
-            workerId: true,
-            workerName: true,
-            status: true,
-            currentTaskId: true,
-            lastHeartbeat: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        }),
+        prisma.orm.public.WorkerStatus
+          .select(
+            "workerId",
+            "workerName",
+            "status",
+            "currentTaskId",
+            "lastHeartbeat",
+            "createdAt",
+            "updatedAt",
+          )
+          .first({ workerId: LEASE_WORKER_ID }),
         // Queue depth: pending tasks eligible for claiming.
-        prisma.workerTask.count({
-          where: { status: "pending" },
-        }),
+        prisma.orm.public.WorkerTask
+          .where({ status: "pending" })
+          .aggregate((a) => ({ n: a.count() })),
         // Recent task events for tick→runner→task→publish correlation.
-        prisma.taskEvent.findMany({
-          where: { createdAt: { gte: taskHistoryCutoff } },
-          orderBy: { createdAt: "desc" },
-          take: MAX_LEASE_EVENTS,
-          select: {
-            id: true,
-            taskId: true,
-            eventType: true,
-            message: true,
-            metadata: true,
-            createdAt: true,
-          },
-        }),
+        prisma.orm.public.TaskEvent
+          .where((e) => e.createdAt.gte(taskHistoryCutoff))
+          .select("id", "taskId", "eventType", "message", "metadata", "createdAt")
+          .orderBy((e) => e.createdAt.desc())
+          .limit(MAX_LEASE_EVENTS)
+          .all(),
       ]);
 
     return NextResponse.json({
@@ -236,7 +227,7 @@ export async function GET() {
         : null,
       // Scheduler observability — cron tick → runner → task → publish.
       scheduler: {
-        queueDepth: pendingCount,
+        queueDepth: pendingCount.n,
         trackedCrons: crons.filter((c) =>
           TRACKED_TASK_TYPES.includes(c.taskType),
         ).map((c) => ({

@@ -45,10 +45,10 @@ export async function GET() {
 
       try {
         const userIds = [...new Set(alerts.map((a) => a.userId).filter((id): id is number => id !== null))];
-        const users = await prisma.user.findMany({
-          where: { id: { in: userIds } },
-          select: { id: true, email: true, name: true },
-        });
+        const users = await prisma.orm.public.User
+          .where((u) => u.id.in(userIds))
+          .select("id", "email", "name")
+          .all();
         const userMap = new Map(users.map((u) => [u.id, u]));
         alertsWithUser = alerts.map((alert) => ({
           ...alert,
@@ -56,11 +56,11 @@ export async function GET() {
         }));
         if (userIds.length > 0) {
           const [total, active, triggered] = await Promise.all([
-            prisma.alert.count(),
-            prisma.alert.count({ where: { triggered: false } }),
-            prisma.alert.count({ where: { triggered: true } }),
+            prisma.orm.public.Alert.aggregate((a) => ({ n: a.count() })),
+            prisma.orm.public.Alert.where({ triggered: false }).aggregate((a) => ({ n: a.count() })),
+            prisma.orm.public.Alert.where({ triggered: true }).aggregate((a) => ({ n: a.count() })),
           ]);
-          stats = { total, active, triggered, byType };
+          stats = { total: total.n, active: active.n, triggered: triggered.n, byType };
         }
       } catch (err) {
         logger.warn({
@@ -72,16 +72,16 @@ export async function GET() {
       return NextResponse.json({ alerts: alertsWithUser, stats });
     }
 
-    const alerts = await prisma.alert.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const alerts = await prisma.orm.public.Alert
+      .orderBy((a) => a.createdAt.desc())
+      .limit(100)
+      .all();
 
     const userIds = [...new Set(alerts.map(a => a.userId).filter((id): id is number => id !== null))];
-    const users = await prisma.user.findMany({
-      where: { id: { in: userIds } },
-      select: { id: true, email: true, name: true },
-    });
+    const users = await prisma.orm.public.User
+      .where((u) => u.id.in(userIds))
+      .select("id", "email", "name")
+      .all();
     const userMap = new Map(users.map(u => [u.id, u]));
 
     const alertsWithUser = alerts.map(alert => ({
@@ -95,10 +95,16 @@ export async function GET() {
     }
     const byType = Object.entries(typeCounts).map(([type, _count]) => ({ type, _count }));
 
+    const [total, active, triggered] = await Promise.all([
+      prisma.orm.public.Alert.aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.Alert.where({ triggered: false }).aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.Alert.where({ triggered: true }).aggregate((a) => ({ n: a.count() })),
+    ]);
+
     const stats = {
-      total: await prisma.alert.count(),
-      active: await prisma.alert.count({ where: { triggered: false } }),
-      triggered: await prisma.alert.count({ where: { triggered: true } }),
+      total: total.n,
+      active: active.n,
+      triggered: triggered.n,
       byType,
     };
 
@@ -131,9 +137,7 @@ export async function DELETE(req: Request) {
     if (sqlite) {
       sqlite.deleteAlert(id);
     } else {
-      await prisma.alert.delete({
-        where: { id },
-      });
+      await prisma.orm.public.Alert.where({ id }).delete();
     }
 
     return NextResponse.json({ success: true });

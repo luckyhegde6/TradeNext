@@ -1,11 +1,9 @@
-import { PrismaClient } from '@prisma/client';
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
-
-const databaseUrl = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/tradenext';
-const pool = new Pool({ connectionString: databaseUrl });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/tradenext';
+}
+// Dynamic import so the fallback URL above is set before lib/prisma resolves it.
+const { db8 } = await import('../lib/prisma');
+const { closeDb } = await import('./close-db');
 
 const nifty50Stocks = [
   'ADANIENT', 'ADANIPORTS', 'APOLLOHOSP', 'ASIANPAINT', 'AXISBANK',
@@ -86,10 +84,7 @@ function generateDailyPrices(ticker: string, days: number = 90) {
 async function main() {
   console.log('Adding sample stock data...');
   
-  const existingTickers = await prisma.dailyPrice.findMany({
-    distinct: ['ticker'],
-    select: { ticker: true }
-  });
+  const existingTickers = await db8.orm.public.DailyPrice.select('ticker').distinct('ticker').all();
   const existing = new Set(existingTickers.map(t => t.ticker));
 
   let added = 0;
@@ -102,15 +97,18 @@ async function main() {
     const prices = generateDailyPrices(ticker);
     
     for (const price of prices) {
-      await prisma.dailyPrice.upsert({
-        where: {
-          ticker_tradeDate: {
-            ticker: price.ticker,
-            tradeDate: new Date(price.tradeDate)
-          }
-        },
-        update: price,
-        create: price
+      const { ticker: priceTicker, tradeDate, ...values } = price;
+      const row = {
+        open: String(values.open),
+        high: String(values.high),
+        low: String(values.low),
+        close: String(values.close),
+        vwap: String(values.vwap),
+        volume: BigInt(values.volume),
+      };
+      await db8.orm.public.DailyPrice.upsert({
+        create: { ticker: priceTicker, tradeDate, ...row },
+        update: row,
       });
     }
     
@@ -118,14 +116,15 @@ async function main() {
     added++;
   }
 
-  const totalStocks = await prisma.dailyPrice.findMany({
-    distinct: ['ticker'],
-    select: { ticker: true }
-  });
+  const totalStocks = await db8.orm.public.DailyPrice.select('ticker').distinct('ticker').all();
 
   console.log(`\nDone! Added ${added} new stocks. Total unique stocks: ${totalStocks.length}`);
 }
 
 main()
   .catch(console.error)
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await closeDb();
+  });
+
+export {};

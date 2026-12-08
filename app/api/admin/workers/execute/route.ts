@@ -35,15 +35,10 @@ export async function GET(req: Request) {
     }
 
     // Find next pending task (highest priority first)
-    const task = await prisma.workerTask.findFirst({
-      where: {
-        status: "pending",
-      },
-      orderBy: [
-        { priority: "desc" },
-        { createdAt: "asc" },
-      ],
-    });
+    const task = await prisma.orm.public.WorkerTask
+      .where({ status: "pending" })
+      .orderBy([(t) => t.priority.desc(), (t) => t.createdAt.asc()])
+      .first();
 
     if (!task) {
       return NextResponse.json({ task: null, message: "No tasks available" });
@@ -54,20 +49,19 @@ export async function GET(req: Request) {
     // the same pending task (double execution). `updateMany({id, status:
     // "pending"})` lets exactly one caller win; losers get count=0. Matches
     // `pollAndExecute`. (Still see flagged note: this route has no auth.)
-    const claim = await prisma.workerTask.updateMany({
-      where: { id: task.id, status: "pending" },
-      data: {
+    const claim = await prisma.orm.public.WorkerTask
+      .where({ id: task.id, status: "pending" })
+      .updateAndCount({
         status: "running",
         assignedTo: workerId,
         startedAt: new Date(),
-      },
-    });
+      });
 
-    if (claim.count === 0) {
+    if (claim === 0) {
       return NextResponse.json({ task: null, message: "Task already claimed" });
     }
 
-    const updatedTask = await prisma.workerTask.findUnique({ where: { id: task.id } });
+    const updatedTask = await prisma.orm.public.WorkerTask.first({ id: task.id });
 
     logger.info({ msg: "Task assigned to worker", taskId: task.id, workerId });
 
@@ -108,19 +102,16 @@ export async function PUT(req: Request) {
       updateData.error = error;
       
       // Check if we should retry
-      const task = await prisma.workerTask.findUnique({ where: { id: taskId } });
+      const task = await prisma.orm.public.WorkerTask.first({ id: taskId });
       if (task && task.retryCount < task.maxRetries) {
         updateData.status = "pending";
-        updateData.retryCount = { increment: 1 };
+        updateData.retryCount = task.retryCount + 1;
         updateData.assignedTo = null;
         updateData.startedAt = null;
       }
     }
 
-    const updatedTask = await prisma.workerTask.update({
-      where: { id: taskId },
-      data: updateData,
-    });
+    const updatedTask = await prisma.orm.public.WorkerTask.where({ id: taskId }).update(updateData);
 
     logger.info({ msg: "Task updated", taskId, status });
 

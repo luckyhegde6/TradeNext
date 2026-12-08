@@ -22,7 +22,7 @@
  * (or `npx ts-node --transpile-only scripts/backfill-recommendation-categories.ts`)
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "../lib/prisma";
 import logger from "@/lib/logger";
 import { archiveRecommendations } from "@/lib/services/recommendationPerformanceService";
 
@@ -51,26 +51,24 @@ async function backfill() {
   logger.info({ msg: "Backfill started: recommendation statuses + categories" });
 
   // ── 1. Status migration ────────────────────────────────────────────────
-  const activeRows = await prisma.recommendationTracker.updateMany({
-    where: { status: "active" },
-    data: { status: "tracking" },
-  });
-  const expiredRows = await prisma.recommendationTracker.updateMany({
-    where: { status: "expired" },
-    data: { status: "tracking" },
-  });
+  const activeRows = await db8.orm.public.RecommendationTracker
+    .where({ status: "active" })
+    .updateAndCount({ status: "tracking" });
+  const expiredRows = await db8.orm.public.RecommendationTracker
+    .where({ status: "expired" })
+    .updateAndCount({ status: "tracking" });
   logger.info({
     msg: "Status migration applied",
-    activeToTracking: activeRows.count,
-    expiredToTracking: expiredRows.count,
+    activeToTracking: activeRows,
+    expiredToTracking: expiredRows,
   });
 
   // ── 2. Category mapping (legacy `medium` default only) ─────────────────
-  const legacyMedium = await prisma.recommendationTracker.findMany({
-    where: { timeHorizon: "medium" },
-    select: { id: true, symbol: true, screenerAttribution: true },
-    take: 2000,
-  });
+  const legacyMedium = await db8.orm.public.RecommendationTracker
+    .where({ timeHorizon: "medium" })
+    .select("id", "symbol", "screenerAttribution")
+    .limit(2000)
+    .all();
 
   const categoryUpdates: { id: string; category: string }[] = [];
   for (const t of legacyMedium) {
@@ -83,10 +81,9 @@ async function backfill() {
     const batch = categoryUpdates.slice(i, i + 100);
     await Promise.all(
       batch.map((u) =>
-        prisma.recommendationTracker.updateMany({
-          where: { id: u.id, timeHorizon: "medium" },
-          data: { timeHorizon: u.category },
-        })
+        db8.orm.public.RecommendationTracker
+          .where({ id: u.id, timeHorizon: "medium" })
+          .updateAndCount({ timeHorizon: u.category })
       )
     );
   }

@@ -23,11 +23,17 @@ This skill is the umbrella. For deep work, load the focused skill:
 | Task | Focused skill |
 |------|---------------|
 | Apply repo doc updates after a change | `docs-updater` (`.agents/skills/docs-updater/`) |
+| Match TradeNext conventions, validation/security/error handling, testing, integration, automation, documentation, subagent orchestration, conventional commits, no extra skills | `ecc-conventions` (canonical `.agents/skills/ecc-conventions/SKILL.md`; no duplicate, no `.opencode/skills`, no `experimental.subagent_depth`; load `ecc-conventions`) |
 | Publish/maintain wiki pages | `wiki-creator` (`.agents/skills/wiki-creator/`) |
 | Hunt/verify bugs before or after a change | `bug-finder` (`.agents/skills/bug-finder/`) |
 | Audit/enhance UI/UX before or after a change | `ux-enhancer` (`.agents/skills/ux-enhancer/`) |
+| Build or review React/Next.js components, state management, data fetching, performance, forms, accessibility | `frontend-patterns` (`.agents/skills/frontend-patterns/`; canonical, no duplicate, no `.opencode/skills`) |
+| Design or review REST API contracts (resource naming, status codes, pagination, filtering, error responses, versioning, rate limiting) | `api-design` (`.agents/skills/api-design/`) |
+| Build or review backend service/repository/controller layers, database query optimization, caching, background jobs, error handling, middleware for Node.js/Next.js API routes | `backend-patterns` (`.agents/skills/backend-patterns/`) |
+| Build or debug an MCP server (tools, resources, prompts, Zod validation, stdio vs Streamable HTTP, SDK registration/transport) | `mcp-server-patterns` (`.agents/skills/mcp-server-patterns/`; no package installs, no `.opencode/skills`) |
+| Add/edit a skill; check host portability before a skill PR | `skill-host-compat` (`.agents/skills/skill-host-compat/SKILL.md`; Codex/Cursor-safe frontmatter, no Claude-only substitutions in executable `bash`/`sh`/`zsh` fences, canonical `.agents/skills`, no `.opencode/skills`, no `experimental.subagent_depth`, not tested unless run); companion to `writing-skills` (skill-authoring TDD; no nested `subagent`) |
 
-Agent/command mappings live in `.agents/AGENT-SKILL-MATRIX.md` (agents: doc-writer, wiki-publisher, bug-hunter, ux-designer).
+Agent/command mappings live in `.agents/AGENT-SKILL-MATRIX.md` (agents: doc-writer, wiki-publisher, bug-hunter, ux-designer); `api-design` + `backend-patterns` are canonical `.agents/skills` for proper API/backend agents `code-writer`, `integrator`, `code-reviewer` (no duplicate, no `.opencode/skills`, no `experimental.subagent_depth`); `ecc-conventions` agent mappings + canonical skill path live there too (orchestrator, plan, review, tdd, doc-writer, qa, code-reviewer, devops, integrator). Orchestration references (`.agents/agents/orchestrator.md`, `.agents/agents/orchestrator-health.md`, `.agents/commands/orchestrate.md`, `.agents/handoffs/flow/agent-to-agent.md`), integration references (`.agents/agents/integrator.md`, `nse-integration`, `/nse-integration`), and automation references (`.agents/hooks/README.md`, no hooks created, no `experimental.subagent_depth`) are updated as relevant per `ecc-conventions` without duplicating canonical content.
 
 ---
 
@@ -123,7 +129,12 @@ Apply after **every** implementation, before commit. Run `git status` + `git dif
 Then bullets under it: changes, Files Created/Modified, root cause (bugs) or feature description.
 
 ### Pre-commit docs gate
-Run `/pre-commit-check` → verify: @AGENTS.md current, @TODO current, @Primer current, @agent-memory logged, @Lessons updated if new discovery, session-todos clean, @README if user-facing, no stale info. **Delete junk** (`dev-server.log`, `*.yaml` at root, `screenshot-*.png`).
+Run `/pre-commit-check` → verify: @AGENTS.md current, @TODO current, @Primer current, @agent-memory logged, @Lessons updated if new discovery, session-todos clean, @README if user-facing, no stale info. **Delete junk** (`dev-server.log`, `*.yaml` at root, `screenshot-*.png`). Conventions per `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`): canonical `.agents/skills`, no `.opencode/skills`, no duplicate, no `experimental.subagent_depth`, no schema/package/env/prod, no commit/push/PR unless explicitly requested.
+
+### Skill trim plan (agent-sort DAILY/LIBRARY)
+- **Canonical:** `.agents/AGENT-SKILL-MATRIX.md` → `## DAILY vs LIBRARY trim plan (agent-sort, evidence-backed)`. Built by `agent-sort` (`.agents/skills/agent-sort/SKILL.md`) from repo evidence; **not tested**. Two buckets only; `LIBRARY` = retained not always-loaded, reachable via `skill`; not delete.
+- **Docs `DAILY`:** `ecc-conventions`, `docs-workflow`, `docs-updater`, `/docs-update`, `/pre-commit-check`, `docs/designDoc`, `.agents/skills/docs-workflow`, `.agents/skills/docs-updater`. `docs-workflow` + `docs-updater` always for doc updates; `ecc-conventions` always. Feature `docs/designDoc/ph<NN>-<feature>-design.md` with mermaid (quote labels with specials; `<br/>`; `erDiagram` attributes unquoted; relation labels quoted); no `.opencode/skills`; no duplicate; no `experimental.subagent_depth`; no schema/package/env/prod.
+- **`LIBRARY`:** `wiki-creator`, `docs-governance`, `documentation-lookup`, `design-diagram`, `archify`, `unslop`, `agent-sort`, `/wiki-publish`, other canonical `.agents/skills/*`; occasional commands; not always-loaded; no re-import.
 
 ---
 

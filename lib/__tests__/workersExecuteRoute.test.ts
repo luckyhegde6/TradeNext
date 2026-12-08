@@ -5,9 +5,10 @@
  * `GET/PUT /api/admin/workers/execute`:
  *  - Requires an ADMIN session (was previously NO auth on a public site);
  *    unauthenticated / non-admin -> 401 before any DB access.
- *  - GET claims a pending task ATOMICALLY via updateMany({id, status:"pending"})
+ *  - GET claims a pending task ATOMICALLY via
+ *    `where({id, status:"pending"}).updateAndCount(...)`
  *    (was prisma.workerTask.update by id — non-atomic double-claim); losers of
- *    a race get count=0 -> no task; no pending -> no task.
+ *    a race get 0 -> no task; no pending -> no task.
  *  - PUT only accepts terminal status `completed|failed` (was arbitrary
  *    passthrough); failed tasks requeue `pending` + retryCount++ while
  *    retryCount < maxRetries (preserved); invalid payload -> 400.
@@ -25,16 +26,29 @@ jest.mock("@/lib/logger", () => ({
 jest.mock("@/lib/prisma", () => ({
   __esModule: true,
   default: {
-    workerTask: {
-      findFirst: jest.fn(),
-      findUnique: jest.fn(),
-      updateMany: jest.fn(),
-      update: jest.fn(),
+    orm: {
+      public: {
+        WorkerTask: {
+          where: jest.fn(),
+          first: jest.fn(),
+        },
+      },
     },
   },
 }));
 
-const wt = (prisma as unknown as { workerTask: Record<string, jest.Mock> }).workerTask;
+const workerTask = (
+  prisma as unknown as {
+    orm: { public: { WorkerTask: { where: jest.Mock; first: jest.Mock } } };
+  }
+).orm.public.WorkerTask;
+
+const wt = {
+  findFirst: jest.fn(), // where({status:"pending"}).orderBy(...).first()
+  findUnique: workerTask.first, // first({ id })
+  updateMany: jest.fn(), // where({id,status}).updateAndCount(...)
+  update: jest.fn(), // where({id}).update(...)
+};
 
 const req = (qs = "", body?: unknown) =>
   new Request(`http://localhost/api/admin/workers/execute${qs}`, {
@@ -44,6 +58,11 @@ const req = (qs = "", body?: unknown) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  workerTask.where.mockReturnValue({
+    orderBy: () => ({ first: wt.findFirst }),
+    updateAndCount: wt.updateMany,
+    update: wt.update,
+  });
   (auth as jest.Mock).mockResolvedValue({ user: { id: "admin-1", role: "admin" } });
 });
 
@@ -93,25 +112,27 @@ describe("GET /api/admin/workers/execute — atomic claim", () => {
     expect(wt.updateMany).not.toHaveBeenCalled();
   });
 
-  it("claims atomically with updateMany({id,status:'pending'}); count=1 wins", async () => {
+  it("claims atomically with where({id,status:'pending'}).updateAndCount(); 1 wins", async () => {
     wt.findFirst.mockResolvedValue({ id: "t1", taskType: "cleanup", status: "pending" });
-    wt.updateMany.mockResolvedValue({ count: 1 });
+    wt.updateMany.mockResolvedValue(1);
     wt.findUnique.mockResolvedValue({ id: "t1", status: "running", assignedTo: "w1" });
 
     const res = await GET(req("?workerId=w1"));
     const body = await res.json();
 
+    expect(workerTask.where).toHaveBeenCalledWith({ id: "t1", status: "pending" });
     expect(wt.updateMany).toHaveBeenCalledWith({
-      where: { id: "t1", status: "pending" },
-      data: { status: "running", assignedTo: "w1", startedAt: expect.any(Date) },
+      status: "running",
+      assignedTo: "w1",
+      startedAt: expect.any(Date),
     });
     expect(wt.update).not.toHaveBeenCalled(); // no non-atomic update
     expect(body.task).toMatchObject({ id: "t1", status: "running", assignedTo: "w1" });
   });
 
-  it("lost race -> count=0 -> no task, no double claim", async () => {
+  it("lost race -> 0 rows -> no task, no double claim", async () => {
     wt.findFirst.mockResolvedValue({ id: "t1", taskType: "cleanup", status: "pending" });
-    wt.updateMany.mockResolvedValue({ count: 0 });
+    wt.updateMany.mockResolvedValue(0);
 
     const res = await GET(req("?workerId=w2"));
     const body = await res.json();
@@ -137,7 +158,7 @@ describe("PUT /api/admin/workers/execute — terminal status only", () => {
     wt.update.mockResolvedValue({ id: "t1", status: "completed" });
     const res = await PUT(req("", { taskId: "t1", status: "completed", result: { ok: true } }));
     expect(res.status).toBe(200);
-    expect(wt.update.mock.calls[0][0].data).toMatchObject({ status: "completed", completedAt: expect.any(Date) });
+    expect(wt.update.mock.calls[0][0]).toMatchObject({ status: "completed", completedAt: expect.any(Date) });
   });
 
   it("failed + retryCount < maxRetries -> requeue pending + retryCount++ (preserved)", async () => {
@@ -145,15 +166,15 @@ describe("PUT /api/admin/workers/execute — terminal status only", () => {
     wt.update.mockResolvedValue({ id: "t1", status: "pending" });
     const res = await PUT(req("", { taskId: "t1", status: "failed", error: "boom" }));
     expect(res.status).toBe(200);
-    const data = wt.update.mock.calls[0][0].data;
-    expect(data).toMatchObject({ status: "pending", retryCount: { increment: 1 }, assignedTo: null, startedAt: null, completedAt: expect.any(Date), error: "boom" });
+    const data = wt.update.mock.calls[0][0];
+    expect(data).toMatchObject({ status: "pending", retryCount: 2, assignedTo: null, startedAt: null, completedAt: expect.any(Date), error: "boom" });
   });
 
   it("failed + retryCount >= maxRetries -> stays failed", async () => {
     wt.findUnique.mockResolvedValue({ id: "t1", retryCount: 3, maxRetries: 3 });
     wt.update.mockResolvedValue({ id: "t1", status: "failed" });
     await PUT(req("", { taskId: "t1", status: "failed", error: "boom" }));
-    const data = wt.update.mock.calls[0][0].data;
+    const data = wt.update.mock.calls[0][0];
     expect(data.status).toBe("failed");
     expect(data.retryCount).toBeUndefined();
   });

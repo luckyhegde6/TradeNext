@@ -1,13 +1,21 @@
 ---
 handoff_version: "1.1"
-session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
-agent: "system"
-timestamp: "2026-11-29"
+session_id: "sess-20261207-prisma8-cutover"
+agent: "orchestrator"
+timestamp: "2026-12-07"
 status: "in_progress"
-priority: "medium"
-checkpoint: "openrouter-hardening-spec45-tests-docs-commit-pr-pending"
-branch: "fix/openrouter-integration-audit"
+priority: "high"
+checkpoint: "prisma8-cutover-local-verified-commit-pending"
+branch: "feature/prisma-8-upgrade"
 ---
+
+## Live Resume — 2026-12-07 Prisma 8 cutover (local only)
+
+- `lib/prisma.ts`: one runtime; `prisma`/`db`/default = `db8`. Prisma 7 packages removed.
+- All call sites ported to `db8.orm.public.<Model>` (6 parallel subagent streams + orchestrator reconciliation).
+- Verified on Docker PG16.16: `db verify` pass · `migration status` up to date · seed OK · `tsc` clean · Jest **139/139 (2066 pass / 4 skip)** · lint 0 errors · quickbuild 198/198.
+- Not done: production cutover (needs separate approval), full parity audit (OTel/cache/error remap/`null→HOLD`/`runInChunks`), Playwright + Netlify preview re-run.
+- Next: commit docs, push branch, update PR #179 (no merge/deploy).
 
 # Live Resume — **2026-12-01 worker/cron durability v3.62.1 committed `5033ebb`** (not pushed/deployed; see `.agents/sessions/2026-12-01-worker-durability/`; Spec42/fencing/chunking + S0 pending)
 
@@ -57,3 +65,54 @@ previous_session_id: "sess-20261129-spec43-44-reconsideration-todo-reset-pr169"
 
 ## Resume from
 `.agents/session-todos.md`, `.agents/changelog/versions-v3.61.md`, `.agents/CHANGELOG.md`, `TODO.md`, `Primer.md`, `agent-memory.md`, `Lessons.md` (Lesson 176), `HANDOFF.md`. Branch `feature/spec43-44-auth-otp-perf`, PR #169.
+
+---
+
+## Current session — ECC tested skill import + Prisma-8 honest tracking
+
+### Active
+- Starting recommended first candidate `ecc-conventions` per `writing-skills`: no batch; RED pressure scenario WITHOUT skill first; then minimal `.agents/skills/ecc-conventions/SKILL.md`; GREEN with skill; REFACTOR; update `.agents/AGENT-SKILL-MATRIX.md`, `.agents/agents/*`, `.opencode/opencode.json`, `docs-workflow`; stop before next skill. Orchestrator only; implementation dispatched to specialist. Full ECC list recorded; required subset/added list noted; not claiming all 51 imported.
+- Prisma-8 remains honestly constrained: no-Prisma-7 `@prisma/orm-postgres`, `prisma contract emit`, `prisma db update` / `migration plan` + `db migrate` + `db verify`, local Docker, tests 1-by-1; `.prisma/client/default` can't exist without `@prisma/client` + `prisma generate`, removed in Prisma-8; no schema/DB/prod; no PR merge; not claiming no-Prisma-7 + all-tests-green.
+
+### Dispatched
+- `writing-skills` loaded.
+- Tier probe: `subagent` `explore` read-only `Probe Tier A read-only`, sessionID `ses_dbcfaef00ffexkHKRFNdISjMyS`. Timeout budget 120s recorded before dispatch. Outcome `completed`: subagent ran read-only but could not read repo `F:\Local_git\TradeNext\.agents\skills\writing-skills\SKILL.md` (no repo `writing-skills` dir/SKILL.md; checked `.agents/skills` + glob `**/writing-skills*`); `writing-skills` is available via skill tool at `C:\Users\lucky\.cache\opencode\npm\git-superpowers-0958a5557860\1795561446821\node_modules\superpowers\skills\writing-skills`, not repo `.agents/skills`. Tier A confirmed by completed read-only probe; not provider-blocked; target path was wrong. No retry; Tier B fallback not used.
+- `ecc-conventions` prior `tdd` `Tested import ecc-conventions`, sessionID `ses_dbcfa27a8ffeRoU0KpGwojnxhL`. Timeout budget 600s recorded. Completed blocker: cannot verify; `writing-skills` RED requires subagent no-guidance control but `subagent` returned verbatim `Subagent depth limit reached (1). Increase "experimental.subagent_depth" to allow nested subagents.`; no RED/GREEN/REFACTOR; no changes; did not modify `experimental.subagent_depth`.
+- `ecc-conventions` corrected no-TDD copy + refactor: `subagent` `general` `Copy refactor ecc-conventions`, sessionID `ses_dbcf56eb5ffeoHaTZn3Dp9LuX0`. Timeout budget 600s recorded. No nested subagents; `writing-skills` agent best practices + `sequential-thinking` + `filesystem` + `memory`; source `C:\Users\lucky\AppData\Local\Temp\opencode\ecc\.agents\skills\ecc-conventions`; output `.agents/skills/ecc-conventions/SKILL.md`; no other skill; update `.agents/AGENT-SKILL-MATRIX.md`, proper agents, `.opencode/opencode.json`, `docs-workflow`, subagent orchestration, integration workflows, automations; no `experimental.subagent_depth`; no commits/push/PR; no schema/package/env/prod; not claim tested.
+
+### Blocked
+- `writing-skills` Iron Law requires observed failing test first; user correction says NOT TDD; proceeding no-TDD copy+refactor but not claiming tested. Prior `tdd` blocked on `experimental.subagent_depth`; no change; no-guidance control unavailable. Writing-skills not repo `.agents/skills/writing-skills`; loaded via skill tool. Prisma-8 CI `.prisma/client/default`, `@prisma/client`+`prisma generate` removed in Prisma-8, API incompatibility; no DB migration/prod; no PR merge. `ecc-conventions` not verified until `general` reports; no overlapping dispatch; current `general` pending. `writing-skills` conflict noted; latest user correction honored.
+
+### `ecc-conventions` available + parallel other tasks
+- `ecc-conventions` skill available + loaded `.agents/skills/ecc-conventions/SKILL.md`; adapted TradeNext; no TDD requirement; not claim tested; no nested; no `experimental.subagent_depth`.
+- User requested spin subagents for other tasks in parallel. `dispatching-parallel-agents` loaded.
+- Disjoint disjoint streams, no shared file:
+  1. `doc-writer` `Update orchestration workflows` `ses_dbcefb6deffemOsp3ponDxNkE2`, timeout 600s: `.agents/agents/orchestrator.md`, `.agents/agents/orchestrator-health.md`, `.agents/commands/orchestrate.md`, `.agents/handoffs/flow/agent-to-agent.md`.
+  2. `integrator` `Update integration workflows` `ses_dbcefb6dcffe6lIcaZo1ql6rhd`, timeout 600s: `.agents/agents/integrator.md`.
+  3. `devops` `Update automations hooks` `ses_dbcefb6d6ffeGumt7SgW1hS4HY`, timeout 600s: `.agents/handoffs`? no; `.agents/hooks/README.md`.
+  4. `doc-writer` `Update docs wiring` `ses_dbcefb6d3ffevDDYnnp0BuT90O`, timeout 600s: `.agents/AGENT-SKILL-MATRIX.md`, `.opencode/opencode.json`, `.agents/skills/docs-workflow/SKILL.md`.
+- `devops` `Update automations hooks` completed `.agents/hooks/README.md` added ECC Conventions for Automations/Hooks; docs-only verified `git diff`; no hook runtime validation; no hook created; no scheduled automation; no tested claim. `general` `Copy refactor ecc-conventions` completed `.agents/skills/ecc-conventions/SKILL.md` + matrix + proper agents + `.opencode/opencode.json` + docs-workflow + orchestration + integration + automations; not tested; no `experimental.subagent_depth`; no schema/package/env/prod; no commits. NOTE concurrent working-tree changes + parallel streams share some files; reconcile before any commit. `doc-writer` `Update orchestration workflows` completed disjoint 4-file orchestration update `.agents/agents/orchestrator.md`, `.agents/agents/orchestrator-health.md`, `.agents/commands/orchestrate.md`, `.agents/handoffs/flow/agent-to-agent.md`; `ecc-conventions`; Tier A/B; no shared file parallel; timeout; closed outcomes; no nested; no `experimental.subagent_depth`; no auto git; no schema/package/env/prod; not tested. `doc-writer` `Update docs wiring` completed `.agents/AGENT-SKILL-MATRIX.md`, `.agents/skills/docs-workflow/SKILL.md`; no `.opencode/opencode.json` edit by this stream; `ecc-conventions` auto-discovered; no duplicate; no `experimental.subagent_depth`; valid JSON check; not tested; concurrent conflict risk; `review`/`tdd`/`plan` `Skill` enablement not done. `integrator` `Update integration workflows` completed `.agents/agents/integrator.md`; `ecc-conventions` API contract → service → DB; zod; Prisma; UI types; no routes calling routes; no schema without permission; regression + verify honest; no prod/package/env; referenced matrix/docs/agent-to-agent without editing; not tested. Other streams pending; no sleep/poll.
+- Outcomes pending background-result; no sleep/poll; no overlapping duplicate; no auto commit/push/PR; no schema/package/env/prod; not claim tested.
+
+### Prisma 7→8 migration subagents (read-only planning)
+- `prisma-8` loaded. No `prisma-upgrade-v7` misuse. No `prisma contract emit`, `prisma skills sync`, `prisma db update`, `migration plan`, `db migrate`, `db verify`, `prisma generate`, package installs, schema changes, `.env`, DB/prod, reset/drop, no PR merge. Human approval required for any actual package/schema/DB changes. `prisma-8` preconditions must be verified; `.prisma/client/default`/`@prisma/client`/`prisma generate` removed in Prisma-8 facts only after evidence; not claim tested.
+- Parallel disjoint read-only:
+  1. `explore` `Prisma8 preflight inventory` `ses_dbced92d7ffehlmhNu4E3cpmY4`, timeout 600s.
+  2. `explore` `Prisma7 ORM usage inventory` `ses_dbced92d6ffeBUYSyfqDs1AtBF`, timeout 600s.
+  3. `explore` `Prisma contract migration inventory` `ses_dbced92caffeCaKuR4lPA1fto1`, timeout 600s.
+  4. `explore` `Prisma verification build inventory` `ses_dbced92c9ffed8lyxovSnWZeeU`, timeout 600s.
+  5. `explore` `Prisma8 repo planning state` `ses_dbced92c8ffeqZcillpO6qMTQk`, timeout 600s.
+- `explore` `Prisma8 preflight inventory` completed read-only: NOT pure Prisma 8; hybrid Prisma7+Prisma8; `prisma-8` precondition1 fails runtime `schema.prisma`+`@prisma/client` v7; precondition2 passes `@prisma/orm-postgres` `8.0.0-rc.24` vs skill `8.0.0-rc.24`; precondition3 partial `contract.json`/`contract.d.ts` in `prisma/generated`, not next to source, freshness unverified; `prisma7Schema('prisma/schema.prisma')`; `schema.prisma` `prisma-client-js`; `@prisma/client` `7.10.1`, `@prisma/adapter-pg` `7.10.1`, `@prisma/extension-accelerate` `3.0.1`, `@prisma/instrumentation` `7.10.1`, `@prisma/orm-postgres` `^8.0.0-rc.24`, `prisma` `8.0.0-rc.34`; `npx prisma@7.10.1 studio`, no `npx prisma@7`; `lib/prisma.ts` `$extends`/`$allOperations`/`PrismaPg`/`withAccelerate`, `lib/otel` `PrismaInstrumentation`; command drift `prisma generate`/`migrate deploy`/`validate`/`migrate status`; stale docs; Context7 checked no indexed `8.0.0-rc.24`; no commands/edits/DB/package/env/prod; not tested. `explore` `Prisma contract migration inventory` completed read-only: partial `prisma-8` preconditions; not pure Prisma8; `definePrismaConfig` + `ormConfig`, but `prisma/config`, `@prisma/orm-postgres`, mixed `@prisma/client` v7 + Prisma8; `prisma7Schema('prisma/schema.prisma')`; no `contract.prisma`/`contract.ts`; `contract.json`/`contract.d.ts` `prisma/generated`, freshness unverified; `output=prisma/generated`; `migrations.dir=prisma/migrations`; Prisma7 `migration.sql`; no Prisma8 `migration.json`/`ops.json`/`migration.ts`, no `migrations/app`, no snapshots, no `db` ref; `_prisma_migrations` unknown; `prisma_contract.marker` unknown; `DATABASE_URL`+`DIRECT_URL` direct DDL, pooled/Accelerate not DDL, P1001; `P3005`; no `_prisma_migrations` in SQLite; `lib/sqlite` separate `sql.js`; `P1001` Netlify build no `prisma db migrate`; `netlify` `prisma contract emit`+preserve+quickbuild; conflicting package `build`; safe `prisma skills sync`→`prisma contract emit`→either `prisma db update --dry-run`→`prisma db update` disposable OR `prisma migration plan`→review→`prisma db migrate` production→`prisma db verify`; no reset/drop; no commands/edits/DB/package/env/prod; not tested. `explore` `Prisma verification build inventory` completed read-only ordered test plan: hybrid inconsistent Prisma8 scaffold + Prisma7 runtime; `@prisma/client` v7 + `@prisma/adapter-pg` + `@prisma/extension-accelerate` + `@prisma/instrumentation` v7 + `@prisma/orm-postgres` rc24 + `prisma` rc34; `prisma7Schema`; not true Prisma8; `prisma generate` removed `CLI.V7_COMMAND`; `prisma contract emit` not `@prisma/client`; committed `prisma/generated`; `.prisma/client/default` + no exported member blockers; `npx tsc`; `check-tsc-baseline 0/0`; `npm run lint`; `npm run test` alone; `npm run quickbuild` vs `npm run build` `prisma db migrate`; `next` `ignoreBuildErrors`; `Cannot find module`; Netlify `@netlify/plugin-nextjs@5.15.8`, `serverExternalPackages`, `outputFileTracingExcludes`, `sql.js`, `semver`, instrumentation, `publish=.next`, P1001 no build-time migrate `DATABASE_URL`+`DIRECT_URL`, `netlify` no `prisma generate`, `P1001`; `check-function-size.mjs` 250MB `.netlify/functions`, `checked===0`, `npx netlify build`, `npx --yes`, plainPG vs Timescale; `check-doc-sizes`; CI quality-gate/tsc/Jest/quickbuild/forbidden; `netlify-function-size`; security Node20 issue; playwright Timescale `prisma db migrate` + `tsx seed`; legacy `deploy.yml` Node20 `publish-dir=./out`; `prisma:studio` v7; `$allOperations`; `P1001/P1000/.../P2024/P2002/P2021/P6003`; Prisma8 dotted `MIGRATION.*` `CONTRACT.*` `CLI.V7_COMMAND` `CLI.CONSENT_*` `DRIVER.NOT_CONNECTED` `RUNTIME.TEMPORAL_UNAVAILABLE`; ordered test plan `npm ci`→`prisma contract emit`→tsc→baseline→lint→test→quickbuild→docs→`npm run build` `prisma db migrate` non-prod approval→`check-function-size`→Netlify→Playwright→CI→`prisma db update`/`migration plan`+`db migrate`+`db verify`/`db sign`→parity; `prisma-8` preconditions not satisfied; Spec44 OptionA gated; `prisma-8` Vite `@internal/vite-plugin-contract-emit`, Next16 no plugin; no commands/edits/DB/package/env/prod; not tested. Other Prisma streams pending; no sleep/poll; reconcile before implementation; no nested.
+
+### SDLC principle
+User-stated order: plan → test → implement → review → verify → remember → improve → document → commit → git ops → explain what changed and why. Memory `TradeNext SDLC principle`. No auto-commit/push/PR; commit + git ops only explicit user request; no sensitive/schema/package/env/prod without approval.
+
+---
+
+## doc-writer verification corrections 2026-12-06
+
+Docs-only verification against `package.json`, `prisma.config.ts`, `lib/prisma.ts`, `lib/db-guard.ts`, `lib/db-raw.ts`, `lib/db-utils.ts`, `lib/json-types.ts`. Corrected `@prisma/extension-accelerate` `^3.0.1`, `prisma@^8.0.0-rc.34`, `contract`, `db8.orm.public`, `db8.raw`, `db8.close()`, `P2021`/`P2025` not remapped, P2002+`23505` no rewrite, `lib/prisma.ts` exports, `getMigrationUrl`. No code/API/schema/package/env/prod; no `.env*`; no auto git; no nested; not tested. **Not tested.**
+
+## doc-writer reconciliation 2026-12-06 (docs-only; not tested; no auto git)
+
+**Note:** earlier append-only read-only streams above recorded `prisma7Schema`, no native `contract.prisma`, no `migrations/app`, no `prisma8`, "Prisma-8 contract artifacts emitted but unused at runtime", "Prisma-7 runtime not migrated", etc. Those were accurate at time of writing and are **not rewritten**. Current actual repo on `feature/prisma-8-upgrade` (re-read 2026-12-06): `prisma.config.ts` uses `contract: 'prisma/contract.prisma'` (native PSL; `prisma7Schema` import removed per `## Stream prisma8-migration-baseline`); `prisma/contract.prisma` + `prisma/schema.prisma`; `prisma migrations/app/20261205T1927_baseline` + `refs/db.json` + `snapshots/9377d9db…6d16`; `lib/prisma.ts` exports `prisma8`/`db8` + transitional `prisma`/`db`; `lib/db-guard.ts`,`lib/db-raw.ts`,`lib/json-types.ts`; partial Phase-3; **not pure Prisma 8; not full parity; not production; no tested claim in this doc pass.** Reconciliation: `.agents/session-todos.md` 2026-12-06; `.agents/docs/prisma-8-upgrade.md`; `.agents/changelog/versions-v3.64.md`; `docs/designDoc/ph44-prisma-8-upgrade-design.md`; `.agents/master-todo.md` `## Stream doc-writer-2026-12-06`; `agent-memory.md`; `Primer.md`; `HANDOFF.md`; `TODO.md`. **Not tested.** No code/schema/package/env/prod; no `.env*`; no DB; no auto git; no nested; no `experimental.subagent_depth`.

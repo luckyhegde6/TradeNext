@@ -21,10 +21,11 @@ import { metricsRow, type MetricsRowInput } from "@/lib/services/googleSheets/ro
 // `metricsService` imports Prisma at module load. The math is pure, so the DB is
 // stubbed out here — the only test that uses it is the degraded-path suite, and
 // stubbing keeps this file runnable with no DATABASE_URL.
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: { recommendationTracker: { findMany: jest.fn() } },
-}));
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({ recommendationTracker: { findMany: jest.fn() } });
+  return { __esModule: true, default: mock, db8: mock };
+});
 // The breaker check must not short-circuit the happy path; the plan-limit case
 // is driven explicitly below.
 jest.mock("@/lib/db-utils", () => ({

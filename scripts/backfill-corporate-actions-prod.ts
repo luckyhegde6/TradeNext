@@ -13,8 +13,6 @@
 //   - PROD_DATABASE_URL or PROD_DIRECT_URL set to prod DB connection string
 
 import { Pool } from "pg";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
 
 const LOCAL_DB_URL = "postgresql://postgres:postgres@localhost:5432/tradenext";
 
@@ -57,38 +55,30 @@ async function readLocal(): Promise<Record<string, unknown>[]> {
   }
 }
 
-// --- Create prod Prisma client ---
-function createProdClient(url: string): PrismaClient {
-  if (isAccelerateUrl(url)) {
-
-    return new PrismaClient({ accelerateUrl: url } as any);
-  }
-  // Direct PostgreSQL connection via adapter
-  const pool = new Pool({
-    connectionString: url,
-    max: 3,
-    connectionTimeoutMillis: 10_000,
-  });
-  const adapter = new PrismaPg(pool);
-  return new PrismaClient({ adapter });
-}
-
 // --- Write to prod DB in batches ---
 async function writeToProd(records: Record<string, unknown>[], apply: boolean): Promise<void> {
   const prodUrl = getProdUrl();
-  const isAccelerate = isAccelerateUrl(prodUrl);
-  console.log(`  Prod URL type: ${isAccelerate ? "Accelerate" : "Direct PostgreSQL"}`);
+  if (isAccelerateUrl(prodUrl)) {
+    console.error(
+      "ERROR: Prisma 8 does not support Accelerate/prisma:// URLs. Use a direct postgresql:// URL.",
+    );
+    process.exit(1);
+  }
+  console.log(`  Prod URL type: Direct PostgreSQL`);
   console.log(`  Prod URL prefix: ${prodUrl.substring(0, 50)}...`);
 
-  const prisma = createProdClient(prodUrl);
+  // Target the prod DB through the shared runtime's canonical URL resolution.
+  process.env.DATABASE_URL = prodUrl;
+  const { db8 } = await import("../lib/prisma");
+  const { closeDb } = await import("./close-db");
 
   // First check existing count
-  const existingCount = await prisma.corporateAction.count();
+  const existingCount = (await db8.orm.public.CorporateAction.aggregate((a) => ({ n: a.count() }))).n;
   console.log(`  Prod existing records: ${existingCount}`);
 
   if (!apply) {
     console.log(`  DRY-RUN: Would upsert ${records.length} records to prod`);
-    await prisma.$disconnect();
+    await closeDb();
     return;
   }
 
@@ -111,50 +101,37 @@ async function writeToProd(records: Record<string, unknown>[], apply: boolean): 
 
         if (!symbol || !exDate) { errors++; continue; }
 
-        await prisma.corporateAction.upsert({
-          where: {
-            symbol_actionType_exDate: { symbol, actionType, exDate },
-          },
-          update: {
-            companyName: (rec.companyName as string) || "",
-            series: (rec.series as string) || null,
-            subject: (rec.subject as string) || null,
-            recordDate: rec.recordDate ? new Date(rec.recordDate as string) : null,
-            effectiveDate: rec.effectiveDate ? new Date(rec.effectiveDate as string) : null,
-            faceValue: (rec.faceValue as string) || null,
-            oldFV: (rec.oldFV as string) || null,
-            newFV: (rec.newFV as string) || null,
-            ratio: (rec.ratio as string) || null,
-            dividendPerShare: rec.dividendPerShare ? Number(rec.dividendPerShare) : null,
-            dividendYield: rec.dividendYield ? Number(rec.dividendYield) : null,
-            isin: (rec.isin as string) || null,
-            bookClosureStartDate: rec.bookClosureStartDate ? new Date(rec.bookClosureStartDate as string) : null,
-            bookClosureEndDate: rec.bookClosureEndDate ? new Date(rec.bookClosureEndDate as string) : null,
-            announcementDate: rec.announcementDate ? new Date(rec.announcementDate as string) : null,
-            source: (rec.source as string) || "nse",
-          },
-          create: {
-            symbol,
-            companyName: (rec.companyName as string) || "",
-            series: (rec.series as string) || null,
-            subject: (rec.subject as string) || null,
-            actionType,
-            exDate,
-            recordDate: rec.recordDate ? new Date(rec.recordDate as string) : null,
-            effectiveDate: rec.effectiveDate ? new Date(rec.effectiveDate as string) : null,
-            faceValue: (rec.faceValue as string) || null,
-            oldFV: (rec.oldFV as string) || null,
-            newFV: (rec.newFV as string) || null,
-            ratio: (rec.ratio as string) || null,
-            dividendPerShare: rec.dividendPerShare ? Number(rec.dividendPerShare) : null,
-            dividendYield: rec.dividendYield ? Number(rec.dividendYield) : null,
-            isin: (rec.isin as string) || null,
-            bookClosureStartDate: rec.bookClosureStartDate ? new Date(rec.bookClosureStartDate as string) : null,
-            bookClosureEndDate: rec.bookClosureEndDate ? new Date(rec.bookClosureEndDate as string) : null,
-            announcementDate: rec.announcementDate ? new Date(rec.announcementDate as string) : null,
-            source: (rec.source as string) || "nse",
-          },
-        });
+        // Unique is an index (not a constraint), so upsert's conflictOn can't
+        // target it: find-then-write instead.
+        const data = {
+          companyName: (rec.companyName as string) || "",
+          series: (rec.series as string) || null,
+          subject: (rec.subject as string) || null,
+          recordDate: rec.recordDate ? new Date(rec.recordDate as string) : null,
+          effectiveDate: rec.effectiveDate ? new Date(rec.effectiveDate as string) : null,
+          faceValue: (rec.faceValue as string) || null,
+          oldFV: (rec.oldFV as string) || null,
+          newFV: (rec.newFV as string) || null,
+          ratio: (rec.ratio as string) || null,
+          dividendPerShare: rec.dividendPerShare ? String(rec.dividendPerShare) : null,
+          dividendYield: rec.dividendYield ? String(rec.dividendYield) : null,
+          isin: (rec.isin as string) || null,
+          bookClosureStartDate: rec.bookClosureStartDate ? new Date(rec.bookClosureStartDate as string) : null,
+          bookClosureEndDate: rec.bookClosureEndDate ? new Date(rec.bookClosureEndDate as string) : null,
+          announcementDate: rec.announcementDate ? new Date(rec.announcementDate as string) : null,
+          source: (rec.source as string) || "nse",
+        };
+
+        const existing = await db8.orm.public.CorporateAction
+          .where({ symbol, actionType })
+          .where((c) => c.exDate.eq(exDate))
+          .first();
+
+        if (existing) {
+          await db8.orm.public.CorporateAction.where({ id: existing.id }).update(data);
+        } else {
+          await db8.orm.public.CorporateAction.create({ symbol, actionType, exDate, ...data });
+        }
         upserted++;
       } catch (e) {
         errors++;
@@ -171,11 +148,11 @@ async function writeToProd(records: Record<string, unknown>[], apply: boolean): 
   }
 
   // Verify
-  const finalCount = await prisma.corporateAction.count();
+  const finalCount = (await db8.orm.public.CorporateAction.aggregate((a) => ({ n: a.count() }))).n;
   console.log(`\n  Final prod count: ${finalCount} (was ${existingCount})`);
   console.log(`  Upserted: ${upserted}, Errors: ${errors}`);
 
-  await prisma.$disconnect();
+  await closeDb();
 }
 
 // --- Main ---

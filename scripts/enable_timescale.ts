@@ -1,12 +1,11 @@
 // scripts/enable_timescale.ts
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { closeDb } from './close-db';
+import { dynamicRawQuery } from '../lib/db-raw';
 
 async function main() {
     console.log('Enabling Timescale extension and creating hypertable for daily_prices...');
-    await prisma.$executeRawUnsafe('CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;');
-    await prisma.$executeRawUnsafe("SELECT create_hypertable('daily_prices','trade_date', if_not_exists => TRUE);");
+    await dynamicRawQuery('CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;');
+    await dynamicRawQuery("SELECT create_hypertable('daily_prices','trade_date', if_not_exists => TRUE);");
     console.log('Done.');
 }
 
@@ -14,7 +13,7 @@ main().catch((e) => {
     console.error('enable_timescale error:', e);
     process.exit(1);
 }).finally(async () => {
-    await prisma.$disconnect();
+    await closeDb();
 });
 
 /**

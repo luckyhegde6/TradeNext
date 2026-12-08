@@ -5,7 +5,7 @@
  * Used for "P&L Over Time" chart on the portfolio page.
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 export interface PortfolioValuePoint {
@@ -40,12 +40,10 @@ export async function getPortfolioValueHistory(
   userId: number,
   maxPoints: number = 120
 ): Promise<PortfolioValueHistory> {
-  const portfolio = await prisma.portfolio.findFirst({
-    where: { userId },
-    include: {
-      transactions: { orderBy: { tradeDate: "asc" } },
-    },
-  });
+  const portfolio = await db8.orm.public.Portfolio
+    .where({ userId })
+    .include("transactions", (t) => t.orderBy((tr) => tr.tradeDate.asc()))
+    .first();
 
   if (!portfolio || portfolio.transactions.length === 0) {
     return {
@@ -61,14 +59,12 @@ export async function getPortfolioValueHistory(
   const tickers = [...new Set(portfolio.transactions.map((t) => t.ticker))];
 
   // Fetch daily prices for all tickers we hold
-  const dailyPrices = await prisma.dailyPrice.findMany({
-    where: {
-      ticker: { in: tickers },
-      close: { not: null },
-    },
-    select: { ticker: true, tradeDate: true, close: true },
-    orderBy: { tradeDate: "asc" },
-  });
+  const dailyPrices = await db8.orm.public.DailyPrice
+    .where((dp) => dp.ticker.in(tickers))
+    .where((dp) => dp.close.isNotNull())
+    .select("ticker", "tradeDate", "close")
+    .orderBy((dp) => dp.tradeDate.asc())
+    .all();
 
   // Organize prices by ticker: Map<ticker, Map<dateStr, closePrice>>
   const priceByTickerAndDate = new Map<string, Map<string, number>>();
@@ -190,15 +186,14 @@ export async function getPortfolioValueHistory(
     const lastDate = history[history.length - 1].date;
 
     try {
-      const indexCloses = await prisma.indexClose.findMany({
-        where: {
-          indexName: "NIFTY 50",
-          asOf: { gte: new Date(firstDate + "T00:00:00.000Z"), lte: new Date(lastDate + "T23:59:59.000Z") },
-          close: { not: null },
-        },
-        orderBy: { asOf: "asc" },
-        select: { asOf: true, close: true },
-      });
+      const indexCloses = await db8.orm.public.IndexClose
+        .where({ indexName: "NIFTY 50" })
+        .where((ic) => ic.asOf.gte(new Date(firstDate + "T00:00:00.000Z")))
+        .where((ic) => ic.asOf.lte(new Date(lastDate + "T23:59:59.000Z")))
+        .where((ic) => ic.close.isNotNull())
+        .select("asOf", "close")
+        .orderBy((ic) => ic.asOf.asc())
+        .all();
 
       if (indexCloses.length > 1) {
         const firstClose = Number(indexCloses[0].close);

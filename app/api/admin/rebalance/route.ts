@@ -16,17 +16,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const totalConfigs = await prisma.rebalancerConfig.count();
-    const usersWithConfigs = await prisma.rebalancerConfig.groupBy({
-      by: ["userId"],
-    });
+    const totalConfigs = (
+      await prisma.orm.public.RebalancerConfig.aggregate((a) => ({ n: a.count() }))
+    ).n;
+    const usersWithConfigs = await prisma.orm.public.RebalancerConfig
+      .groupBy("userId")
+      .aggregate((a) => ({ n: a.count() }));
     const uniqueUsers = usersWithConfigs.length;
 
     // Get all configs for aggregate analysis
-    const configs = await prisma.rebalancerConfig.findMany({
-      include: { user: { select: { id: true, name: true, email: true } } },
-      orderBy: { updatedAt: "desc" },
-    });
+    const configs = await prisma.orm.public.RebalancerConfig
+      .include("user", (u) => u.select("id", "name", "email"))
+      .orderBy((c) => c.updatedAt.desc())
+      .all();
 
     // Aggregate category preferences
     const categoryUsage = new Map<string, number>();

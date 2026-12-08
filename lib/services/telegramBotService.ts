@@ -10,7 +10,7 @@
  * - Output sanitization (no full account numbers, partial masking)
  * - Input validation on all parameters
  */
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { getTelegramEnvConfig } from "@/lib/alerts/delivery/telegram-env";
 import { sendTelegramAlert } from "@/lib/alerts/delivery/telegram";
@@ -109,14 +109,14 @@ function checkRateLimit(chatId: number): { allowed: boolean; retryAfter?: number
  */
 async function lookupUserByChatId(chatId: number): Promise<{ id: number; name: string | null; email: string } | null> {
   try {
-    const user = await prisma.user.findFirst({
-      where: {
+    const user = await db8.orm.public.User
+      .where({
         telegramChatId: String(chatId),
         telegramVerified: true,
         isBlocked: false,
-      },
-      select: { id: true, name: true, email: true },
-    });
+      })
+      .select("id", "name", "email")
+      .first();
     return user;
   } catch (err) {
     logger.error({ msg: "Telegram bot: user lookup failed", chatId, error: err });
@@ -445,24 +445,21 @@ async function handleAlerts(ctx: BotCommandContext): Promise<BotCommandResult> {
 
   try {
     // Fetch recent triggered alert events for user's rules
-    const alertEvents = await prisma.alertEvent.findMany({
-      where: {
-        rule: { userId: user.id },
-        status: { not: "pending" },
-      },
-      orderBy: { attemptedAt: "desc" },
-      take: 10,
-      include: {
-        rule: { select: { name: true } },
-      },
-    });
+    const alertEvents = await db8.orm.public.AlertEvent
+      .where((e) => e.rule.some((rule) => rule.userId.eq(user.id)))
+      .where((e) => e.status.neq("pending"))
+      .include("rule", (rule) => rule.select("name"))
+      .orderBy((e) => e.attemptedAt.desc())
+      .limit(10)
+      .all();
 
     // Also fetch simple price alerts (UserAlert model)
-    const userAlerts = await prisma.userAlert.findMany({
-      where: { userId: user.id, triggeredAt: { not: null } },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    });
+    const userAlerts = await db8.orm.public.UserAlert
+      .where({ userId: user.id })
+      .where((a) => a.triggeredAt.isNotNull())
+      .orderBy((a) => a.createdAt.desc())
+      .limit(5)
+      .all();
 
     if (alertEvents.length === 0 && userAlerts.length === 0) {
       return { ok: true, text: `🔔 *Your Alerts*\n\nNo triggered alerts. You're all clear!` };
@@ -511,15 +508,13 @@ async function handleUpdates(ctx: BotCommandContext): Promise<BotCommandResult> 
 
   try {
     // Fetch recent system notifications (admin announcements)
-    const updates = await prisma.notification.findMany({
-      where: {
-        type: "system_announcement",
-        createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }, // Last 30 days
-      },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-      select: { title: true, message: true, createdAt: true },
-    });
+    const updates = await db8.orm.public.Notification
+      .where({ type: "system_announcement" })
+      .where((n) => n.createdAt.gte(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))) // Last 30 days
+      .select("title", "message", "createdAt")
+      .orderBy((n) => n.createdAt.desc())
+      .limit(10)
+      .all();
 
     if (updates.length === 0) {
       return { ok: true, text: `📢 *Latest Updates*\n\nNo recent updates. Stay tuned!` };
@@ -1137,14 +1132,11 @@ export async function broadcastToSubscribers(
       return 0;
     }
 
-    const subscribers = await prisma.user.findMany({
-      where: {
-        telegramChatId: { not: null },
-        telegramVerified: true,
-        isBlocked: false,
-      },
-      select: { id: true, telegramChatId: true },
-    });
+    const subscribers = await db8.orm.public.User
+      .where({ telegramVerified: true, isBlocked: false })
+      .where((u) => u.telegramChatId.isNotNull())
+      .select("id", "telegramChatId")
+      .all();
 
     if (subscribers.length === 0) {
       logger.warn({

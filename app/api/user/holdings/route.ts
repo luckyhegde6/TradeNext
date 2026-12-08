@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 import { invalidatePortfolioCache } from "@/lib/services/portfolioService";
 
@@ -30,18 +30,16 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "User ID not found" }, { status: 400 });
     }
 
-    const portfolio = await prisma.portfolio.findFirst({
-      where: { userId },
-    });
+    const portfolio = await db8.orm.public.Portfolio.where({ userId }).first();
 
     if (!portfolio) {
       return NextResponse.json({ error: "Portfolio not found" }, { status: 404 });
     }
 
-    const transactions = await prisma.transaction.findMany({
-      where: { portfolioId: portfolio.id },
-      orderBy: { tradeDate: 'desc' },
-    });
+    const transactions = await db8.orm.public.Transaction
+      .where({ portfolioId: portfolio.id })
+      .orderBy((t) => t.tradeDate.desc())
+      .all();
 
     return NextResponse.json(transactions);
   } catch (error) {
@@ -66,28 +64,22 @@ export async function POST(req: Request) {
     const validatedData = createTransactionSchema.parse(body);
 
     // Use transaction to ensure atomicity
-    const transaction = await prisma.$transaction(async (tx) => {
-      let portfolio = await tx.portfolio.findFirst({
-        where: { userId },
-      });
+    const transaction = await db8.transaction(async (tx) => {
+      let portfolio = await tx.orm.public.Portfolio.where({ userId }).first();
 
       if (!portfolio) {
-        portfolio = await tx.portfolio.create({
-          data: { userId, name: "My Portfolio" },
-        });
+        portfolio = await tx.orm.public.Portfolio.create({ userId, name: "My Portfolio" });
       }
 
-      return await tx.transaction.create({
-        data: {
-          portfolioId: portfolio.id,
-          ticker: validatedData.ticker.toUpperCase(),
-          side: validatedData.side,
-          quantity: validatedData.quantity,
-          price: validatedData.price,
-          tradeDate: validatedData.tradeDate,
-          fees: validatedData.fees,
-          notes: validatedData.notes,
-        },
+      return await tx.orm.public.Transaction.create({
+        portfolioId: portfolio.id,
+        ticker: validatedData.ticker.toUpperCase(),
+        side: validatedData.side,
+        quantity: String(validatedData.quantity),
+        price: String(validatedData.price),
+        tradeDate: validatedData.tradeDate,
+        fees: validatedData.fees !== undefined ? String(validatedData.fees) : undefined,
+        notes: validatedData.notes,
       });
     });
 
@@ -122,23 +114,18 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "ID is required" }, { status: 400 });
     }
 
-    const existingTransaction = await prisma.transaction.findFirst({
-      where: {
-        id,
-        portfolio: { userId },
-      },
-    });
+    const existingTransaction = await db8.orm.public.Transaction
+      .where({ id })
+      .where((t) => t.portfolio.some({ userId }))
+      .first();
 
     if (!existingTransaction) {
       return NextResponse.json({ error: "Transaction not found or unauthorized" }, { status: 404 });
     }
 
-    const transaction = await prisma.transaction.update({
-      where: { id },
-      data: {
-        ...updateData,
-        ticker: updateData.ticker?.toUpperCase(),
-      },
+    const transaction = await db8.orm.public.Transaction.where({ id }).update({
+      ...updateData,
+      ticker: updateData.ticker?.toUpperCase(),
     });
 
     invalidatePortfolioCache(userId);
@@ -172,20 +159,16 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "ID is required" }, { status: 400 });
     }
 
-    const existingTransaction = await prisma.transaction.findFirst({
-      where: {
-        id,
-        portfolio: { userId },
-      },
-    });
+    const existingTransaction = await db8.orm.public.Transaction
+      .where({ id })
+      .where((t) => t.portfolio.some({ userId }))
+      .first();
 
     if (!existingTransaction) {
       return NextResponse.json({ error: "Transaction not found or unauthorized" }, { status: 404 });
     }
 
-    await prisma.transaction.delete({
-      where: { id },
-    });
+    await db8.orm.public.Transaction.where({ id }).delete();
 
     invalidatePortfolioCache(userId);
 

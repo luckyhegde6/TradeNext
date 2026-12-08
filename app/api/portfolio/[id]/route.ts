@@ -14,19 +14,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         const { name } = body;
 
         // Verify ownership
-        const portfolio = await prisma.portfolio.findUnique({
-            where: { id },
-            select: { userId: true }
-        });
+        const portfolio = await prisma.orm.public.Portfolio
+            .select('userId')
+            .first({ id });
 
         if (!portfolio || (portfolio.userId !== Number(session.user.id) && session.user.role !== 'admin')) {
             return NextResponse.json({ error: "Portfolio not found or access denied" }, { status: 403 });
         }
 
-        const updated = await prisma.portfolio.update({
-            where: { id },
-            data: { name }
-        });
+        const updated = await prisma.orm.public.Portfolio
+            .where({ id })
+            .update({ name });
 
         return NextResponse.json(updated);
     } catch (err: any) {
@@ -45,10 +43,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
         const { id } = await params;
 
         // Verify ownership
-        const portfolio = await prisma.portfolio.findUnique({
-            where: { id },
-            select: { userId: true }
-        });
+        const portfolio = await prisma.orm.public.Portfolio
+            .select('userId')
+            .first({ id });
 
         if (!portfolio || (portfolio.userId !== Number(session.user.id) && session.user.role !== 'admin')) {
             return NextResponse.json({ error: "Portfolio not found or access denied" }, { status: 403 });
@@ -56,12 +53,12 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
         // Delete related data first or rely on cascade if configured
         // Transactions and FundTransactions should be deleted
-        await prisma.transaction.deleteMany({ where: { portfolioId: id } });
-        await prisma.fundTransaction.deleteMany({ where: { portfolioId: id } });
+        await prisma.orm.public.Transaction.where({ portfolioId: id }).deleteAll();
+        await prisma.orm.public.FundTransaction.where({ portfolioId: id }).deleteAll();
 
-        await prisma.portfolio.delete({
-            where: { id }
-        });
+        await prisma.orm.public.Portfolio
+            .where({ id })
+            .delete();
 
         return NextResponse.json({ success: true });
     } catch (err: any) {

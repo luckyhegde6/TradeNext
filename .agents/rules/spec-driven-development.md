@@ -5,8 +5,10 @@
 ## 1. Workflow Overview
 
 ```
-Human Request → Spec → Review → Plan → Implement → Verify → Commit
+Human Request → PRD → Capability Plan (SRS; `product-capability`) → Spec → Review → Plan (`writing-plans`) → Implement → Verify → Commit
 ```
+
+**Local browser review + human approval at the review gates:** capability plan, spec, and plan are reviewed by the human in a local browser canvas via `plan-canvas` (`.agents/skills/plan-canvas/SKILL.md`); human `approve` verdict required; **no auto-approve**; `request-changes` loops back. See §2a.
 
 **Every feature follows this flow. No exceptions.** Trivial fixes (typo, import reorder, comment update) may skip the spec but MUST still be documented in the commit message and session memory.
 
@@ -28,47 +30,65 @@ git checkout -b feature/<feature-name>
 ```
 Branch naming: `feature/<short-name>`, `fix/<short-name>`, `docs/<short-name>`.
 
-### Step 3: Create Spec Document
+### Step 3: Create Capability Plan (SRS)
+- **PRD-to-SRS lane:** load `product-capability` (`.agents/skills/product-capability/SKILL.md`) before spec/plan.
+- Inputs: PRD intent (`.agents/PRD.md`, user request, roadmap, issue, discussion) + current architecture + repo constraints + delivery constraints (no schema/package/env/prod without explicit permission; no nested subagents; no auto git; validation/security preserved).
+- Produce one reusable SRS-style capability plan: `CAPABILITY` / `CONSTRAINTS` / `IMPLEMENTATION CONTRACT` / `NON-GOALS` / `OPEN QUESTIONS` / `HANDOFF`.
+- Copy `.agents/templates/capability-template.md` → `.agents/specs/NN-<feature-name>-capability.md`.
+- `NN` = same sequential number as spec. **Do not invent product truth.** Mark unresolved questions explicitly. Flag conflicts with existing repo constraints.
+- **Capability plan must be reviewed by human before spec.** If `OPEN QUESTIONS` non-empty or `HANDOFF` != `ready for direct implementation`, stop for `needs product clarification first` / `needs architecture review first`.
+- Save capability plan:
+```bash
+.agents/specs/NN-<feature-name>-capability.md
+```
+
+### Step 4: Create Spec Document
 - Copy `.agents/templates/spec-template.md` → `.agents/specs/NN-<feature-name>.md`
 - `NN` = sequential number (01, 02, 03…)
 - Fill in ALL sections. Delete N/A only with written justification.
+- **Reference capability plan**: `.agents/specs/NN-<feature-name>-capability.md`.
 - **Spec must be reviewed by human before proceeding.**
 
-### Step 4: Review Spec
-- Human reviews the spec document
+### Step 5: Review Spec
+- Human reviews the spec document — **in a local browser canvas via `plan-canvas`** (open `.agents/specs/NN-<feature-name>.md`, block on `await`, `approve`/`request-changes`; see §2a); human approval required; no auto-approve
 - Agent answers questions, clarifies ambiguity
 - Spec is finalized (no changes during implementation unless re-reviewed)
 
-### Step 5: Save Spec
+### Step 6: Save Spec
 ```bash
 # Spec is saved to:
 .agents/specs/NN-<feature-name>.md
 ```
 
-### Step 6: Enter Plan Mode
-- Read the finalized spec
+### Step 7: Enter Plan Mode
+- Load `writing-plans` (`.agents/skills/writing-plans/SKILL.md`).
+- Read the finalized capability plan + spec
 - Read existing code that will be modified
 - Generate implementation plan from `.agents/templates/plan-template.md`
 - Save to `.agents/plans/NN-<feature-name>.md`
-- Plan must include: ordered steps, test strategy, verification commands, doc checklist
+- Plan must reference capability plan + spec and include: ordered steps, test strategy, verification commands, doc checklist
+- **Plan human review + approval before implementing (Step 8):** human reviews the saved plan in a local browser canvas via `plan-canvas` (open `.agents/plans/NN-<feature-name>.md`, block on `await`, `approve`/`request-changes`; see §2a); human `approve` verdict required; **no auto-approve**; approval does not waive separately-required permissions (schema/package/env/prod, sensitive ops) or execution-mode choice
 
-### Step 7: Implement the Plan
+### Step 8: Implement the Plan
+- Requires human approval of the plan (Step 7, §2a plan-canvas `approve` verdict or explicit human confirmation); no auto-approve
 - Follow the plan steps IN ORDER
 - Each step: implement → verify (run the check command) → mark done
 - If a step fails: diagnose, fix, re-verify. Never skip a failing step.
 - Review edits manually before moving to next step
 
-### Step 8: Validate Against Spec
+### Step 9: Validate Against Spec
 - Run EVERY verification command from the plan
 - Check EVERY Definition of Done item from the spec
+- Check capability plan `CONSTRAINTS`, `IMPLEMENTATION CONTRACT`, `NON-GOALS`, `OPEN QUESTIONS`; unresolved blockers stop implementation
 - Run `npm run test` + `npx tsc --noEmit` + `npm run lint`
 - Live-verify on :3000 (if UI change)
 - If ANY item fails → fix → re-verify
 
-### Step 9: Iterate if Required
+### Step 10: Iterate if Required
+- If capability plan was incomplete: update capability plan, update spec, update plan, re-implement
 - If spec was incomplete: update spec, update plan, re-implement
-- If implementation revealed new requirements: update spec, get human approval, continue
-- Never silently change behavior from what the spec says
+- If implementation revealed new requirements: update capability plan + spec + plan, get human approval, continue
+- Never silently change behavior from what the capability plan + spec say
 
 ---
 

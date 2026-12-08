@@ -10,9 +10,7 @@
  *   3. Run this script
  */
 
-import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
 
 const DIRECT_URL = process.env.DIRECT_URL;
 
@@ -36,8 +34,6 @@ if (!DIRECT_URL) {
 console.log("Connecting via DIRECT connection:", DIRECT_URL.substring(0, 40) + "...");
 
 const pool = new Pool({ connectionString: DIRECT_URL, max: 2 });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
 
 async function main() {
   console.log("\n=== Step 1: Checking table sizes ===\n");
@@ -210,7 +206,7 @@ async function main() {
     console.log(`\n  v3.3.0 tables present: ${existing.length}/${v330Tables.length}`);
     if (missing.length > 0) {
       console.log(`  Missing tables: ${missing.join(', ')}`);
-      console.log(`  → Run 'npx prisma migrate deploy' after cleanup to create them`);
+      console.log(`  → Run 'npx prisma db migrate' after cleanup to create them`);
     }
   } catch (e: any) {
     console.log(`  Error: ${e.message?.substring(0, 100)}`);

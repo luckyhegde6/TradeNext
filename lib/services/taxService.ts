@@ -5,7 +5,7 @@
  * the FIFO-based tax calculator, and returns structured results.
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import {
   computeCapitalGains,
@@ -43,17 +43,15 @@ export async function getUserTaxReport(
 
   try {
     // Get user's portfolios with transactions in the date range
-    const portfolios = await prisma.portfolio.findMany({
-      where: { userId },
-      include: {
-        transactions: {
-          where: {
-            tradeDate: { gte: start, lte: end },
-          },
-          orderBy: { tradeDate: "asc" },
-        },
-      },
-    });
+    const portfolios = await db8.orm.public.Portfolio
+      .where({ userId })
+      .include("transactions", (t) =>
+        t
+          .where((tx) => tx.tradeDate.gte(start))
+          .where((tx) => tx.tradeDate.lte(end))
+          .orderBy((tx) => tx.tradeDate.asc()),
+      )
+      .all();
 
     // Convert to TaxTradeInput format
     const trades: TaxTradeInput[] = [];
@@ -97,21 +95,17 @@ export async function getAllUsersTaxOverview(fy: string): Promise<{
   const { start, end } = getFYDateRange(fy);
 
   try {
-    const users = await prisma.user.findMany({
-      include: {
-        portfolios: {
-          include: {
-            transactions: {
-              where: {
-                side: "SELL",
-                tradeDate: { gte: start, lte: end },
-              },
-              select: { ticker: true, quantity: true, price: true, tradeDate: true },
-            },
-          },
-        },
-      },
-    });
+    const users = await db8.orm.public.User
+      .include("portfolios", (p) =>
+        p.include("transactions", (t) =>
+          t
+            .where({ side: "SELL" })
+            .where((tx) => tx.tradeDate.gte(start))
+            .where((tx) => tx.tradeDate.lte(end))
+            .select("ticker", "quantity", "price", "tradeDate"),
+        ),
+      )
+      .all();
 
     let totalSTCG = 0;
     let totalLTCG = 0;
@@ -134,13 +128,11 @@ export async function getAllUsersTaxOverview(fy: string): Promise<{
       if (allTrades.length === 0) continue;
 
       // Get BUY transactions too
-      const buyTxs = await prisma.transaction.findMany({
-        where: {
-          portfolio: { userId: user.id },
-          side: "BUY",
-        },
-        select: { ticker: true, quantity: true, price: true, tradeDate: true },
-      });
+      const buyTxs = await db8.orm.public.Transaction
+        .where((t) => t.portfolio.some((p) => p.userId.eq(user.id)))
+        .where({ side: "BUY" })
+        .select("ticker", "quantity", "price", "tradeDate")
+        .all();
 
       for (const portfolio of user.portfolios) {
         const buyTxsForPortfolio = buyTxs.filter(t => true);

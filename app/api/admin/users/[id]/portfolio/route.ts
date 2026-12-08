@@ -24,29 +24,20 @@ export async function GET(
         }
 
         // Get user info
-        const user = await prisma.user.findUnique({
-            where: { id: userId },
-            select: {
-                id: true,
-                name: true,
-                email: true
-            }
-        });
+        const user = await prisma.orm.public.User
+            .select("id", "name", "email")
+            .first({ id: userId });
 
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
         }
 
         // Get user's portfolios with transactions
-        const portfolios = await prisma.portfolio.findMany({
-            where: { userId },
-            include: {
-                transactions: {
-                    orderBy: { tradeDate: 'desc' }
-                }
-            },
-            orderBy: { createdAt: 'desc' }
-        });
+        const portfolios = await prisma.orm.public.Portfolio
+            .where({ userId })
+            .include("transactions", (t) => t.orderBy((x) => x.tradeDate.desc()))
+            .orderBy((p) => p.createdAt.desc())
+            .all();
 
         // Calculate holdings from transactions (simplified - assuming buy transactions only)
         const portfoliosWithHoldings = portfolios.map(portfolio => {

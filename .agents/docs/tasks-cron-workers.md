@@ -252,7 +252,9 @@ Different task types need different indices (`stock_sync` → NIFTY TOTAL MARKET
 
 ---
 
-## 10. Netlify production scheduling migration (Spec 42 — in progress)
+## 10. Netlify production scheduling migration (Spec 42)
+
+> **2026-12-07 update:** the scheduled/background chain is back in the repo on Prisma 8 and is 38 MB bundled (`worker-dispatch` 5-min schedule → `worker-runner-background` 13-min runner in `lib/services/worker/netlify-runner.ts`). `WORKER_DISPATCH_SECRET` is set in the Netlify env (functions scope). Deploy is user-controlled; the "not yet enabled" gates below still describe what is not proven in production.
 
 The in-process `node-cron` and `startWorker()` loops remain the supported mode for a persistent Node process (local development and any explicitly provisioned persistent host). They are **not** the target production wake-up mechanism on Netlify.
 

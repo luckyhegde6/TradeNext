@@ -16,7 +16,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { getTelegramEnvConfig } from "@/lib/alerts/delivery/telegram-env";
 import { randomInt } from "crypto";
@@ -108,16 +108,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Get user's Telegram subscription
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        telegramChatId: true,
-        telegramVerified: true,
-        name: true,
-        verificationCode: true,
-        verificationExpiry: true,
-      },
-    });
+    const user = await db8.orm.public.User
+      .select(
+        "telegramChatId",
+        "telegramVerified",
+        "name",
+        "verificationCode",
+        "verificationExpiry",
+      )
+      .first({ id: userId });
 
     if (!user?.telegramChatId) {
       return NextResponse.json(
@@ -158,12 +157,9 @@ export async function POST(req: NextRequest) {
       const code = generateSecureCode();
       const expiresAt = new Date(Date.now() + CODE_EXPIRY_MS);
 
-      await prisma.user.update({
-        where: { id: userId },
-        data: {
-          verificationCode: code,
-          verificationExpiry: expiresAt,
-        },
+      await db8.orm.public.User.where({ id: userId }).update({
+        verificationCode: code,
+        verificationExpiry: expiresAt,
       });
 
       // Reset confirm attempts
@@ -214,10 +210,9 @@ export async function POST(req: NextRequest) {
       confirmAttempts.set(userId, attempts + 1);
 
       // Read from DB
-      const current = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { verificationCode: true, verificationExpiry: true },
-      });
+      const current = await db8.orm.public.User
+        .select("verificationCode", "verificationExpiry")
+        .first({ id: userId });
 
       if (!current?.verificationCode || !current?.verificationExpiry) {
         return NextResponse.json(
@@ -228,9 +223,8 @@ export async function POST(req: NextRequest) {
 
       if (new Date() > current.verificationExpiry) {
         // Clear expired code
-        await prisma.user.update({
-          where: { id: userId },
-          data: { verificationCode: null, verificationExpiry: null },
+        await db8.orm.public.User.where({ id: userId }).update({
+          verificationCode: null, verificationExpiry: null,
         });
         return NextResponse.json(
           { error: "Verification code expired. Click 'Send Code' to get a new one." },
@@ -246,13 +240,10 @@ export async function POST(req: NextRequest) {
       }
 
       // Code correct — mark user as verified and clear code
-      await prisma.user.update({
-        where: { id: userId },
-        data: {
-          telegramVerified: true,
-          verificationCode: null,
-          verificationExpiry: null,
-        },
+      await db8.orm.public.User.where({ id: userId }).update({
+        telegramVerified: true,
+        verificationCode: null,
+        verificationExpiry: null,
       });
 
       confirmAttempts.delete(userId);

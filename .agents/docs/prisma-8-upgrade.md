@@ -1,7 +1,7 @@
 # Prisma 8 Upgrade Planning (Spec 44)
 
-> Status: **Planning/documentation only** (2026-11-21). No runtime/schema/dependency migration implemented.  
-> Target: Prisma ORM **7.10.1 → 8.0.0-rc.34** (RC used for CLI/MCP planning; final implementation version to be re-confirmed).  
+> Status (2026-12-07): **Prisma 8 only in the codebase; NOT production-cutover.** Prisma 8 CLI `prisma@8.0.0-rc.34` + `@prisma/orm-postgres@8.0.0-rc.24`; Prisma 7 packages removed; `lib/prisma.ts` exposes one runtime (`prisma`/`db` = `db8`). Verified locally on Docker PG16: tsc clean, Jest 139/139, lint 0 errors, quickbuild 198/198, seed OK, `db verify` pass, `migration status` up to date. Production migration still needs separate approval. Earlier hybrid notes below are historical.
+> Target: Prisma ORM **7.10.1 → 8.0.0-rc.34** (RC used for CLI/MCP planning; final implementation version to be re-confirmed).
 > Spec/Plan: `.agents/specs/44-prisma-8-upgrade.md`, `.agents/plans/44-prisma-8-upgrade.md`
 
 ## 1. Why this upgrade is non-trivial
@@ -12,14 +12,14 @@ Prisma 8 is not a drop-in version bump for TradeNext. The repo currently depends
 
 | Area | Current implementation |
 |------|------------------------|
-| Packages | `@prisma/client`/`prisma` `^7.10.1`, `@prisma/adapter-pg` `^7.10.1`, `@prisma/extension-accelerate` `^3.0.1`, `@prisma/instrumentation` `^7.10.1` |
-| Schema | `prisma/schema.prisma` (v7): PostgreSQL datasource, `prisma-client-js` generator, ~1859 lines, **85 models**, 0 enums |
-| Config | `prisma.config.ts` uses `defineConfig`/`env` with local/remote/DIRECT_URL migration URL selection |
-| Migrations | `prisma/migrations/*` SQL history + `migration_lock.toml`; build/scripts use `prisma generate` and `prisma migrate deploy` |
+| Packages | Prisma 7 `@prisma/client` `^7.10.1`, `@prisma/adapter-pg` `^7.10.1`, `@prisma/extension-accelerate` `^3.0.1`, `@prisma/instrumentation` `^7.10.1` **retained transitionally**; **Prisma 8 CLI** `prisma@8.0.0-rc.34` + `@prisma/orm-postgres@8.0.0-rc.24`. **Not pure Prisma 8; no Prisma-7 removal yet.** (Actual `package.json`; verify `node_modules` before trusting.) |
+| Schema | `prisma/schema.prisma` (v7 Prisma-7 schema; `prisma-client-js`; ~1859 lines; **85 models**; 0 enums) **+** native Prisma-8 PSL `prisma/contract.prisma` (printed from `schema.prisma`); `prisma.config.ts` reads `contract: 'prisma/contract.prisma'`. |
+| Config | `prisma.config.ts` uses `definePrismaConfig` + `@prisma/orm-postgres/config` `ormConfig`, `contract: 'prisma/contract.prisma'`, `db.connection=DIRECT_URL || getDatabaseUrl()` (`getDatabaseUrl=USE_REMOTE_DB=true ? DATABASE_REMOTE||ACCELERATE_URL||local : DATABASE_URL||local`; DDL requires direct non-pooled URLs), `migrations.dir='prisma/migrations'`, `output='prisma/generated'`. (Was `defineConfig`/`env`; corrected.) |
+| Migrations | `prisma/migrations/*` legacy Prisma-7 `migration.sql` + `migration_lock.toml` **and** Prisma-8 `prisma/migrations/app/*` (`20261205T1927_baseline` + `refs/db.json`) + `prisma/migrations/snapshots/9377d9db…6d16`; `npm run build` uses **`npx prisma contract emit && npx prisma db migrate`**; `postinstall` `npx prisma contract emit`; **no `prisma generate`; no `prisma migrate deploy`.** (Was `prisma generate`+`prisma migrate deploy`; corrected. Not run by doc-writer; not verified.) |
 | Runtime | `lib/prisma.ts`: env-selected Accelerate or pg-adapter+Pool client, `withAccelerate()` extension, `$extends({ query: { $allOperations } })` for ops counting/write budget, plan-limit breaker, per-query timeout, DB error recording/classification, benign P2002 handling, breaker recovery; `withAccelerateCache()` boundary helper |
 | OTel/logging | `lib/otel.ts` opt-in Prisma instrumentation; opt-in dev query logging via constructor log config |
 | Usage | Widespread `@/lib/prisma` imports across app/lib/scripts; direct `@prisma/client` imports in scripts/seed/libs (types + `PrismaClient`/`Prisma`) |
-| Build/deploy | `package.json` postinstall/build hooks and `netlify.toml` run Prisma generate/migrate deploy in build flow |
+| Build/deploy | `package.json` `postinstall` `npx prisma contract emit`; `npm run build` `npx prisma contract emit && npx prisma db migrate && …`; `npm run quickbuild` no Prisma; `netlify.toml` `[build] command` `npx prisma contract emit && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild`, **no `prisma db migrate` on Netlify** (P1001), no `prisma generate`, no `prisma db update`. (Corrected; verify `netlify.toml`/`package.json`; not run.) |
 
 ## 3. CLI and MCP planning evidence
 
@@ -44,11 +44,11 @@ Prisma 8 is not a drop-in version bump for TradeNext. The repo currently depends
 
 | Prisma 7 concept | Prisma 8 direction (per docs) | TradeNext impact |
 |------------------|-------------------------------|------------------|
-| `schema.prisma` as primary schema | **Contract** (`.prisma`) with migration metadata; `prisma7Schema` during coexistence | Must convert schema/config and migration ownership carefully |
+| `schema.prisma` as primary schema | **Contract** (`.prisma`) with migration metadata; current `contract: 'prisma/contract.prisma'` (no `prisma7Schema` in current `prisma.config.ts`) | Must convert schema/config and migration ownership carefully |
 | `prisma generate` | **`contract emit`** (generates ORM artifacts, e.g. `.generated/orm`) | Build/CI/Netlify scripts, tsconfig paths, bundling, imports |
 | `prisma migrate ...` (v7 flow) | **`db sign` / `migration plan` / `db migrate`** (+ coexistence/retirement steps) | Migration runbook and history handoff are high-risk |
 | `new PrismaClient()` + `@prisma/client` | Runtime via Prisma 8 packages (e.g. `@prisma/orm-postgres`) and generated ORM usage | `lib/prisma.ts`, scripts, tests, mocks, type imports |
-| `prisma.user.findMany()` style | **`db.orm.<schema>.<Model>.findMany()`** query chains | Broad mechanical refactor across 100+ call sites |
+| `prisma.user.findMany()` style | **`db8.orm.public.<Model>...`** query chains | Broad mechanical refactor across 100+ call sites |
 | Adapter/Accelerate extensions | New runtime/config/extension APIs (must be validated) | Cache strategy, connection/pooling, resilience wrappers |
 | `validate` command | No separate validate command in Prisma 8 (emit reports invalid schema) | Developer workflow/docs and CI checks |
 
@@ -107,3 +107,11 @@ Scripts/seed/utilities and some libs import `PrismaClient`, `Prisma`, or model t
 - `.agents/docs/prisma-8-upgrade.md` (this document)
 - `ARCHITECTURE.md` Prisma planning/readiness update
 - Session records: `.agents/sessions/2026-11-21-prisma8-upgrade/decisions.md`, `.agents/sessions/2026-11-21-prisma8-upgrade/flow.md`
+
+## 11. Status update 2026-12-06 (local Docker only, not tested beyond commands listed; not re-verified by doc-writer)
+
+- Contract source is now native Prisma-8 PSL: `prisma/contract.prisma` (printed from `schema.prisma`); `prisma.config.ts` uses `contract: 'prisma/contract.prisma'`. `contract emit` storageHash unchanged `9377d9db…6d16`.
+- Local Docker DB signed (`db sign`), ref `db` advanced, baseline migration `prisma/migrations/app/20261205T1927_baseline` planned; `migration check` passed; `db migrate --show` no-op; full `db verify` green.
+- `lib/prisma.ts` now has a Prisma-8 runtime core (`prisma8`/`db8`) + `lib/db-guard.ts` middleware parity; Prisma-7 export retained transitionally. Unit parity + `tsc` + eslint clean; live local smoke (raw + ORM lanes, ops counted, clean close) passed.
+- Phase 3 pilot: `lib/services/syncedDataService.ts` migrated; 8/8 tests. Remaining domains pending.
+- Not pure Prisma 8; not all tests green; Prisma-7 packages retained until cutover. No production changes.

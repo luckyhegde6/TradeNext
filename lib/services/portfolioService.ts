@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { getStockQuote } from "@/lib/stock-service";
 import logger from "@/lib/logger";
 import { enhancedCache } from "@/lib/enhanced-cache";
@@ -52,13 +52,11 @@ export async function getPortfolioData(userId: number): Promise<PortfolioSummary
     key: cacheKey,
     ttl: ttl,
   }, async () => {
-    const portfolio = await prisma.portfolio.findFirst({
-      where: { userId },
-      include: {
-        transactions: true,
-        fundTransactions: true,
-      },
-    });
+    const portfolio = await db8.orm.public.Portfolio
+      .where({ userId })
+      .include("transactions")
+      .include("fundTransactions")
+      .first();
 
     if (!portfolio) {
       return {
@@ -99,17 +97,12 @@ export async function getPortfolioData(userId: number): Promise<PortfolioSummary
     const tickers = Array.from(holdingsMap.keys());
 
     // Fetch latest prices from DailyPrice as baseline/fallback - only select needed fields
-    const dbPrices = await prisma.dailyPrice.findMany({
-      where: {
-        ticker: { in: tickers },
-      },
-      select: {
-        ticker: true,
-        close: true,
-      },
-      orderBy: { tradeDate: 'desc' },
-      distinct: ['ticker'],
-    });
+    const dbPrices = await db8.orm.public.DailyPrice
+      .where((p) => p.ticker.in(tickers))
+      .select("ticker", "close")
+      .orderBy([(p) => p.ticker.asc(), (p) => p.tradeDate.desc()])
+      .distinctOn("ticker")
+      .all();
 
     const dbPriceMap = new Map<string, number>(dbPrices.map((p) => [p.ticker, Number(p.close || 0)]));
 

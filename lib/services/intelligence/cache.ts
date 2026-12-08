@@ -3,10 +3,10 @@
 // Layer 2: Prisma IntelligenceCache (persistent, survives restarts)
 
 import NodeCache from "node-cache";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import type { IntelligenceReport } from "../intelligenceTypes";
-import { Prisma } from "@prisma/client";
+import type { InputJsonValue } from "@/lib/json-types";
 
 const CACHE_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
@@ -41,16 +41,14 @@ export async function getIntelligenceFromCache(
 
   // Layer 2: DB hit → restore to memory
   try {
-    const dbRow = await prisma.intelligenceCache.findUnique({
-      where: { symbol: key },
-    });
+    const dbRow = await db8.orm.public.IntelligenceCache.first({ symbol: key });
 
     if (!dbRow) return null;
 
     // Check TTL
     if (dbRow.expiresAt < new Date()) {
       // Expired — delete from DB
-      await prisma.intelligenceCache.delete({ where: { symbol: key } }).catch(() => {});
+      await db8.orm.public.IntelligenceCache.where({ symbol: key }).delete().catch(() => {});
       return null;
     }
 
@@ -98,23 +96,28 @@ export async function setIntelligenceCache(
   memoryCache.set(key, entry, CACHE_TTL_SECONDS);
 
   // Write to DB (fire-and-forget, don't block the response)
-  prisma.intelligenceCache
-    .upsert({
-      where: { symbol: key },
-      create: {
+  ;(async () => {
+    // `symbol` is unique via a unique INDEX (not a declared unique constraint),
+    // so upsert.conflictOn cannot target it: read then update/create.
+    // shortcut: not atomic like upsert, upgrade once the contract declares @@unique([symbol]).
+    const existing = await db8.orm.public.IntelligenceCache.first({ symbol: key });
+    if (existing) {
+      await db8.orm.public.IntelligenceCache.where({ id: existing.id }).update({
+        data: serializedReport as unknown as InputJsonValue,
+        modelUsed,
+        generatedAt: now,
+        expiresAt,
+      });
+    } else {
+      await db8.orm.public.IntelligenceCache.create({
         symbol: key,
-        data: serializedReport as unknown as Prisma.InputJsonValue,
+        data: serializedReport as unknown as InputJsonValue,
         modelUsed,
         generatedAt: now,
         expiresAt,
-      },
-      update: {
-        data: serializedReport as unknown as Prisma.InputJsonValue,
-        modelUsed,
-        generatedAt: now,
-        expiresAt,
-      },
-    })
+      });
+    }
+  })()
     .catch((err: unknown) => {
       logger.error({
         msg: "Intelligence cache DB write failed",
@@ -132,7 +135,7 @@ export async function invalidateIntelligenceCache(symbol: string): Promise<void>
   memoryCache.del(key);
 
   try {
-    await prisma.intelligenceCache.delete({ where: { symbol: key } }).catch(() => {});
+    await db8.orm.public.IntelligenceCache.where({ symbol: key }).delete().catch(() => {});
   } catch {
     // Ignore — may not exist
   }
@@ -143,9 +146,9 @@ export async function invalidateIntelligenceCache(symbol: string): Promise<void>
  */
 export async function restoreIntelligenceCacheFromDB(): Promise<number> {
   try {
-    const rows = await prisma.intelligenceCache.findMany({
-      where: { expiresAt: { gt: new Date() } },
-    });
+    const rows = await db8.orm.public.IntelligenceCache.where((row) =>
+      row.expiresAt.gt(new Date()),
+    ).all();
 
     let restored = 0;
     for (const row of rows) {
@@ -180,10 +183,14 @@ export async function getIntelligenceCacheStats(): Promise<{
 }> {
   try {
     const now = new Date();
-    const [total, active] = await Promise.all([
-      prisma.intelligenceCache.count(),
-      prisma.intelligenceCache.count({ where: { expiresAt: { gt: now } } }),
+    const [totalRow, activeRow] = await Promise.all([
+      db8.orm.public.IntelligenceCache.aggregate((agg) => ({ n: agg.count() })),
+      db8.orm.public.IntelligenceCache.where((row) => row.expiresAt.gt(now)).aggregate((agg) => ({
+        n: agg.count(),
+      })),
     ]);
+    const total = totalRow.n;
+    const active = activeRow.n;
     return { total, active, expired: total - active };
   } catch {
     return { total: 0, active: 0, expired: 0 };

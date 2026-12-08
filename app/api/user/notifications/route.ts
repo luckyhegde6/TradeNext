@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -23,20 +23,21 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const unreadOnly = searchParams.get("unread") === "true";
 
-    const where: any = { userId };
+    let query = db8.orm.public.Notification.where({ userId });
     if (unreadOnly) {
-      where.isRead = false;
+      query = query.where({ isRead: false });
     }
 
-    const notifications = await prisma.notification.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
+    const notifications = await query
+      .orderBy((n) => n.createdAt.desc())
+      .limit(50)
+      .all();
 
-    const unreadCount = await prisma.notification.count({
-      where: { userId, isRead: false },
-    });
+    const unreadCount = (
+      await db8.orm.public.Notification
+        .where({ userId, isRead: false })
+        .aggregate((a) => ({ n: a.count() }))
+    ).n;
 
     return NextResponse.json({ notifications, unreadCount });
   } catch (error) {
@@ -56,11 +57,9 @@ export async function POST(req: Request) {
     const body = await req.json();
     const validatedData = notificationSchema.parse(body);
 
-    const notification = await prisma.notification.create({
-      data: {
-        userId,
-        ...validatedData,
-      },
+    const notification = await db8.orm.public.Notification.create({
+      userId,
+      ...validatedData,
     });
 
     return NextResponse.json(notification, { status: 201 });
@@ -85,15 +84,13 @@ export async function PUT(req: Request) {
     const { id, markAllRead } = body;
 
     if (markAllRead) {
-      await prisma.notification.updateMany({
-        where: { userId, isRead: false },
-        data: { isRead: true },
-      });
+      await db8.orm.public.Notification
+        .where({ userId, isRead: false })
+        .updateAll({ isRead: true });
     } else if (id) {
-      await prisma.notification.updateMany({
-        where: { id, userId },
-        data: { isRead: true },
-      });
+      await db8.orm.public.Notification
+        .where({ id, userId })
+        .updateAll({ isRead: true });
     }
 
     return NextResponse.json({ success: true });
@@ -115,13 +112,9 @@ export async function DELETE(req: Request) {
     const id = searchParams.get("id");
 
     if (id) {
-      await prisma.notification.deleteMany({
-        where: { id, userId },
-      });
+      await db8.orm.public.Notification.where({ id, userId }).deleteAll();
     } else {
-      await prisma.notification.deleteMany({
-        where: { userId },
-      });
+      await db8.orm.public.Notification.where({ userId }).deleteAll();
     }
 
     return NextResponse.json({ success: true });

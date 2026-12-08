@@ -22,7 +22,7 @@
  * @module recommendation-context
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { getCorporateResults } from "@/lib/index-service";
 
@@ -162,17 +162,10 @@ async function fetchCorporateActions(
   symbols: string[],
 ): Promise<Record<string, CorporateActionContext[]>> {
   try {
-    const rows = await prisma.corporateAction.findMany({
-      where: { symbol: { in: symbols } },
-      orderBy: { exDate: "desc" },
-      select: {
-        symbol: true,
-        actionType: true,
-        subject: true,
-        exDate: true,
-        ratio: true,
-      },
-    });
+    const rows = await db8.orm.public.CorporateAction.where((row) => row.symbol.in(symbols))
+      .orderBy((row) => row.exDate.desc())
+      .select("symbol", "actionType", "subject", "exDate", "ratio")
+      .all();
 
     const bySymbol: Record<string, CorporateActionContext[]> = {};
     for (const row of rows) {
@@ -199,15 +192,10 @@ async function fetchAnnouncements(
   symbols: string[],
 ): Promise<Record<string, AnnouncementContext[]>> {
   try {
-    const rows = await prisma.corporateAnnouncement.findMany({
-      where: { symbol: { in: symbols } },
-      orderBy: { broadcastDateTime: "desc" },
-      select: {
-        symbol: true,
-        subject: true,
-        broadcastDateTime: true,
-      },
-    });
+    const rows = await db8.orm.public.CorporateAnnouncement.where((row) => row.symbol.in(symbols))
+      .orderBy((row) => row.broadcastDateTime.desc())
+      .select("symbol", "subject", "broadcastDateTime")
+      .all();
 
     const bySymbol: Record<string, AnnouncementContext[]> = {};
     for (const row of rows) {

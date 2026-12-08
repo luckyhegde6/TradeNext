@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Get or create the ai_custom_models Secret record
-    let record = await prisma.secret.findFirst({ where: { name: "ai_custom_models" } });
+    let record = await prisma.orm.public.Secret.where({ name: "ai_custom_models" }).first();
     let models: CustomModel[] = [];
     let hidden: string[] = [];
 
@@ -64,19 +64,17 @@ export async function POST(req: NextRequest) {
         const nextHidden = hidden.filter((id) => id !== modelId);
         const metadata = { models, hidden: nextHidden };
         if (record) {
-          await prisma.secret.update({
-            where: { id: record.id },
-            data: { metadata: metadata as any, updatedAt: new Date() },
+          await prisma.orm.public.Secret.where({ id: record.id }).update({
+            metadata: metadata as any,
+            updatedAt: new Date(),
           });
         } else if (nextHidden.length > 0) {
-          await prisma.secret.create({
-            data: {
-              name: "ai_custom_models",
-              type: "api_key",
-              value: "custom_models_storage",
-              hint: "User-added OpenRouter models",
-              metadata: metadata as any,
-            },
+          await prisma.orm.public.Secret.create({
+            name: "ai_custom_models",
+            type: "api_key",
+            value: "custom_models_storage",
+            hint: "User-added OpenRouter models",
+            metadata: metadata as any,
           });
         }
         logger.info({ msg: "AI model restored", modelId });
@@ -99,19 +97,17 @@ export async function POST(req: NextRequest) {
 
       const metadata = { models, hidden };
       if (record) {
-        await prisma.secret.update({
-          where: { id: record.id },
-          data: { metadata: metadata as any, updatedAt: new Date() },
+        await prisma.orm.public.Secret.where({ id: record.id }).update({
+          metadata: metadata as any,
+          updatedAt: new Date(),
         });
       } else {
-        await prisma.secret.create({
-          data: {
-            name: "ai_custom_models",
-            type: "api_key",
-            value: "custom_models_storage",
-            hint: "User-added OpenRouter models",
-            metadata: metadata as any,
-          },
+        await prisma.orm.public.Secret.create({
+          name: "ai_custom_models",
+          type: "api_key",
+          value: "custom_models_storage",
+          hint: "User-added OpenRouter models",
+          metadata: metadata as any,
         });
       }
 
@@ -138,9 +134,9 @@ export async function POST(req: NextRequest) {
       : hidden;
 
     if (record) {
-      await prisma.secret.update({
-        where: { id: record.id },
-        data: { metadata: { models, hidden: nextHidden } as any, updatedAt: new Date() },
+      await prisma.orm.public.Secret.where({ id: record.id }).update({
+        metadata: { models, hidden: nextHidden } as any,
+        updatedAt: new Date(),
       });
     }
 
@@ -164,7 +160,7 @@ export async function GET() {
 
     let models: CustomModel[] = [];
     try {
-      const record = await prisma.secret.findFirst({ where: { name: "ai_custom_models" } });
+      const record = await prisma.orm.public.Secret.where({ name: "ai_custom_models" }).first();
       if (record?.metadata && Array.isArray((record.metadata as any).models)) {
         models = (record.metadata as any).models;
       }

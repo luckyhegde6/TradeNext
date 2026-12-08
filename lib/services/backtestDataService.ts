@@ -24,7 +24,9 @@
 // an NSE fetch. Backtest data never is.
 
 import { historicalCache } from "@/lib/cache";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { InputJsonValue } from "@/lib/json-types";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import {
   fetchSecurityWiseHistoricalData,
@@ -79,11 +81,13 @@ export function resetBacktestHistoryGuard(): void {
  * degrade to the daily_prices/NSE legs. Failures are NOT memoized, so the next
  * call retries.
  */
-export async function ensureBacktestHistoryTable(db = prisma): Promise<boolean> {
+export async function ensureBacktestHistoryTable(
+  exec: (sql: string) => Promise<unknown> = (sql) => dynamicRawQuery(sql)
+): Promise<boolean> {
   if (!tempTableEnsurePromise) {
     tempTableEnsurePromise = (async () => {
       try {
-        await Promise.all(BACKTEST_HISTORY_STATEMENTS.map((sql) => db.$executeRawUnsafe(sql)));
+        await Promise.all(BACKTEST_HISTORY_STATEMENTS.map((sql) => exec(sql)));
         logger.info({ msg: "[BacktestData] Temp table ensured" });
         return true;
       } catch (e) {
@@ -190,8 +194,11 @@ export async function getBacktestData(
   // it, skip the temp leg and degrade to daily_prices/NSE (never throw here).
   const tempReady = await ensureBacktestHistoryTable();
   const tempRow = tempReady
-    ? await prisma.backtestHistory.findUnique({
-        where: { symbol_fromDate_toDate_series: { symbol: sym, fromDate: from, toDate: to, series: "EQ" } },
+    ? await db8.orm.public.BacktestHistory.first({
+        symbol: sym,
+        fromDate: from,
+        toDate: to,
+        series: "EQ",
       })
     : null;
 
@@ -215,11 +222,11 @@ export async function getBacktestData(
   // ingested there, reuse it instead of spending an NSE call + temp upsert.
   // Cost: 1 DB read, zero writes. Never pollutes the main table.
   const ticker = `NSE:${sym}`;
-  const dailyPrices = await prisma.dailyPrice.findMany({
-    where: { ticker },
-    orderBy: { tradeDate: "asc" },
-    select: { tradeDate: true, open: true, high: true, low: true, close: true, volume: true },
-  });
+  const dailyPrices = await db8.orm.public.DailyPrice
+    .where({ ticker })
+    .select("tradeDate", "open", "high", "low", "close", "volume")
+    .orderBy((r) => r.tradeDate.asc())
+    .all();
 
   if (dailyPrices.length >= 50) {
     const ohlcv: OHLCV[] = dailyPrices.map((dp) => ({
@@ -291,11 +298,29 @@ export async function getBacktestData(
   // Cache to the temp table only when it exists (tempReady from step 2) —
   // otherwise NSE bars are still served from memory/this response.
   if (tempReady) {
-    await prisma.backtestHistory.upsert({
-      where: { symbol_fromDate_toDate_series: { symbol: sym, fromDate: from, toDate: to, series: "EQ" } },
-      create: { symbol: sym, fromDate: from, toDate: to, series: "EQ", ohlcv: ohlcv as unknown as object, barCount: ohlcv.length, fetchedAt },
-      update: { ohlcv: ohlcv as unknown as object, barCount: ohlcv.length, fetchedAt },
+    const existing = await db8.orm.public.BacktestHistory.first({
+      symbol: sym,
+      fromDate: from,
+      toDate: to,
+      series: "EQ",
     });
+    if (existing) {
+      await db8.orm.public.BacktestHistory.where({ id: existing.id }).update({
+        ohlcv: ohlcv as unknown as InputJsonValue,
+        barCount: ohlcv.length,
+        fetchedAt,
+      });
+    } else {
+      await db8.orm.public.BacktestHistory.create({
+        symbol: sym,
+        fromDate: from,
+        toDate: to,
+        series: "EQ",
+        ohlcv: ohlcv as unknown as InputJsonValue,
+        barCount: ohlcv.length,
+        fetchedAt,
+      });
+    }
 
     // Age-prune the temp table (fire-and-forget — never blocks the response)
     pruneTempTable().catch((err) =>
@@ -316,9 +341,11 @@ export async function getBacktestData(
 /** Delete temp-table rows older than the prune window (keeps cache table small). */
 export async function pruneTempTable(): Promise<number> {
   const cutoff = new Date(Date.now() - TEMP_TABLE_PRUNE_MS);
-  const res = await prisma.backtestHistory.deleteMany({ where: { fetchedAt: { lt: cutoff } } });
-  if (res.count > 0) {
-    logger.info({ msg: "[BacktestData] Pruned temp table", removed: res.count });
+  const removed = await db8.orm.public.BacktestHistory
+    .where((r) => r.fetchedAt.lt(cutoff))
+    .deleteAndCount();
+  if (removed > 0) {
+    logger.info({ msg: "[BacktestData] Pruned temp table", removed });
   }
-  return res.count;
+  return removed;
 }

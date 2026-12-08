@@ -9,6 +9,9 @@ Engineering guardrails for AI agents and contributors. All changes must be valid
 
 > ⚠️ **MANDATORY for all feature development.** Must pass BEFORE implementation begins.
 
+- [ ] product_capability_loaded
+- [ ] prd_to_srs_capability_plan_created_in_.agents/specs/
+- [ ] human_approved_capability_plan
 - [ ] spec_created_in_.agents/specs/
 - [ ] plan_created_in_.agents/plans/
 - [ ] human_approved_spec

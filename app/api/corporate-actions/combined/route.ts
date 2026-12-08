@@ -1,7 +1,8 @@
 // HOT ROUTE (Plan 09 Phase 8): memory cache -> SQLite mirror (breaker open)
 // -> Prisma with Accelerate cacheStrategy + fire-and-forget NSE refresh.
 import { NextResponse } from "next/server";
-import prisma, { withAccelerateCache } from "@/lib/prisma";
+import prisma from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { nseFetch } from "@/lib/nse-client";
 import { getOrFetchNseData, forceRefreshCache, type DataType } from "@/lib/market-cache";
@@ -169,41 +170,34 @@ async function hydrateCorporateActionsToDb(actions: any[]): Promise<number> {
       const actionType = action.actionType || "OTHER";
       const exDate = new Date(action.exDate);
       
-      // Use upsert with symbol + actionType + exDate to match unique constraint
-      await prisma.corporateAction.upsert({
-        where: {
-          symbol_actionType_exDate: {
-            symbol: action.symbol,
-            actionType: actionType,
-            exDate: exDate
-          }
-        },
-        update: {
-          companyName: action.companyName || "",
-          series: action.series,
-          subject: action.subject || "",
-          recordDate: action.recordDate ? new Date(action.recordDate) : null,
-          faceValue: action.faceValue,
-          ratio: action.ratio,
-          dividendPerShare: action.dividendPerShare ?? action.dividendAmount ?? null,
-          dividendYield: action.dividendYield,
-          source: 'nse'
-        },
-        create: {
+      // Upsert on symbol + actionType + exDate. `conflictOn` only types the
+      // primary key in the emitted contract, so dedupe with a read-then-write.
+      // shortcut: not atomic like upsert, upgrade once the contract declares @@unique([symbol, actionType, exDate]).
+      const existing = await prisma.orm.public.CorporateAction
+        .where({ symbol: action.symbol, actionType })
+        .where((a) => a.exDate.eq(exDate))
+        .first();
+      const payload = {
+        companyName: action.companyName || "",
+        series: action.series,
+        subject: action.subject || "",
+        recordDate: action.recordDate ? new Date(action.recordDate) : null,
+        faceValue: action.faceValue,
+        ratio: action.ratio,
+        dividendPerShare: action.dividendPerShare ?? action.dividendAmount ?? null,
+        dividendYield: action.dividendYield,
+        source: 'nse'
+      };
+      if (existing) {
+        await prisma.orm.public.CorporateAction.where({ id: existing.id }).update(payload);
+      } else {
+        await prisma.orm.public.CorporateAction.create({
           symbol: action.symbol,
-          companyName: action.companyName || "",
-          series: action.series,
-          subject: action.subject || "",
           actionType: actionType,
           exDate: exDate,
-          recordDate: action.recordDate ? new Date(action.recordDate) : null,
-          faceValue: action.faceValue,
-          ratio: action.ratio,
-          dividendPerShare: action.dividendPerShare ?? action.dividendAmount ?? null,
-          dividendYield: action.dividendYield,
-          source: 'nse'
-        }
-      });
+          ...payload,
+        });
+      }
       hydrated++;
     } catch (error) {
       console.error('Error hydrating corporate action:', error);
@@ -302,51 +296,32 @@ export async function GET(req: Request) {
 
   // --- PRIMARY PATH: DB query (always runs, regardless of NSE status) ---
   try {
-    const where: any = {};
-    if (actionType) where.actionType = actionType;
-    if (symbol) where.symbol = { contains: symbol.toUpperCase() };
-    if (fromDate || toDate) {
-      where.exDate = {};
-      if (fromDate) where.exDate.gte = new Date(fromDate);
-      if (toDate) {
-        const endDate = new Date(toDate);
-        endDate.setHours(23, 59, 59, 999);
-        where.exDate.lte = endDate;
-      }
+    let query = prisma.orm.public.CorporateAction;
+    if (actionType) query = query.where({ actionType });
+    if (symbol) {
+      const symbolFilter = `%${symbol.toUpperCase()}%`;
+      query = query.where((a) => a.symbol.like(symbolFilter));
+    }
+    if (fromDate) {
+      const from = new Date(fromDate);
+      query = query.where((a) => a.exDate.gte(from));
+    }
+    if (toDate) {
+      const endDate = new Date(toDate);
+      endDate.setHours(23, 59, 59, 999);
+      query = query.where((a) => a.exDate.lte(endDate));
     }
 
     const _ca = performance.now();
-    // Accelerate edge cache: 5 min TTL, 1 min stale-while-revalidate.
-    // Corporate actions change infrequently; serve cached reads at the edge.
-    const actions = await prisma.corporateAction.findMany(withAccelerateCache({ ttl: 300, swr: 60 })({
-      where,
-      orderBy: [
-        { exDate: 'desc' },
-        { createdAt: 'desc' }
-      ],
-      select: {
-        id: true,
-        symbol: true,
-        companyName: true,
-        series: true,
-        subject: true,
-        actionType: true,
-        exDate: true,
-        recordDate: true,
-        effectiveDate: true,
-        faceValue: true,
-        oldFV: true,
-        newFV: true,
-        ratio: true,
-        dividendPerShare: true,
-        dividendYield: true,
-        isin: true,
-        bookClosureStartDate: true,
-        bookClosureEndDate: true,
-        announcementDate: true,
-        source: true,
-      },
-    }));
+    const actions = await query
+      .select(
+        'id', 'symbol', 'companyName', 'series', 'subject', 'actionType',
+        'exDate', 'recordDate', 'effectiveDate', 'faceValue', 'oldFV', 'newFV',
+        'ratio', 'dividendPerShare', 'dividendYield', 'isin',
+        'bookClosureStartDate', 'bookClosureEndDate', 'announcementDate', 'source',
+      )
+      .orderBy([(a) => a.exDate.desc(), (a) => a.createdAt.desc()])
+      .all();
     recordRead("corp-actions.prisma", {
       source: "prisma",
       latencyMs: Math.max(0, Math.round(performance.now() - _ca)),
@@ -372,12 +347,13 @@ export async function GET(req: Request) {
 
     if (uniqueSymbols.length > 0) {
       try {
-        const priceRows = await prisma.$queryRaw<Array<{ ticker: string; close: number }>>`
-          SELECT DISTINCT ON (ticker) ticker, close::float8 as close
-          FROM daily_prices
-          WHERE ticker = ANY(${uniqueSymbols})
-          ORDER BY ticker, "tradeDate" DESC
-        `;
+        const priceRows = await dynamicRawQuery<{ ticker: string; close: number }>(
+          `SELECT DISTINCT ON (ticker) ticker, close::float8 as close
+           FROM daily_prices
+           WHERE ticker = ANY($1)
+           ORDER BY ticker, "tradeDate" DESC`,
+          [uniqueSymbols],
+        );
         for (const row of priceRows) {
           priceMap.set(row.ticker, row.close);
         }

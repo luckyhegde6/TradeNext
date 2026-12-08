@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 
@@ -21,9 +21,7 @@ export async function GET(
     const userId = parseInt(session.user.id);
     const { id } = await params;
 
-    const rule = await prisma.alertRule.findFirst({
-      where: { id, userId },
-    });
+    const rule = await db8.orm.public.AlertRule.where({ id, userId }).first();
 
     if (!rule) {
       return NextResponse.json({ error: "Alert rule not found" }, { status: 404 });
@@ -58,9 +56,7 @@ export async function PUT(
     const { id } = await params;
 
     // Verify ownership
-    const existing = await prisma.alertRule.findFirst({
-      where: { id, userId },
-    });
+    const existing = await db8.orm.public.AlertRule.where({ id, userId }).first();
     if (!existing) {
       return NextResponse.json({ error: "Alert rule not found" }, { status: 404 });
     }
@@ -78,10 +74,7 @@ export async function PUT(
     if (action !== undefined) data.action = action;
     if (isActive !== undefined) data.isActive = isActive;
 
-    const rule = await prisma.alertRule.update({
-      where: { id },
-      data,
-    });
+    const rule = await db8.orm.public.AlertRule.where({ id }).update(data);
 
     await createAuditLog({
       userId,
@@ -121,14 +114,12 @@ export async function DELETE(
     const { id } = await params;
 
     // Verify ownership
-    const existing = await prisma.alertRule.findFirst({
-      where: { id, userId },
-    });
+    const existing = await db8.orm.public.AlertRule.where({ id, userId }).first();
     if (!existing) {
       return NextResponse.json({ error: "Alert rule not found" }, { status: 404 });
     }
 
-    await prisma.alertRule.delete({ where: { id } });
+    await db8.orm.public.AlertRule.where({ id }).delete();
 
     await createAuditLog({
       userId,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkPriceAlerts, checkCorporateActionAlerts } from "@/lib/services/alertService";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { getStockQuote } from "@/lib/stock-service";
 
 export const dynamic = 'force-dynamic';
@@ -9,20 +9,16 @@ export async function POST() {
     try {
         // Check both Alert and UserAlert tables for price alerts
         const [systemAlerts, userAlerts] = await Promise.all([
-            prisma.alert.findMany({
-                where: {
-                    triggered: false,
-                    symbol: { not: null },
-                    type: {
-                        notIn: ["dividend_alert", "bonus_alert", "split_alert", "rights_alert", "buyback_alert", "meeting_alert"],
-                    },
-                },
-                select: { id: true, symbol: true }
-            }),
-            prisma.userAlert.findMany({
-                where: { status: "active" },
-                select: { id: true, symbol: true, alertType: true, targetPrice: true, userId: true }
-            })
+            db8.orm.public.Alert
+                .where({ triggered: false })
+                .where((a) => a.symbol.isNotNull())
+                .where((a) => a.type.notIn(["dividend_alert", "bonus_alert", "split_alert", "rights_alert", "buyback_alert", "meeting_alert"]))
+                .select("id", "symbol")
+                .all(),
+            db8.orm.public.UserAlert
+                .where({ status: "active" })
+                .select("id", "symbol", "alertType", "targetPrice", "userId")
+                .all()
         ]);
 
         // ... rest of existing code ...
@@ -64,7 +60,7 @@ export async function POST() {
                 const symbolUserAlerts = userAlerts.filter(a => a.symbol === symbol);
                 
                 for (const alert of symbolUserAlerts) {
-                    const target = alert.targetPrice?.toNumber() || 0;
+                    const target = Number(alert.targetPrice) || 0;
                     let triggered = false;
                     
                     if (alert.alertType === "price_above" && quote.lastPrice > target) {
@@ -75,20 +71,17 @@ export async function POST() {
 
                     if (triggered && alert.userId) {
                         // Update alert status
-                        await prisma.userAlert.update({
-                            where: { id: alert.id },
-                            data: { status: "triggered", triggeredAt: new Date(), currentPrice: quote.lastPrice }
+                        await db8.orm.public.UserAlert.where({ id: alert.id }).update({
+                            status: "triggered", triggeredAt: new Date(), currentPrice: String(quote.lastPrice)
                         });
 
                         // Create notification
-                        await prisma.notification.create({
-                            data: {
-                                userId: alert.userId,
-                                type: "alert_triggered",
-                                title: `Alert: ${symbol} price target reached`,
-                                message: `${symbol} hit your ${alert.alertType === "price_above" ? "above" : "below"} target of ₹${target}. Current price: ₹${quote.lastPrice}`,
-                                link: `/company/${symbol}`,
-                            }
+                        await db8.orm.public.Notification.create({
+                            userId: alert.userId,
+                            type: "alert_triggered",
+                            title: `Alert: ${symbol} price target reached`,
+                            message: `${symbol} hit your ${alert.alertType === "price_above" ? "above" : "below"} target of ₹${target}. Current price: ₹${quote.lastPrice}`,
+                            link: `/company/${symbol}`,
                         });
 
                         triggeredCount++;

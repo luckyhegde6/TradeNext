@@ -22,21 +22,27 @@ jest.mock("@/lib/logger", () => ({
     child: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
   },
 }));
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    corporateAction: { findMany: jest.fn() },
-    $queryRaw: jest.fn(),
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const all = jest.fn();
+  const limit = jest.fn(() => ({ all }));
+  const select = jest.fn(() => ({ all, limit }));
+  const orderBy = jest.fn(() => ({ select }));
+  const where = jest.fn();
+  where.mockReturnValue({ where, orderBy, select, all });
+  const model = { where };
+  const db8 = {
+    orm: { public: { CorporateAction: model, DailyPrice: model, Portfolio: model } },
+  };
+  return { __esModule: true, default: db8, db8 };
+});
 jest.mock("@/lib/sqlite", () => ({
   __esModule: true,
   getSqliteFallback: jest.fn(),
 }));
 
-const mockFindMany = (prisma as unknown as { corporateAction: { findMany: jest.Mock } })
-  .corporateAction.findMany;
-const mockQueryRaw = (prisma as unknown as { $queryRaw: jest.Mock }).$queryRaw;
+const mockFindMany = (
+  prisma as unknown as { orm: { public: { CorporateAction: { where: () => { all: jest.Mock } } } } }
+).orm.public.CorporateAction.where().all;
 const mockGetSqliteFallback = getSqliteFallback as jest.Mock;
 
 const holdError = Object.assign(
@@ -100,7 +106,7 @@ describe("dividend calendar mirror fallback (BUGS 17)", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockQueryRaw.mockResolvedValue([]);
+    mockFindMany.mockResolvedValue([]);
     sqliteWith([]);
   });
 

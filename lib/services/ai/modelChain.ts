@@ -23,9 +23,23 @@ export const AI_FALLBACK_MODELS = [
  * last-resort routes — the caller's deadline bounds total latency).
  */
 export function modelFallbackChain(primary?: string | null): string[] {
+  // The fallback list is OpenRouter-specific model ids. For another provider
+  // (Spec 48 `AI_PROVIDER`) requesting them would 404, so only the primary is
+  // used there (or an explicit AI_FALLBACK_MODELS CSV). Read directly to keep
+  // this module import-free.
+  const provider = (process.env.AI_PROVIDER || "openrouter").trim().toLowerCase();
+  const configured = (process.env.AI_FALLBACK_MODELS || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const fallbacks =
+    provider === "openrouter" || provider === ""
+      ? AI_FALLBACK_MODELS
+      : configured;
+
   const chain: string[] = [];
   const seen = new Set<string>();
-  for (const m of [primary, ...AI_FALLBACK_MODELS]) {
+  for (const m of [primary, ...fallbacks]) {
     if (!m) continue;
     if (seen.has(m)) continue;
     seen.add(m);

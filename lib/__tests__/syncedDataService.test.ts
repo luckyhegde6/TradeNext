@@ -3,9 +3,9 @@
  *
  * Covers the shared memory → API → DB chain:
  *   - memory cache hit returns "cache" with 0 DB/API ops
- *   - API success with no DB row → DB upsert (create), changed=true
+ *   - API success with no DB row → DB create, changed=true
  *   - API success + payload unchanged vs DB → DB write SKIPPED, changed=false
- *   - API success + payload changed vs DB → DB upsert (update), changed=true
+ *   - API success + payload changed vs DB → DB update, changed=true
  *   - API failure + memory empty + DB row → DB fallback serve ("db")
  *   - API failure + no DB row → throws
  *   - forceRefresh bypasses memory but still change-detects the DB write
@@ -34,10 +34,15 @@ jest.mock("@/lib/cache", () => ({
 
 jest.mock("@/lib/prisma", () => ({
   __esModule: true,
-  default: {
-    marketCache: {
-      findUnique: jest.fn(),
-      upsert: jest.fn(),
+  db8: {
+    orm: {
+      public: {
+        MarketCache: {
+          first: jest.fn(),
+          create: jest.fn(),
+          where: jest.fn(),
+        },
+      },
     },
   },
 }));
@@ -58,12 +63,19 @@ const cache = require("@/lib/cache").default as {
   keys: jest.Mock;
 };
 
-const prisma = require("@/lib/prisma").default as {
-  marketCache: {
-    findUnique: jest.Mock;
-    upsert: jest.Mock;
+const db8 = require("@/lib/prisma").db8 as {
+  orm: {
+    public: {
+      MarketCache: {
+        first: jest.Mock;
+        create: jest.Mock;
+        where: jest.Mock;
+      };
+    };
   };
 };
+
+const mockUpdate = jest.fn();
 
 interface Item {
   name: string;
@@ -94,8 +106,15 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     cache.get.mockReturnValue(null);
-    prisma.marketCache.findUnique.mockResolvedValue(null);
-    prisma.marketCache.upsert.mockResolvedValue({
+    db8.orm.public.MarketCache.first.mockResolvedValue(null);
+    db8.orm.public.MarketCache.create.mockResolvedValue({
+      id: "new-row",
+      cacheKey: "test_key",
+      lastSyncedAt: new Date("2026-08-12T10:00:00.000Z"),
+    });
+    db8.orm.public.MarketCache.where.mockReturnValue({ update: mockUpdate });
+    mockUpdate.mockResolvedValue({
+      id: "row-1",
       cacheKey: "test_key",
       lastSyncedAt: new Date("2026-08-12T10:00:00.000Z"),
     });
@@ -109,8 +128,9 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
 
     expect(res).toMatchObject({ data: sampleData, source: "cache", changed: false });
     expect(fetchApi).not.toHaveBeenCalled();
-    expect(prisma.marketCache.findUnique).not.toHaveBeenCalled();
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled();
+    expect(db8.orm.public.MarketCache.first).not.toHaveBeenCalled();
+    expect(db8.orm.public.MarketCache.create).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("API success + no DB row → creates DB row (changed=true, source=api)", async () => {
@@ -119,15 +139,15 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
 
     expect(res).toMatchObject({ data: sampleData, source: "api", changed: true });
     expect(fetchApi).toHaveBeenCalledTimes(1);
-    expect(prisma.marketCache.findUnique).toHaveBeenCalledWith({ where: { cacheKey: "test_key" } });
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
+    expect(db8.orm.public.MarketCache.first).toHaveBeenCalledWith({ cacheKey: "test_key" });
+    expect(db8.orm.public.MarketCache.create).toHaveBeenCalledTimes(1);
 
-    const { create, update } = prisma.marketCache.upsert.mock.calls[0][0];
-    expect(create.cacheKey).toBe("test_key");
-    expect(create.dataType).toBe("test_type");
-    expect(create.data).toEqual(sampleData);
-    expect(create.recordCount).toBe(2);
-    expect(update.data).toEqual(sampleData);
+    const created = db8.orm.public.MarketCache.create.mock.calls[0][0];
+    expect(created.cacheKey).toBe("test_key");
+    expect(created.dataType).toBe("test_type");
+    expect(created.data).toEqual(sampleData);
+    expect(created.recordCount).toBe(2);
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(cache.set).toHaveBeenCalledWith(
       "sync:test_key",
       expect.objectContaining({ data: sampleData }),
@@ -136,7 +156,8 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
   });
 
   it("API success + identical payload → DB write SKIPPED (changed=false)", async () => {
-    prisma.marketCache.findUnique.mockResolvedValue({
+    db8.orm.public.MarketCache.first.mockResolvedValue({
+      id: "row-1",
       cacheKey: "test_key",
       data: sampleData,
       lastSyncedAt: new Date("2026-08-12T01:00:00.000Z"), // old — past the 24h TTL
@@ -147,7 +168,7 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
     const res = await getOrFetchSyncedData<Item[]>(makeOptions({ fetchFromApi: fetchApi }));
 
     expect(res).toMatchObject({ data: sampleData, source: "api", changed: false });
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled(); // unchanged → ignore DB sync
+    expect(mockUpdate).not.toHaveBeenCalled(); // unchanged → ignore DB sync
     expect(cache.set).toHaveBeenCalledTimes(1); // memory still refreshed
   });
 
@@ -156,7 +177,8 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
     // row therefore has different key order than the live payload. Semantic
     // equality must still be detected (stable stringify), else every refresh
     // rewrites the DB forever.
-    prisma.marketCache.findUnique.mockResolvedValue({
+    db8.orm.public.MarketCache.first.mockResolvedValue({
+      id: "row-1",
       cacheKey: "test_key",
       data: [
         { b: 2, a: 1 },
@@ -178,11 +200,12 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
     });
 
     expect(res).toMatchObject({ source: "api", changed: false });
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("API success + changed payload → DB row updated (changed=true)", async () => {
-    prisma.marketCache.findUnique.mockResolvedValue({
+    db8.orm.public.MarketCache.first.mockResolvedValue({
+      id: "row-1",
       cacheKey: "test_key",
       data: sampleData,
       lastSyncedAt: new Date("2026-08-12T01:00:00.000Z"),
@@ -193,14 +216,15 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
     const res = await getOrFetchSyncedData<Item[]>(makeOptions({ fetchFromApi: fetchApi }));
 
     expect(res).toMatchObject({ data: sampleData2, source: "api", changed: true });
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const { update } = prisma.marketCache.upsert.mock.calls[0][0];
-    expect(update.data).toEqual(sampleData2);
-    expect(update.recordCount).toBe(2);
+    expect(db8.orm.public.MarketCache.where).toHaveBeenCalledWith({ id: "row-1" });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    const updated = mockUpdate.mock.calls[0][0];
+    expect(updated.data).toEqual(sampleData2);
+    expect(updated.recordCount).toBe(2);
   });
 
   it("API failure + memory empty + DB row exists → serves DB fallback (source=db)", async () => {
-    prisma.marketCache.findUnique.mockResolvedValue({
+    db8.orm.public.MarketCache.first.mockResolvedValue({
       cacheKey: "test_key",
       data: sampleData,
       lastSyncedAt: new Date("2026-08-11T10:00:00.000Z"),
@@ -215,7 +239,8 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
 
     expect(res).toMatchObject({ data: sampleData, source: "db", changed: false });
     expect(res.syncedAt).toEqual(new Date("2026-08-11T10:00:00.000Z"));
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled();
+    expect(db8.orm.public.MarketCache.create).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
     // Fallback memory entry gets the SHORT TTL (5min) so we retry the API soon
     expect(cache.set).toHaveBeenCalledWith(
       "sync:test_key",
@@ -225,7 +250,7 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
   });
 
   it("API failure + no DB row → rethrows original error", async () => {
-    prisma.marketCache.findUnique.mockResolvedValue(null);
+    db8.orm.public.MarketCache.first.mockResolvedValue(null);
     const fetchApi = jest.fn(async () => {
       throw new Error("NSE down");
     });
@@ -233,12 +258,14 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
     await expect(
       getOrFetchSyncedData<Item[]>(makeOptions({ fetchFromApi: fetchApi }))
     ).rejects.toThrow("NSE down");
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled();
+    expect(db8.orm.public.MarketCache.create).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("forceRefresh bypasses memory but still change-detects the DB write", async () => {
     cache.get.mockReturnValue({ data: sampleData, syncedAt: new Date() });
-    prisma.marketCache.findUnique.mockResolvedValue({
+    db8.orm.public.MarketCache.first.mockResolvedValue({
+      id: "row-1",
       cacheKey: "test_key",
       data: sampleData2, // differs from the payload the API will return
       lastSyncedAt: new Date("2026-08-12T01:00:00.000Z"),
@@ -250,6 +277,6 @@ describe("getOrFetchSyncedData — memory-first chain", () => {
 
     expect(res).toMatchObject({ data: sampleData, source: "api", changed: true });
     expect(fetchApi).toHaveBeenCalledTimes(1);
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 });

@@ -47,7 +47,8 @@ jest.mock("@/lib/logger", () => {
 });
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     cronJob: {
       findMany: jest.fn(),
       findUnique: jest.fn(),
@@ -67,8 +68,8 @@ jest.mock("@/lib/prisma", () => {
     workerStatus: {
       upsert: jest.fn(),
     },
-  };
-  return { __esModule: true, default: mock };
+  });
+  return { __esModule: true, default: mock, db8: mock };
 });
 
 jest.mock("@/lib/services/worker/worker-service", () => ({

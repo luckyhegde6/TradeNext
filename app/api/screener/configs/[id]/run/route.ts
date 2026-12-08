@@ -32,7 +32,7 @@ export async function POST(
     const sortOrder: "asc" | "desc" = body.sortOrder ?? "desc";
 
     // Load config
-    const config = await prisma.scanConfig.findUnique({ where: { id } });
+    const config = await prisma.orm.public.ScanConfig.first({ id });
     if (!config) {
       return NextResponse.json({ error: "Config not found" }, { status: 404 });
     }

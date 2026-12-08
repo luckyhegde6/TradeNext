@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 
@@ -21,9 +21,7 @@ export async function GET(
     const userId = parseInt(session.user.id);
     const { id } = await params;
 
-    const channel = await prisma.alertChannel.findFirst({
-      where: { id, userId },
-    });
+    const channel = await db8.orm.public.AlertChannel.where({ id, userId }).first();
     if (!channel) {
       return NextResponse.json({ error: "Channel not found" }, { status: 404 });
     }
@@ -53,9 +51,7 @@ export async function PUT(
     const userId = parseInt(session.user.id);
     const { id } = await params;
 
-    const existing = await prisma.alertChannel.findFirst({
-      where: { id, userId },
-    });
+    const existing = await db8.orm.public.AlertChannel.where({ id, userId }).first();
     if (!existing) {
       return NextResponse.json({ error: "Channel not found" }, { status: 404 });
     }
@@ -69,17 +65,14 @@ export async function PUT(
     if (config !== undefined) data.config = config;
     if (isActive !== undefined) data.isActive = isActive;
 
-    const channel = await prisma.alertChannel.update({
-      where: { id },
-      data,
-    });
+    const channel = await db8.orm.public.AlertChannel.where({ id }).update(data);
 
     await createAuditLog({
       userId,
       action: "ALERT_CHANNEL_UPDATE",
       resource: "AlertChannel",
       resourceId: id,
-      metadata: { name: channel.name },
+      metadata: { name: channel?.name },
     });
 
     logger.info({ msg: "Alert channel updated", channelId: id, userId });
@@ -108,14 +101,12 @@ export async function DELETE(
     const userId = parseInt(session.user.id);
     const { id } = await params;
 
-    const existing = await prisma.alertChannel.findFirst({
-      where: { id, userId },
-    });
+    const existing = await db8.orm.public.AlertChannel.where({ id, userId }).first();
     if (!existing) {
       return NextResponse.json({ error: "Channel not found" }, { status: 404 });
     }
 
-    await prisma.alertChannel.delete({ where: { id } });
+    await db8.orm.public.AlertChannel.where({ id }).delete();
 
     await createAuditLog({
       userId,

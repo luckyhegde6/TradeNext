@@ -24,6 +24,7 @@ import initSqlJs, { type Database, type SqlValue } from "sql.js";
 import prisma from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { isDbUnavailableError, isPlanLimitBreakerOpen, type DbErrorType } from "@/lib/db-utils";
+import { queryRaw, rawQueryPlan } from "@/lib/db-raw";
 import { dbOpsCounter, dbErrorCounts, getIstDayKey } from "@/lib/prisma";
 import { foldOpsCounterIntoMonthly, getOpsMonthlyState, type OpsMonthlyEntry } from "@/lib/services/opsMonthly";
 import { resolveLogsDir } from "@/lib/logger";
@@ -2572,7 +2573,7 @@ export async function runRecoveryProbeOnce(): Promise<void> {
       return;
     }
 
-    await prisma.cronJob.findFirst({ select: { id: true }, take: 1 });
+    await prisma.orm.public.CronJob.select("id").first();
     state.prismaAvailable = true;
     await pushSqliteToPrisma();
   } catch (err) {
@@ -2619,7 +2620,7 @@ export async function probePrismaNow(): Promise<{
 }> {
   const start = Date.now();
   try {
-    await prisma.cronJob.findFirst({ select: { id: true }, take: 1 });
+    await prisma.orm.public.CronJob.select("id").first();
     state.prismaAvailable = true;
     return { available: true, latencyMs: Date.now() - start, error: null };
   } catch (err) {
@@ -3054,7 +3055,9 @@ export async function probeDbTimeNow(): Promise<{
 }> {
   const start = Date.now();
   try {
-    const rows = await prisma.$queryRaw<Array<{ now: Date }>>`SELECT NOW() AS now`;
+    const rows = await queryRaw<{ now: Date }>(
+      rawQueryPlan({ now: "pg/timestamptz@1" })`SELECT NOW() AS now`,
+    );
     const dbNow = rows?.[0]?.now;
     const dbIso = dbNow ? new Date(dbNow).toISOString() : null;
     if (dbIso) {
@@ -3412,7 +3415,7 @@ async function writeWbRowsToPrisma(kind: WriteBehindKind, rows: Array<Record<str
  * them so the "no high-frequency logs in Prisma" invariant can't be broken by a
  * future isWbImportant change — only audit_log (low-frequency/security) lands.
  */
-function createManyWb(kind: WriteBehindKind, chunk: Array<Record<string, unknown>>): Promise<{ count: number }> {
+function createManyWb(kind: WriteBehindKind, chunk: Array<Record<string, unknown>>): Promise<number> {
   switch (kind) {
     case "api_request":
       return Promise.reject(
@@ -3423,7 +3426,7 @@ function createManyWb(kind: WriteBehindKind, chunk: Array<Record<string, unknown
         new Error("server_log is SQLite-primary; never written to Prisma (v3.23.x policy)"),
       );
     case "audit_log":
-      return prisma.auditLog.createMany({ data: chunk as never, skipDuplicates: true });
+      return prisma.orm.public.AuditLog.createAndCount(chunk as never, { onConflict: "skip" });
   }
 }
 
@@ -3796,11 +3799,9 @@ async function promoteTable(
             series: r.series != null ? String(r.series) : null,
           }));
         if (!data.length) continue;
-        await prisma.symbol.upsert({
-          where: { symbol: data[0].symbol },
-          create: data[0],
-          update: data[0],
-        });
+        const row = data[0];
+        const updated = await prisma.orm.public.Symbol.where({ symbol: row.symbol }).update(row);
+        if (!updated) await prisma.orm.public.Symbol.create(row);
         // bulk path via createMany skipDuplicates is not used because Symbol
         // conflicts need updates; a per-row upsert is fine at promote cadence.
         promoted += 1;
@@ -3819,18 +3820,15 @@ async function promoteTable(
         const data = bars.map((b) => ({
           ticker: t,
           tradeDate: new Date(String(b.trade_date)),
-          open: b.open != null ? Number(b.open) : 0,
-          high: b.high != null ? Number(b.high) : 0,
-          low: b.low != null ? Number(b.low) : 0,
-          close: b.close != null ? Number(b.close) : 0,
-          volume: b.volume != null ? Number(b.volume) : 0,
+          open: b.open != null ? String(Number(b.open)) : "0",
+          high: b.high != null ? String(Number(b.high)) : "0",
+          low: b.low != null ? String(Number(b.low)) : "0",
+          close: b.close != null ? String(Number(b.close)) : "0",
+          volume: BigInt(Math.trunc(Number(b.volume ?? 0))),
         }));
         for (let i = 0; i < data.length; i += CHUNK) {
           const chunk = data.slice(i, i + CHUNK);
-          await prisma.dailyPrice.createMany({
-            data: chunk,
-            skipDuplicates: true,
-          });
+          await prisma.orm.public.DailyPrice.createAll(chunk, { onConflict: "skip" });
           promoted += chunk.length;
         }
       }
@@ -3850,10 +3848,7 @@ async function promoteTable(
             faceValue: r.face_value != null ? String(r.face_value) : null,
           }));
         if (!data.length) continue;
-        await prisma.corporateAction.createMany({
-          data,
-          skipDuplicates: true,
-        });
+        await prisma.orm.public.CorporateAction.createAll(data, { onConflict: "skip" });
         promoted += data.length;
       }
     } else {
@@ -3873,10 +3868,10 @@ async function promoteTable(
           symbol: String(r.symbol || "").toUpperCase(),
           name: r.name != null ? String(r.name) : null,
           bsecode: r.bsecode != null ? String(r.bsecode) : null,
-          close: r.close != null ? Number(r.close) : null,
-          changePercent: r.change_percent != null ? Number(r.change_percent) : null,
+          close: r.close != null ? String(Number(r.close)) : null,
+          changePercent: r.change_percent != null ? String(Number(r.change_percent)) : null,
           conditionFlag: r.condition_flag != null ? Number(r.condition_flag) : null,
-          volume: r.volume != null ? Number(r.volume) : null,
+          volume: r.volume != null ? String(Number(r.volume)) : null,
           raw: (() => {
             if (r.raw == null) return undefined;
             return parseJsonLoose(String(r.raw));
@@ -3889,7 +3884,7 @@ async function promoteTable(
               })()
             : new Date(Date.now() + 72 * 60 * 60 * 1000),
         }));
-        await prisma.chartinkScreenerResult.createMany({ data, skipDuplicates: true });
+        await prisma.orm.public.ChartinkScreenerResult.createAll(data, { onConflict: "skip" });
         promoted += data.length;
       }
     }
@@ -4077,19 +4072,27 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync daily price snapshots (latest row per ticker) ---
     totalRows += await syncTable(db, "daily_price_snapshot", async () => {
-      const rows = await prisma.$queryRaw<Array<{
+      const rows = await queryRaw<{
         ticker: string;
         tradeDate: Date;
-        open: number;
-        high: number;
-        low: number;
-        close: number;
-        volume: number | null;
-      }>>`
+        open: string | null;
+        high: string | null;
+        low: string | null;
+        close: string | null;
+        volume: bigint | null;
+      }>(rawQueryPlan({
+        ticker: "pg/text@1",
+        tradeDate: "pg/timestamp-date@1",
+        open: { codecId: "pg/numeric@1", nullable: true },
+        high: { codecId: "pg/numeric@1", nullable: true },
+        low: { codecId: "pg/numeric@1", nullable: true },
+        close: { codecId: "pg/numeric@1", nullable: true },
+        volume: { codecId: "pg/int8@1", nullable: true },
+      })`
         SELECT DISTINCT ON (ticker) ticker, "tradeDate", open, high, low, close, volume
         FROM daily_prices
         ORDER BY ticker, "tradeDate" DESC
-      `;
+      `);
       return {
         columns: "symbol, trade_date, open, high, low, close, volume, updated_at",
         placeholders: "?,?,?,?,?,?,?,?",
@@ -4108,10 +4111,10 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync latest recommendation runs (last 30 days) ---
     totalRows += await syncTable(db, "daily_recommendation_run", async () => {
-      const runs = await prisma.dailyRecommendationRun.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 30,
-      });
+      const runs = await prisma.orm.public.DailyRecommendationRun
+        .orderBy((r) => r.createdAt.desc())
+        .limit(30)
+        .all();
       return {
         columns: "id, run_date, status, total_screeners, successful_screeners, total_stocks, unique_stocks, ai_processed, ai_failed, execution_time_ms, error_message, triggered_by, metadata, created_at, completed_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4137,15 +4140,15 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync latest recommendation stocks (from most recent run) ---
     totalRows += await syncTable(db, "daily_recommendation_stock", async () => {
-      const latestRun = await prisma.dailyRecommendationRun.findFirst({
-        orderBy: { createdAt: "desc" },
-        select: { id: true },
-      });
+      const latestRun = await prisma.orm.public.DailyRecommendationRun
+        .select("id")
+        .orderBy((r) => r.createdAt.desc())
+        .first();
       if (!latestRun) return null;
-      const stocks = await prisma.dailyRecommendationStock.findMany({
-        where: { runId: latestRun.id },
-        orderBy: { symbol: "asc" },
-      });
+      const stocks = await prisma.orm.public.DailyRecommendationStock
+        .where({ runId: latestRun.id })
+        .orderBy((r) => r.symbol.asc())
+        .all();
       return {
         columns: "id, run_id, tracker_id, symbol, price, change_val, change_percent, volume, ai_recommendation, confidence, target_price, stop_loss, time_horizon, analysis_mode, reasoning, risk_factors, screener_attribution, screener_count, ai_tokens_used, ai_execution_ms, ai_success, ai_error, created_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4181,11 +4184,11 @@ export async function syncFromPrisma(opts?: {
     totalRows += await syncTable(db, "corporate_action", async () => {
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - 90);
-      const actions = await prisma.corporateAction.findMany({
-        where: { exDate: { gte: cutoff } },
-        orderBy: { exDate: "desc" },
-        take: 2000,
-      });
+      const actions = await prisma.orm.public.CorporateAction
+        .where((r) => r.exDate.gte(cutoff))
+        .orderBy((r) => r.exDate.desc())
+        .limit(2000)
+        .all();
       return {
         columns: "id, symbol, company_name, series, subject, action_type, ex_date, record_date, face_value, ratio, dividend_per_share, dividend_yield, source, created_at, updated_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4211,9 +4214,9 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync chartink screener definitions ---
     totalRows += await syncTable(db, "chartink_screener", async () => {
-      const screeners = await prisma.chartinkScreener.findMany({
-        orderBy: [{ categoryId: "asc" }, { name: "asc" }],
-      });
+      const screeners = await prisma.orm.public.ChartinkScreener
+        .orderBy([(r) => r.categoryId.asc(), (r) => r.name.asc()])
+        .all();
       return {
         columns: "id, name, url, category_id, category_name, scan_clause, enabled, result_count, last_run_at, next_run_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?",
@@ -4234,9 +4237,9 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync worker status (current heartbeat state) ---
     totalRows += await syncTable(db, "worker_status", async () => {
-      const workers = await prisma.workerStatus.findMany({
-        orderBy: { lastHeartbeat: "desc" },
-      });
+      const workers = await prisma.orm.public.WorkerStatus
+        .orderBy((r) => r.lastHeartbeat.desc())
+        .all();
       return {
         columns: "worker_id, worker_name, status, current_task_id, tasks_completed, tasks_failed, last_heartbeat, cpu_usage, memory_usage, created_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?",
@@ -4257,10 +4260,10 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync recent server logs (last 200) ---
     totalRows += await syncTable(db, "server_log", async () => {
-      const logs = await prisma.serverLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 200,
-      });
+      const logs = await prisma.orm.public.ServerLog
+        .orderBy((r) => r.createdAt.desc())
+        .limit(200)
+        .all();
       return {
         columns: "id, level, message, source, task_id, metadata, request_id, created_at",
         placeholders: "?,?,?,?,?,?,?,?",
@@ -4279,10 +4282,10 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync recent audit logs (last 200) ---
     totalRows += await syncTable(db, "audit_log", async () => {
-      const logs = await prisma.auditLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 200,
-      });
+      const logs = await prisma.orm.public.AuditLog
+        .orderBy((r) => r.createdAt.desc())
+        .limit(200)
+        .all();
       return {
         columns: "id, user_id, user_email, action, resource, resource_id, method, path, response_status, response_time, ip_address, metadata, error_message, created_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4307,9 +4310,9 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync cron jobs ---
     totalRows += await syncTable(db, "cron_job", async () => {
-      const jobs = await prisma.cronJob.findMany({
-        orderBy: { createdAt: "asc" },
-      });
+      const jobs = await prisma.orm.public.CronJob
+        .orderBy((r) => r.createdAt.asc())
+        .all();
       return {
         columns: "id, name, description, task_type, cron_expression, is_active, last_run, next_run, run_count, success_count, failure_count, created_at, config",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4339,27 +4342,27 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync recent worker tasks (last 50) ---
     totalRows += await syncTable(db, "worker_task", async () => {
-      const tasks = await prisma.workerTask.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 50,
-        select: {
-          id: true,
-          name: true,
-          taskType: true,
-          status: true,
-          priority: true,
-          startedAt: true,
-          completedAt: true,
-          error: true,
-          triggeredBy: true,
-          createdAt: true,
+      const tasks = await prisma.orm.public.WorkerTask
+        .select(
+          "id",
+          "name",
+          "taskType",
+          "status",
+          "priority",
+          "startedAt",
+          "completedAt",
+          "error",
+          "triggeredBy",
+          "createdAt",
           // v3.25.x control columns populated into the mirror backfill so the
           // SQLite-first poll discovery + reaper can read them without Prisma.
-          assignedTo: true,
-          cronJobId: true,
-          payload: true,
-        },
-      });
+          "assignedTo",
+          "cronJobId",
+          "payload",
+        )
+        .orderBy((r) => r.createdAt.desc())
+        .limit(50)
+        .all();
       return {
         columns: "id, name, task_type, status, priority, started_at, completed_at, error, triggered_by, created_at, assigned_to, cron_job_id, payload",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4383,10 +4386,10 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync admin announcements (recent 250, newest first) ---
     totalRows += await syncTable(db, "admin_announcement", async () => {
-      const rows = await prisma.adminAnnouncement.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 250,
-      });
+      const rows = await prisma.orm.public.AdminAnnouncement
+        .orderBy((r) => r.createdAt.desc())
+        .limit(250)
+        .all();
       return {
         columns: "id, title, message, type, target, is_active, starts_at, ends_at, link, created_by, created_at, updated_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4409,10 +4412,10 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync alerts (recent 100, newest first) ---
     totalRows += await syncTable(db, "alert", async () => {
-      const rows = await prisma.alert.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      });
+      const rows = await prisma.orm.public.Alert
+        .orderBy((r) => r.createdAt.desc())
+        .limit(100)
+        .all();
       return {
         columns: "id, user_id, type, symbol, condition, triggered, triggered_at, seen, created_at",
         placeholders: "?,?,?,?,?,?,?,?,?",
@@ -4433,19 +4436,19 @@ export async function syncFromPrisma(opts?: {
     // --- Sync transactions (recent 2000, newest first; portfolio denormalized:
     //     user_id + portfolio_name are display-only — never pushed to Prisma) ---
     totalRows += await syncTable(db, "transaction", async () => {
-      const rows = await prisma.transaction.findMany({
-        orderBy: { tradeDate: "desc" },
-        take: 2000,
-        include: { portfolio: { select: { id: true, name: true, userId: true } } },
-      });
+      const rows = await prisma.orm.public.Transaction
+        .include("portfolio", (p) => p.select("id", "name", "userId"))
+        .orderBy((r) => r.tradeDate.desc())
+        .limit(2000)
+        .all();
       return {
         columns: "id, portfolio_id, user_id, portfolio_name, trade_date, ticker, side, quantity, price, fees, notes",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?",
         rows: rows.map((t) => [
           t.id,
           t.portfolioId,
-          t.portfolio.userId,
-          t.portfolio.name,
+          t.portfolio!.userId,
+          t.portfolio!.name,
           t.tradeDate?.toISOString() ?? null,
           t.ticker,
           t.side,
@@ -4461,10 +4464,10 @@ export async function syncFromPrisma(opts?: {
     // v3.39.x hold-proof: market_cache is the durable NSE analytics cache (gainers/losers/mostActive/advanceDecline/corporateEvents/insider/blockBulk/Short)
     // so analytics stays servable from SQLITE during the 202k/200k monthly hold with zero Prisma ops (memory -> SQLITE).
     totalRows += await syncTable(db, "market_cache", async () => {
-      const rows = await prisma.marketCache.findMany({
-        orderBy: { lastSyncedAt: "desc" },
-        take: 500,
-      });
+      const rows = await prisma.orm.public.MarketCache
+        .orderBy((r) => r.lastSyncedAt.desc())
+        .limit(500)
+        .all();
       return {
         columns: "cache_key, data_type, index_name, data, record_count, nse_last_modified, last_synced_at, next_sync_at, market_status, sync_status, sync_error, created_at, updated_at",
         placeholders: "?,?,?,?,?,?,?,?,?,?,?,?,?",
@@ -4488,19 +4491,11 @@ export async function syncFromPrisma(opts?: {
 
     // --- Sync user sessions (recent 100; sessionToken is NEVER mirrored) ---
     totalRows += await syncTable(db, "user_session", async () => {
-      const rows = await prisma.userSession.findMany({
-        orderBy: { lastActiveAt: "desc" },
-        take: 100,
-        select: {
-          id: true,
-          userId: true,
-          isActive: true,
-          expiresAt: true,
-          lastActiveAt: true,
-          createdAt: true,
-          userAgent: true,
-        },
-      });
+      const rows = await prisma.orm.public.UserSession
+        .select("id", "userId", "isActive", "expiresAt", "lastActiveAt", "createdAt", "userAgent")
+        .orderBy((r) => r.lastActiveAt.desc())
+        .limit(100)
+        .all();
       return {
         columns: "id, user_id, is_active, expires_at, last_active_at, created_at, user_agent",
         placeholders: "?,?,?,?,?,?,?",
@@ -4519,7 +4514,7 @@ export async function syncFromPrisma(opts?: {
     // --- Sync ai_config (masked Secret row: value/metadata/hint NEVER stored;
     //     is_set mirrors Secret.isActive) ---
     totalRows += await syncTable(db, "ai_config", async () => {
-      const row = await prisma.secret.findFirst({ where: { name: "ai_config" } });
+      const row = await prisma.orm.public.Secret.where({ name: "ai_config" }).first();
       if (!row) return null;
       return {
         columns: "id, key, is_set, category, updated_at",
@@ -4552,9 +4547,9 @@ export async function syncFromPrisma(opts?: {
       // Prisma error. Fail open: a missing table is treated as "no config yet"
       // (the singleton row is created lazily on the admin's first write anyway),
       // so the mirror stays up and the GS console simply reads an empty config.
-      let row: Awaited<ReturnType<typeof prisma.googleSheetsConfig.findFirst>> = null;
+      let row: Awaited<ReturnType<typeof prisma.orm.public.GoogleSheetsConfig.first>> = null;
       try {
-        row = await prisma.googleSheetsConfig.findFirst({ orderBy: { id: "asc" } });
+        row = await prisma.orm.public.GoogleSheetsConfig.orderBy((r) => r.id.asc()).first();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         const isMissingTable =
@@ -4681,9 +4676,18 @@ async function reconcileControlToPrisma(
         const workerId = String(obj.worker_id ?? "");
         const hb = obj.last_heartbeat ? String(obj.last_heartbeat) : "";
         if (!workerId || !hb) continue;
-        await prisma.workerStatus.upsert({
-          where: { workerId },
-          create: {
+        const updated = await prisma.orm.public.WorkerStatus.where({ workerId }).update({
+          workerName: obj.worker_name ? String(obj.worker_name) : undefined,
+          status: obj.status ? String(obj.status) : undefined,
+          currentTaskId: obj.current_task_id ? String(obj.current_task_id) : undefined,
+          tasksCompleted: Number(obj.tasks_completed ?? 0),
+          tasksFailed: Number(obj.tasks_failed ?? 0),
+          lastHeartbeat: new Date(hb),
+          cpuUsage: obj.cpu_usage != null ? Number(obj.cpu_usage) : undefined,
+          memoryUsage: obj.memory_usage != null ? Number(obj.memory_usage) : undefined,
+        });
+        if (!updated) {
+          await prisma.orm.public.WorkerStatus.create({
             workerId,
             workerName: obj.worker_name ? String(obj.worker_name) : null,
             status: obj.status ? String(obj.status) : "idle",
@@ -4693,18 +4697,8 @@ async function reconcileControlToPrisma(
             lastHeartbeat: new Date(hb),
             cpuUsage: obj.cpu_usage != null ? Number(obj.cpu_usage) : null,
             memoryUsage: obj.memory_usage != null ? Number(obj.memory_usage) : null,
-          },
-          update: {
-            workerName: obj.worker_name ? String(obj.worker_name) : undefined,
-            status: obj.status ? String(obj.status) : undefined,
-            currentTaskId: obj.current_task_id ? String(obj.current_task_id) : undefined,
-            tasksCompleted: Number(obj.tasks_completed ?? 0),
-            tasksFailed: Number(obj.tasks_failed ?? 0),
-            lastHeartbeat: new Date(hb),
-            cpuUsage: obj.cpu_usage != null ? Number(obj.cpu_usage) : undefined,
-            memoryUsage: obj.memory_usage != null ? Number(obj.memory_usage) : undefined,
-          },
-        });
+          });
+        }
         rowsSynced++;
       }
     }
@@ -4727,7 +4721,7 @@ async function reconcileControlToPrisma(
         if (obj.success_count != null) data.successCount = Number(obj.success_count);
         if (obj.failure_count != null) data.failureCount = Number(obj.failure_count);
         if (Object.keys(data).length) {
-          await prisma.cronJob.updateMany({ where: { id }, data });
+          await prisma.orm.public.CronJob.where({ id }).updateAll(data as never);
           rowsSynced++;
         }
       }
@@ -4751,7 +4745,7 @@ async function reconcileControlToPrisma(
         if (obj.completed_at) patch.completedAt = new Date(String(obj.completed_at));
         if (obj.error != null) patch.error = String(obj.error);
         if (obj.assigned_to) patch.assignedTo = String(obj.assigned_to);
-        await prisma.workerTask.updateMany({ where: { id }, data: patch });
+        await prisma.orm.public.WorkerTask.where({ id }).updateAll(patch);
         rowsSynced++;
       }
     }

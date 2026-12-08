@@ -37,8 +37,10 @@ jest.mock("@/lib/logger", () => ({
 jest.mock("@/lib/prisma", () => ({
   __esModule: true,
   default: {
-    workerStatus: {
-      findUnique: jest.fn(),
+    orm: {
+      public: {
+        WorkerStatus: { first: jest.fn() },
+      },
     },
   },
 }));
@@ -56,6 +58,7 @@ jest.mock("@/lib/services/leader", () => ({
 
 
 const prisma = require("@/lib/prisma").default as Record<string, any>;
+const workerStatusFirst: jest.Mock = prisma.orm.public.WorkerStatus.first;
 
 const { getCronDaemonStatus: mockGetCronDaemonStatus, isDaemonHeartbeatFresh: mockIsDaemonHeartbeatFresh } =
   require("@/lib/services/worker/cron-daemon") as {
@@ -78,7 +81,7 @@ beforeEach(() => {
     if (d == null) return false;
     return Date.now() - d.getTime() < LEADER_STALENESS_MS;
   });
-  prisma.workerStatus.findUnique.mockResolvedValue(null);
+  workerStatusFirst.mockResolvedValue(null);
 });
 
 describe("GET /api/admin/cron/daemon (v3.37.0 Fix 5)", () => {
@@ -93,7 +96,7 @@ describe("GET /api/admin/cron/daemon (v3.37.0 Fix 5)", () => {
 
   test("running = true when the daemon's OWN heartbeat row is fresh", async () => {
     const ownBeat = new Date();
-    prisma.workerStatus.findUnique
+    prisma.orm.public.WorkerStatus.first
       .mockResolvedValueOnce({ lastHeartbeat: ownBeat }) // DAEMON_ID row
       .mockResolvedValueOnce(null); // leader row
 
@@ -102,13 +105,9 @@ describe("GET /api/admin/cron/daemon (v3.37.0 Fix 5)", () => {
     const body = await res.json();
 
     // Both rows are probed: own + shared leader (v3.37.0).
-    expect(prisma.workerStatus.findUnique).toHaveBeenNthCalledWith(1, {
-      where: { workerId: DAEMON_ID },
-    });
+    expect(workerStatusFirst).toHaveBeenNthCalledWith(1, { workerId: DAEMON_ID });
     expect(mockLeaderWorkerId).toHaveBeenCalledWith("cron-daemon");
-    expect(prisma.workerStatus.findUnique).toHaveBeenNthCalledWith(2, {
-      where: { workerId: "leader-cron-daemon" },
-    });
+    expect(workerStatusFirst).toHaveBeenNthCalledWith(2, { workerId: "leader-cron-daemon" });
 
     expect(body.running).toBe(true);
     expect(body.lastHeartbeatAt).toEqual(ownBeat.toISOString());
@@ -118,7 +117,7 @@ describe("GET /api/admin/cron/daemon (v3.37.0 Fix 5)", () => {
   test("leader-row cross-check: fresh shared leader row proves liveness even when own row is absent/stale", async () => {
     // Own row absent, leader row fresh → running true (split module graph case).
     const leaderBeat = new Date();
-    prisma.workerStatus.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    workerStatusFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       lastHeartbeat: leaderBeat,
     });
 
@@ -127,7 +126,7 @@ describe("GET /api/admin/cron/daemon (v3.37.0 Fix 5)", () => {
     expect(body.lastHeartbeatAt).toEqual(leaderBeat.toISOString());
 
     // Leader row now stale (past LEADER_STALENESS_MS) → running false.
-    prisma.workerStatus.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    workerStatusFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       lastHeartbeat: new Date(Date.now() - LEADER_STALENESS_MS - 5_000),
     });
     body = await (await GET()).json();
@@ -137,7 +136,7 @@ describe("GET /api/admin/cron/daemon (v3.37.0 Fix 5)", () => {
 
   test("running = false when all sources are stale/absent (no false positive)", async () => {
     const staleBeat = new Date(Date.now() - LEADER_STALENESS_MS - 60_000);
-    prisma.workerStatus.findUnique
+    workerStatusFirst
       .mockResolvedValueOnce(null) // own row absent
       .mockResolvedValueOnce({ lastHeartbeat: staleBeat }); // leader row stale
 

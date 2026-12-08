@@ -21,7 +21,8 @@ jest.mock("@/lib/logger", () => {
 });
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     cronJob: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -29,8 +30,8 @@ jest.mock("@/lib/prisma", () => {
       create: jest.fn(),
       deleteMany: jest.fn(),
     },
-  };
-  return { __esModule: true, default: mock };
+  });
+  return { __esModule: true, default: mock, db8: mock };
 });
 
 // â”€â”€â”€ Imports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -67,6 +68,9 @@ const JOB = {
   id: "job-1",
   name: RECOMMENDATION_CRON_NAME,
   cronExpression: "30 4 * * 1-5",
+  runCount: 0,
+  successCount: 0,
+  failureCount: 0,
 };
 
 describe("recordCronRun", () => {
@@ -87,16 +91,19 @@ describe("recordCronRun", () => {
 
     const result = await recordCronRun(RECOMMENDATION_CRON_NAME, true);
 
-    expect(prisma.cronJob.findFirst).toHaveBeenCalledWith({
+    expect(prisma.cronJob.findFirst).toHaveBeenNthCalledWith(1, {
       where: { name: RECOMMENDATION_CRON_NAME },
+    });
+    expect(prisma.cronJob.findFirst).toHaveBeenNthCalledWith(2, {
+      where: { id: "job-1" },
     });
     expect(prisma.cronJob.update).toHaveBeenCalledWith({
       where: { id: "job-1" },
       data: expect.objectContaining({
         lastRun: expect.any(Date),
-        runCount: { increment: 1 },
-        successCount: { increment: 1 },
-        failureCount: undefined,
+        runCount: 1,
+        successCount: 1,
+        failureCount: 0,
         nextRun: expect.any(Date),
       }),
     });
@@ -126,8 +133,8 @@ describe("recordCronRun", () => {
     expect(prisma.cronJob.update).toHaveBeenCalledWith({
       where: { id: "job-1" },
       data: expect.objectContaining({
-        successCount: undefined,
-        failureCount: { increment: 1 },
+        successCount: 0,
+        failureCount: 1,
       }),
     });
     expect(result.found).toBe(true);
@@ -151,7 +158,7 @@ describe("recordCronRun", () => {
       where: { id: "job-1" },
       data: expect.objectContaining({
         lastRun: expect.any(Date),
-        successCount: { increment: 1 },
+        successCount: 1,
       }),
     });
     // The spawn-timed path already counted the run â€” outcome recording must not.

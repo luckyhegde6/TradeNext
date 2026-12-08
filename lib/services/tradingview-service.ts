@@ -366,7 +366,7 @@ export async function getTopMovers(type: "gainers" | "losers" | "active", limit 
  * Sync TradingView stocks to database
  */
 export async function syncTradingViewStocks(): Promise<{ synced: number; created: number; updated: number }> {
-  const prisma = (await import("@/lib/prisma")).default;
+  const prisma = (await import("@/lib/prisma")).db8;
 
   const stocks = await scanStocks();
 
@@ -375,18 +375,19 @@ export async function syncTradingViewStocks(): Promise<{ synced: number; created
 
   for (const stock of stocks) {
     try {
-      await prisma.symbol.upsert({
-        where: { symbol: stock.symbol },
-        create: {
+      const existing = await prisma.orm.public.Symbol.first({ symbol: stock.symbol });
+      if (existing) {
+        await prisma.orm.public.Symbol.where({ id: existing.id }).update({
+          companyName: stock.description,
+        });
+      } else {
+        await prisma.orm.public.Symbol.create({
           symbol: stock.symbol,
           companyName: stock.description || stock.symbol,
           series: "EQ",
           isActive: true,
-        },
-        update: {
-          companyName: stock.description,
-        },
-      });
+        });
+      }
       updated++;
     } catch {
       created++;

@@ -25,15 +25,11 @@ jest.mock("@/lib/cache", () => ({
   },
 }));
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    marketCache: {
-      findUnique: jest.fn(),
-      upsert: jest.fn(),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const marketCache = { first: jest.fn(), create: jest.fn() };
+  const db8 = { orm: { public: { MarketCache: marketCache } } };
+  return { __esModule: true, default: db8, db8 };
+});
 
 jest.mock("@/lib/nse-client", () => ({
   __esModule: true,
@@ -43,8 +39,9 @@ jest.mock("@/lib/nse-client", () => ({
 import { getNseEvents } from "@/lib/services/nseEventsService";
 
 const { nseFetch } = require("@/lib/nse-client") as { nseFetch: jest.Mock };
-const prisma = require("@/lib/prisma").default as {
-  marketCache: { findUnique: jest.Mock; upsert: jest.Mock };
+const prisma = require("@/lib/prisma").db8.orm.public.MarketCache as {
+  first: jest.Mock;
+  create: jest.Mock;
 };
 const { createAuditLog } = require("@/lib/audit") as { createAuditLog: jest.Mock };
 
@@ -64,8 +61,8 @@ describe("getNseEvents", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     nseFetch.mockResolvedValue({ success: true, data: [eventRow] });
-    prisma.marketCache.findUnique.mockResolvedValue(null);
-    prisma.marketCache.upsert.mockResolvedValue({});
+    prisma.first.mockResolvedValue(null);
+    prisma.create.mockResolvedValue({});
   });
 
   it("fetches from NSE, maps fields & https-prefixes the thumbnail, syncs DB", async () => {
@@ -84,8 +81,8 @@ describe("getNseEvents", () => {
     });
     expect(ev.thumbnailUrl).toBe("https://nsearchives.nseindia.com/foo.jpg");
 
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const { create } = prisma.marketCache.upsert.mock.calls[0][0];
+    expect(prisma.create).toHaveBeenCalledTimes(1);
+    const create = prisma.create.mock.calls[0][0];
     expect(create.cacheKey).toBe("nse_event_notifications");
     expect(create.dataType).toBe("nse_events");
   });
@@ -115,7 +112,7 @@ describe("getNseEvents", () => {
 
   it("API failure with a persisted DB row falls back to the DB", async () => {
     nseFetch.mockRejectedValue(new Error("NSE down"));
-    prisma.marketCache.findUnique.mockResolvedValue({
+    prisma.first.mockResolvedValue({
       cacheKey: "nse_event_notifications",
       data: [eventRow],
       lastSyncedAt: new Date("2026-08-11T10:00:00.000Z"),

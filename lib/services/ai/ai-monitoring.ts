@@ -11,7 +11,7 @@
  * - Integration with existing API monitoring infrastructure
  */
 import logger from "@/lib/logger";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { takeAiUsage } from "./usageCapture";
 import { randomUUID } from "crypto";
 
@@ -257,20 +257,16 @@ export async function getPersistedAiCalls(
 
   // Tier 1: Prisma `serverLog` promoted rows (survive deploys).
   try {
-    const where: { source: string; createdAt?: { gte: Date } } = {
-      source: "ai",
-    };
+    let query = db8.orm.public.ServerLog.where({ source: "ai" });
     if (timeframeMinutes) {
-      where.createdAt = {
-        gte: new Date(Date.now() - timeframeMinutes * 60 * 1000),
-      };
+      const since = new Date(Date.now() - timeframeMinutes * 60 * 1000);
+      query = query.where((r) => r.createdAt.gte(since));
     }
 
-    const logs = await prisma.serverLog.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: Math.min(limit, 500),
-    });
+    const logs = await query
+      .orderBy((r) => r.createdAt.desc())
+      .limit(Math.min(limit, 500))
+      .all();
 
     for (const log of logs) {
       const m = (log.metadata ?? {}) as Record<string, unknown>;
@@ -501,10 +497,7 @@ export function clearAiCalls(): void {
  */
 export async function clearPersistedAiCalls(): Promise<number> {
   try {
-    const result = await prisma.serverLog.deleteMany({
-      where: { source: "ai" },
-    });
-    return result.count;
+    return await db8.orm.public.ServerLog.where({ source: "ai" }).deleteAndCount();
   } catch (err) {
     logger.debug({ msg: "Failed to clear persisted AI calls", error: err });
     return 0;

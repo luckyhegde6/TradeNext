@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 
 export interface User {
     id: number;
@@ -8,66 +8,44 @@ export interface User {
 }
 
 export async function getAllUsers(): Promise<User[]> {
-    return await prisma.user.findMany({
-        orderBy: { createdAt: "desc" },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            createdAt: true,
-        },
-    });
+    return await db8.orm.public.User
+        .select("id", "name", "email", "createdAt")
+        .orderBy((u) => u.createdAt.desc())
+        .all();
 }
 
 export async function getPaginatedUsers(page: number = 1, limit: number = 20): Promise<{ users: User[]; total: number; totalPages: number }> {
     const offset = (page - 1) * limit;
 
     const [users, total] = await Promise.all([
-        prisma.user.findMany({
-            orderBy: { createdAt: "desc" },
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                createdAt: true,
-            },
-            skip: offset,
-            take: limit,
-        }),
-        prisma.user.count()
+        db8.orm.public.User
+            .select("id", "name", "email", "createdAt")
+            .orderBy((u) => u.createdAt.desc())
+            .limit(limit)
+            .offset(offset)
+            .all(),
+        db8.orm.public.User.aggregate((a) => ({ n: a.count() }))
     ]);
 
-    const totalPages = Math.ceil(total / limit);
+    const totalPages = Math.ceil(total.n / limit);
 
-    return { users, total, totalPages };
+    return { users, total: total.n, totalPages };
 }
 
 export async function getUserById(id: number): Promise<User | null> {
-    return await prisma.user.findUnique({
-        where: { id },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            createdAt: true,
-        },
-    });
+    return await db8.orm.public.User
+        .select("id", "name", "email", "createdAt")
+        .first({ id });
 }
 
 export async function createUser(data: { name?: string; email: string; password?: string }): Promise<User> {
-    return await prisma.user.create({
-        data: {
+    return await db8.orm.public.User
+        .select("id", "name", "email", "createdAt")
+        .create({
             name: data.name,
             email: data.email,
             password: data.password,
-        },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            createdAt: true,
-        },
-    });
+        });
 }
 
 export interface JoinRequest {
@@ -81,23 +59,20 @@ export interface JoinRequest {
 }
 
 export async function createJoinRequest(data: { name: string; email: string; mobile?: string; message?: string }) {
-    return await prisma.joinRequest.create({
-        data
-    });
+    return await db8.orm.public.JoinRequest.create(data);
 }
 
 export async function getPendingJoinRequests(): Promise<JoinRequest[]> {
-    return await prisma.joinRequest.findMany({
-        where: { status: 'pending' },
-        orderBy: { createdAt: 'desc' }
-    });
+    return await db8.orm.public.JoinRequest
+        .where({ status: 'pending' })
+        .orderBy((r) => r.createdAt.desc())
+        .all();
 }
 
 export async function updateJoinRequestStatus(id: string, status: 'approved' | 'rejected') {
-    return await prisma.joinRequest.update({
-        where: { id },
-        data: { status }
-    });
+    return await db8.orm.public.JoinRequest
+        .where({ id })
+        .update({ status });
 }
 
 export interface PasswordResetRequest {
@@ -109,35 +84,30 @@ export interface PasswordResetRequest {
 }
 
 export async function hasPendingPasswordResetRequest(email: string): Promise<boolean> {
-    const existing = await prisma.passwordResetRequest.findFirst({
-        where: { email, status: 'pending' },
-        select: { id: true }
-    });
+    const existing = await db8.orm.public.PasswordResetRequest
+        .where({ email, status: 'pending' })
+        .select("id")
+        .first();
     return existing !== null;
 }
 
 export async function createPasswordResetRequest(data: { email: string; reason?: string }) {
-    return await prisma.passwordResetRequest.create({
-        data
-    });
+    return await db8.orm.public.PasswordResetRequest.create(data);
 }
 
 export async function getPendingPasswordResetRequests(): Promise<PasswordResetRequest[]> {
-    return await prisma.passwordResetRequest.findMany({
-        where: { status: 'pending' },
-        orderBy: { createdAt: 'desc' }
-    });
+    return await db8.orm.public.PasswordResetRequest
+        .where({ status: 'pending' })
+        .orderBy((r) => r.createdAt.desc())
+        .all();
 }
 
 export async function getPasswordResetRequestById(id: string) {
-    return await prisma.passwordResetRequest.findUnique({
-        where: { id }
-    });
+    return await db8.orm.public.PasswordResetRequest.first({ id });
 }
 
 export async function updatePasswordResetRequestStatus(id: string, status: 'approved' | 'rejected') {
-    return await prisma.passwordResetRequest.update({
-        where: { id },
-        data: { status }
-    });
+    return await db8.orm.public.PasswordResetRequest
+        .where({ id })
+        .update({ status });
 }

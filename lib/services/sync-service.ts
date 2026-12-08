@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { FinancialStatusDTO, CorporateAnnouncementDTO, CorpActionDTO } from "@/lib/nse/dto";
 
@@ -12,28 +12,26 @@ export async function syncFinancials(symbol: string, data: FinancialStatusDTO | 
             return;
         }
 
-        await prisma.fundamental.upsert({
-            where: {
-                ticker_asOf_periodType: {
-                    ticker: symbol,
-                    asOf: asOf,
-                    periodType: data.audited === "Audited" ? "AUDITED" : "UNAUDITED"
-                }
-            },
+        await db8.orm.public.Fundamental.upsert({
             update: {
-                revenue: parseFloat(data.totalIncome) || 0,
-                netIncome: parseFloat(data.netProLossAftTax) || 0,
-                eps: parseFloat(data.eps) || 0,
+                revenue: String(parseFloat(data.totalIncome) || 0),
+                netIncome: String(parseFloat(data.netProLossAftTax) || 0),
+                eps: String(parseFloat(data.eps) || 0),
                 rawJson: data as any
             },
             create: {
                 ticker: symbol,
                 asOf: asOf,
                 periodType: data.audited === "Audited" ? "AUDITED" : "UNAUDITED",
-                revenue: parseFloat(data.totalIncome) || 0,
-                netIncome: parseFloat(data.netProLossAftTax) || 0,
-                eps: parseFloat(data.eps) || 0,
+                revenue: String(parseFloat(data.totalIncome) || 0),
+                netIncome: String(parseFloat(data.netProLossAftTax) || 0),
+                eps: String(parseFloat(data.eps) || 0),
                 rawJson: data as any
+            },
+            conflictOn: {
+                ticker: symbol,
+                asOf,
+                periodType: data.audited === "Audited" ? "AUDITED" : "UNAUDITED"
             }
         });
         logger.info({ msg: "Synced financials to DB", symbol, asOf });
@@ -54,24 +52,20 @@ export async function syncAnnouncements(symbol: string, announcements: Corporate
             // In the schema, CorporateAnnouncement uses cuid() as primary key.
             // To avoid duplicates, we check if one exists with same symbol, subject, and date.
 
-            const existing = await prisma.corporateAnnouncement.findFirst({
-                where: {
-                    symbol: symbol,
-                    subject: ann.desc,
-                    broadcastDateTime: broadcastDate
-                }
-            });
+            const existing = await db8.orm.public.CorporateAnnouncement.where({
+                symbol: symbol,
+                subject: ann.desc,
+                broadcastDateTime: broadcastDate
+            }).first();
 
             if (!existing) {
-                await prisma.corporateAnnouncement.create({
-                    data: {
-                        symbol: symbol,
-                        companyName: ann.sm_name || symbol,
-                        subject: ann.desc,
-                        details: ann.attchmntText,
-                        broadcastDateTime: broadcastDate,
-                        attachment: ann.attchmntFile
-                    }
+                await db8.orm.public.CorporateAnnouncement.create({
+                    symbol: symbol,
+                    companyName: ann.sm_name || symbol,
+                    subject: ann.desc,
+                    details: ann.attchmntText,
+                    broadcastDateTime: broadcastDate,
+                    attachment: ann.attchmntFile
                 });
             }
         }
@@ -152,16 +146,12 @@ export async function syncActions(symbol: string, actions: CorpActionDTO[]) {
                 }
             }
 
-            // Use upsert with symbol + actionType + exDate to match unique constraint
-            await prisma.corporateAction.upsert({
-                where: {
-                    symbol_actionType_exDate: {
-                        symbol: symbol.toUpperCase(),
-                        actionType: actionType,
-                        exDate: exDate
-                    }
-                },
-                update: {
+            // Match the symbol + actionType + exDate unique index (not a PK).
+            const existing = await db8.orm.public.CorporateAction
+                .where({ symbol: symbol.toUpperCase(), actionType, exDate })
+                .first();
+            if (existing) {
+                await db8.orm.public.CorporateAction.where({ id: existing.id }).update({
                     companyName: action.comp || action.symbol || symbol,
                     series: action.series || "EQ",
                     subject: action.subject,
@@ -170,12 +160,13 @@ export async function syncActions(symbol: string, actions: CorpActionDTO[]) {
                     oldFV: oldFV,
                     newFV: newFV,
                     ratio: ratio,
-                    dividendPerShare: dividendPerShare,
-                    dividendYield: dividendYield,
+                    dividendPerShare: dividendPerShare === undefined ? undefined : String(dividendPerShare),
+                    dividendYield: dividendYield === undefined ? undefined : String(dividendYield),
                     isin: action.isin || undefined,
                     updatedAt: new Date()
-                },
-                create: {
+                });
+            } else {
+                await db8.orm.public.CorporateAction.create({
                     symbol: symbol.toUpperCase(),
                     companyName: action.comp || action.symbol || symbol,
                     series: action.series || "EQ",
@@ -187,11 +178,11 @@ export async function syncActions(symbol: string, actions: CorpActionDTO[]) {
                     oldFV: oldFV,
                     newFV: newFV,
                     ratio: ratio,
-                    dividendPerShare: dividendPerShare,
-                    dividendYield: dividendYield,
+                    dividendPerShare: dividendPerShare === undefined ? undefined : String(dividendPerShare),
+                    dividendYield: dividendYield === undefined ? undefined : String(dividendYield),
                     isin: action.isin || undefined
-                }
-            });
+                });
+            }
         }
         logger.info({ msg: "Synced corporate actions to DB", symbol, count: actions.length });
     } catch (e) {

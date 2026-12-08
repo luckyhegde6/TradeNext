@@ -31,33 +31,36 @@ export async function GET(req: NextRequest) {
     const offset = Math.max(safeInt(url.searchParams.get("offset"), 0), 0);
     const hours = Math.max(safeInt(url.searchParams.get("hours"), 48), 1);
 
-    const where: any = {
-      attemptedAt: { gte: new Date(Date.now() - hours * 60 * 60 * 1000) },
-    };
-    if (status) where.status = status;
-    if (channelType) where.channelType = channelType;
-    if (ruleId) where.ruleId = ruleId;
-    if (userId) where.rule = { userId: parseInt(userId) };
+    const since = new Date(Date.now() - hours * 60 * 60 * 1000);
+    let query = prisma.orm.public.AlertEvent.where((e) => e.attemptedAt.gte(since));
+    if (status) query = query.where({ status });
+    if (channelType) query = query.where({ channelType });
+    if (ruleId) query = query.where({ ruleId });
+    if (userId) {
+      const ruleIds = await prisma.orm.public.AlertRule
+        .where({ userId: parseInt(userId) })
+        .select("id")
+        .all();
+      query = query.where((e) => e.ruleId.in(ruleIds.map((r) => r.id)));
+    }
 
     const [events, total] = await Promise.all([
-      prisma.alertEvent.findMany({
-        where,
-        orderBy: { attemptedAt: "desc" },
-        take: limit,
-        skip: offset,
-        include: {
-          rule: {
-            select: { name: true, userId: true },
-          },
-        },
-      }),
-      prisma.alertEvent.count({ where }),
+      query
+        .include("rule", (r) => r.select("name", "userId"))
+        .orderBy((e) => e.attemptedAt.desc())
+        .limit(limit)
+        .offset(offset)
+        .all(),
+      query.aggregate((a) => ({ n: a.count() })),
     ]);
 
     // Enrich with user info
     const userIds = [...new Set(events.map((e) => e.rule?.userId).filter((id): id is number => id != null))];
     const users = userIds.length > 0
-      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, name: true } })
+      ? await prisma.orm.public.User
+          .where((u) => u.id.in(userIds))
+          .select("id", "email", "name")
+          .all()
       : [];
     const userMap = new Map(users.map((u) => [u.id, u]));
     const enrichedEvents = events.map((ev) => ({
@@ -66,31 +69,28 @@ export async function GET(req: NextRequest) {
     }));
 
     // Delivery stats for the time window
-    const stats = await prisma.alertEvent.groupBy({
-      by: ["status", "channelType"],
-      where: {
-        attemptedAt: { gte: new Date(Date.now() - hours * 60 * 60 * 1000) },
-      },
-      _count: true,
-    });
+    const stats = await prisma.orm.public.AlertEvent
+      .where((e) => e.attemptedAt.gte(since))
+      .groupBy("status", "channelType")
+      .aggregate((a) => ({ n: a.count() }));
 
     return NextResponse.json({
       events: enrichedEvents,
-      total,
+      total: total.n,
       limit,
       offset,
       hours,
       stats: {
         byStatus: stats.reduce(
           (acc, s) => {
-            acc[s.status] = (acc[s.status] || 0) + s._count;
+            acc[s.status] = (acc[s.status] || 0) + s.n;
             return acc;
           },
           {} as Record<string, number>
         ),
         byChannel: stats.reduce(
           (acc, s) => {
-            acc[s.channelType] = (acc[s.channelType] || 0) + s._count;
+            acc[s.channelType] = (acc[s.channelType] || 0) + s.n;
             return acc;
           },
           {} as Record<string, number>

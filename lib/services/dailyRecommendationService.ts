@@ -39,7 +39,8 @@ import { archiveRecommendations } from "./recommendationPerformanceService";
 import { randomUUID } from "crypto";
 import { createAuditLog } from "@/lib/audit";
 import { recommendationsCache } from "@/lib/cache";
-import prisma, { withAccelerateCache } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { isDbUnavailableError, isPlanLimitBreakerOpen } from "@/lib/db-utils";
 import { getSqliteFallback } from "@/lib/sqlite";
@@ -104,17 +105,17 @@ export interface LatestRecommendations {
 
 /** Prisma DailyRecommendationRun with nested stocks. */
 type RunWithStocks = Awaited<
-  ReturnType<typeof prisma.dailyRecommendationRun.findFirst>
+  ReturnType<typeof db8.orm.public.DailyRecommendationRun.first>
 > & {
   stocks: StockWithTracker[];
 };
 
 /** Prisma DailyRecommendationStock with nested tracker. */
 type StockWithTracker = Awaited<
-  ReturnType<typeof prisma.dailyRecommendationStock.findFirst>
+  ReturnType<typeof db8.orm.public.DailyRecommendationStock.first>
 > & {
   tracker: Awaited<
-    ReturnType<typeof prisma.recommendationTracker.findFirst>
+    ReturnType<typeof db8.orm.public.RecommendationTracker.first>
   >;
 };
 
@@ -314,9 +315,9 @@ export async function runDailyRecommendations(
       // symbols it fails to backfill simply get fresh trackers built below, and
       // the 6h push reconciles them once the hold lifts.
       try {
-        const prismaTrackers = await prisma.recommendationTracker.findMany({
-          where: { symbol: { in: missingSymbols } },
-        });
+        const prismaTrackers = await db8.orm.public.RecommendationTracker
+          .where((r) => r.symbol.in(missingSymbols))
+          .all();
         for (const t of prismaTrackers) {
           sqlite?.upsertRecommendationTracker({ ...t });
           existingTrackers.push(t as unknown as Record<string, unknown>);
@@ -1034,10 +1035,9 @@ async function runCoordinatorPhase(
   logger.info({ msg: "Daily recommendation coordinator phase starting", runId, triggeredBy });
 
   // Idempotency: if a completed run with this runId already exists, skip.
-  const existingRun = await prisma.dailyRecommendationRun.findUnique({
-    where: { id: runId },
-    select: { id: true, status: true, uniqueStocks: true, completedAt: true },
-  });
+  const existingRun = await db8.orm.public.DailyRecommendationRun
+    .select("id", "status", "uniqueStocks", "completedAt")
+    .first({ id: runId });
   if (existingRun && existingRun.status === "completed") {
     logger.info({
       msg: "Coordinator phase skipped — run already completed",
@@ -1125,9 +1125,9 @@ async function runCoordinatorPhase(
   const missingSymbols = symbols.filter((s) => !mirrorSymbols.has(s.toUpperCase()));
   if (missingSymbols.length > 0) {
     try {
-      const prismaTrackers = await prisma.recommendationTracker.findMany({
-        where: { symbol: { in: missingSymbols } },
-      });
+      const prismaTrackers = await db8.orm.public.RecommendationTracker
+        .where((r) => r.symbol.in(missingSymbols))
+        .all();
       for (const t of prismaTrackers) {
         sqlite?.upsertRecommendationTracker({ ...t });
         existingTrackers.push(t as unknown as Record<string, unknown>);
@@ -1580,10 +1580,9 @@ async function runFinalizerPhase(
   logger.info({ msg: "Daily recommendation finalizer phase starting", runId, taskId });
 
   // Idempotency: if run already completed, skip.
-  const existingRun = await prisma.dailyRecommendationRun.findUnique({
-    where: { id: runId },
-    select: { id: true, status: true, uniqueStocks: true },
-  });
+  const existingRun = await db8.orm.public.DailyRecommendationRun
+    .select("id", "status", "uniqueStocks")
+    .first({ id: runId });
   if (existingRun && existingRun.status === "completed") {
     logger.info({
       msg: "Finalizer phase skipped — run already completed",
@@ -1616,13 +1615,10 @@ async function runFinalizerPhase(
     // in flight and will complete independently.
     if (taskId) {
       try {
-        await prisma.workerTask.update({
-          where: { id: taskId },
-          data: {
-            status: "pending",
-            startedAt: null,
-            assignedTo: null,
-          },
+        await db8.orm.public.WorkerTask.where({ id: taskId }).update({
+          status: "pending",
+          startedAt: null,
+          assignedTo: null,
         });
         logger.info({
           msg: "Finalizer phase — batches not ready, resetting task to pending",
@@ -1964,9 +1960,9 @@ export async function checkRecommendationPerformance(): Promise<PerformanceCheck
 
   // Batch fetch all tracking trackers and their latest prices in one query each
   // Instead of N individual price queries, we do 1 query with DISTINCT ON
-  const activeTrackers = await prisma.recommendationTracker.findMany({
-    where: { status: { in: ["tracking", "active"] } },
-  });
+  const activeTrackers = await db8.orm.public.RecommendationTracker
+    .where((r) => r.status.in(["tracking", "active"]))
+    .all();
 
   if (activeTrackers.length === 0) {
     // Still run the archival sweep — aged trackers of ANY status need cleanup.
@@ -2006,12 +2002,13 @@ export async function checkRecommendationPerformance(): Promise<PerformanceCheck
   const trackerSymbols = activeTrackers.map(t => t.symbol);
 
   // Batch fetch latest prices for ALL trackers in ONE query
-  const latestPrices = await prisma.$queryRaw<{ ticker: string; close: number | null }[]>`
-    SELECT DISTINCT ON (ticker) ticker, close
+  const latestPrices = await dynamicRawQuery<{ ticker: string; close: number | null }>(
+    `SELECT DISTINCT ON (ticker) ticker, close
     FROM daily_prices
-    WHERE ticker = ANY(${trackerSymbols})
-    ORDER BY ticker, "tradeDate" DESC
-  `;
+    WHERE ticker = ANY($1)
+    ORDER BY ticker, "tradeDate" DESC`,
+    [trackerSymbols],
+  );
 
   // Build price lookup map
   const priceMap = new Map(latestPrices.filter(p => p.close !== null).map(p => [p.ticker, Number(p.close)]));
@@ -2152,10 +2149,7 @@ export async function checkRecommendationPerformance(): Promise<PerformanceCheck
           if (Number((trackerForEval as any).stopLoss) > 0) prismaBackfillData.stopLoss = Number((trackerForEval as any).stopLoss);
           if ((trackerForEval as any).aiRecommendation) prismaBackfillData.aiRecommendation = (trackerForEval as any).aiRecommendation;
           if ((trackerForEval as any).confidence != null) prismaBackfillData.confidence = (trackerForEval as any).confidence;
-          await prisma.recommendationTracker.update({
-            where: { id: tracker.id },
-            data: prismaBackfillData,
-          });
+          await db8.orm.public.RecommendationTracker.where({ id: tracker.id }).update(prismaBackfillData);
         }
       } catch (error) {
         if (!isDbUnavailableError(error)) {
@@ -2393,15 +2387,17 @@ const LATEST_RUN_WHERE = {
  */
 async function getLatestRunFingerprint(): Promise<{ runId: string | null; newestRunId: string | null }> {
   const [run, newestRun] = await Promise.all([
-    prisma.dailyRecommendationRun.findFirst({
-      where: LATEST_RUN_WHERE,
-      orderBy: { runDate: "desc" },
-      select: { id: true },
-    }),
-    prisma.dailyRecommendationRun.findFirst({
-      orderBy: { runDate: "desc" },
-      select: { id: true },
-    }),
+    db8.orm.public.DailyRecommendationRun
+      .select("id")
+      .where({ status: "completed" })
+      .where((r) => r.uniqueStocks.gt(0))
+      .where((r) => r.aiProcessed.gt(0))
+      .orderBy((r) => r.runDate.desc())
+      .first(),
+    db8.orm.public.DailyRecommendationRun
+      .select("id")
+      .orderBy((r) => r.runDate.desc())
+      .first(),
   ]);
   return { runId: run?.id ?? null, newestRunId: newestRun?.id ?? null };
 }
@@ -2459,30 +2455,24 @@ export async function getLatestRecommendations(): Promise<LatestRecommendations>
   // (incl. HOLD) are returned so the "Last updated" date always reflects the
   // newest successful run (v3.10.1).
   try {
-    const latestRun = await prisma.dailyRecommendationRun.findFirst(
-      // v3.28.4: edge-cache the heavy stocks-include query (short TTL + SWR —
-      // the in-memory fingerprint guard above already returns early on hit).
-      withAccelerateCache({ ttl: 60, swr: 30 })({
-        where: LATEST_RUN_WHERE,
-        orderBy: { runDate: "desc" },
-        include: {
-          stocks: {
-            orderBy: { screenerCount: "desc" },
-            include: { tracker: true },
-          },
-        },
-      })
-    );
+    const latestRun = await db8.orm.public.DailyRecommendationRun
+      // v3.28.4: the in-memory fingerprint guard above already returns early on hit.
+      .include("stocks", (s) =>
+        s.orderBy((st) => st.screenerCount.desc()).include("tracker"),
+      )
+      .where({ status: "completed" })
+      .where((r) => r.uniqueStocks.gt(0))
+      .where((r) => r.aiProcessed.gt(0))
+      .orderBy((r) => r.runDate.desc())
+      .first();
 
     // Overall newest run (even one with zero picks — a v3.11.1 AI-unavailable
     // failure). Lets the client show "AI unavailable on <latestRunDate> —
     // showing picks from <runDate>" while still displaying the last good run.
-    const newestRun = await prisma.dailyRecommendationRun.findFirst(
-      withAccelerateCache({ ttl: 60, swr: 30 })({
-        orderBy: { runDate: "desc" },
-        select: { id: true, runDate: true, status: true },
-      })
-    );
+    const newestRun = await db8.orm.public.DailyRecommendationRun
+      .select("id", "runDate", "status")
+      .orderBy((r) => r.runDate.desc())
+      .first();
 
     // Convert BigInt fields to Number for JSON serialization
     const serializedStocks = ((latestRun as RunWithStocks | null)?.stocks ?? []).map((s) => ({
@@ -2543,7 +2533,7 @@ export async function getRecommendationHistory(options: {
   limit?: number;
   offset?: number;
 } = {}): Promise<
-  Awaited<ReturnType<typeof prisma.dailyRecommendationRun.findMany>>
+  Awaited<ReturnType<typeof db8.orm.public.DailyRecommendationRun.all>>
 > {
   const limit = options.limit ?? 30;
   const offset = options.offset ?? 0;
@@ -2552,19 +2542,15 @@ export async function getRecommendationHistory(options: {
   const cached = recommendationsCache.get(key);
   if (cached) {
     logger.debug({ msg: "Recommendation history served from cache", key });
-    return cached as Awaited<ReturnType<typeof prisma.dailyRecommendationRun.findMany>>;
+    return cached as Awaited<ReturnType<typeof db8.orm.public.DailyRecommendationRun.all>>;
   }
 
-  const runs = await prisma.dailyRecommendationRun.findMany({
-    orderBy: { runDate: "desc" },
-    take: limit,
-    skip: offset,
-    include: {
-      stocks: {
-        orderBy: { screenerCount: "desc" },
-      },
-    },
-  });
+  const runs = await db8.orm.public.DailyRecommendationRun
+    .include("stocks", (s) => s.orderBy((st) => st.screenerCount.desc()))
+    .orderBy((r) => r.runDate.desc())
+    .limit(limit)
+    .offset(offset)
+    .all();
 
   // Convert BigInt fields to Number for JSON serialization
   const result = runs.map((run) => ({
@@ -2610,10 +2596,10 @@ export function invalidateRecommendationsCache(): void {
  */
 export async function repairFailedRunsWithPicks(): Promise<{ repaired: number }> {
   try {
-    const { count } = await prisma.dailyRecommendationRun.updateMany({
-      where: { status: "failed", aiProcessed: 0, uniqueStocks: { gt: 0 } },
-      data: { uniqueStocks: 0 },
-    });
+    const count = await db8.orm.public.DailyRecommendationRun
+      .where({ status: "failed", aiProcessed: 0 })
+      .where((r) => r.uniqueStocks.gt(0))
+      .updateAndCount({ uniqueStocks: 0 });
     if (count > 0) {
       invalidateRecommendationsCache();
       logger.warn({
@@ -2678,10 +2664,10 @@ function startOfUtcDay(now: Date): Date {
  */
 export async function getNextRunAt(): Promise<Date | null> {
   try {
-    const row = await prisma.cronJob.findFirst({
-      where: { name: RECOMMENDATION_CRON_NAME },
-      select: { nextRun: true },
-    });
+    const row = await db8.orm.public.CronJob
+      .select("nextRun")
+      .where({ name: RECOMMENDATION_CRON_NAME })
+      .first();
     if (row?.nextRun instanceof Date) return row.nextRun;
   } catch (error) {
     logger.warn({
@@ -2707,11 +2693,13 @@ export async function getNextRunAt(): Promise<Date | null> {
  */
 async function getLastSuccessfulRunDate(): Promise<string | null> {
   try {
-    const row = await prisma.dailyRecommendationRun.findFirst({
-      where: LATEST_RUN_WHERE,
-      orderBy: { runDate: "desc" },
-      select: { runDate: true },
-    });
+    const row = await db8.orm.public.DailyRecommendationRun
+      .select("runDate")
+      .where({ status: "completed" })
+      .where((r) => r.uniqueStocks.gt(0))
+      .where((r) => r.aiProcessed.gt(0))
+      .orderBy((r) => r.runDate.desc())
+      .first();
     return row?.runDate ? row.runDate.toISOString() : null;
   } catch (error) {
     if (isDbUnavailableError(error)) {
@@ -2767,13 +2755,11 @@ export async function computeFreshnessFields(
  */
 export async function hasSuccessfulRunToday(now: Date = new Date()): Promise<boolean> {
   try {
-    const count = await prisma.dailyRecommendationRun.count({
-      where: {
-        status: "completed",
-        aiProcessed: { gt: 0 },
-        runDate: { gte: startOfUtcDay(now) },
-      },
-    });
+    const count = (await db8.orm.public.DailyRecommendationRun
+      .where({ status: "completed" })
+      .where((r) => r.aiProcessed.gt(0))
+      .where((r) => r.runDate.gte(startOfUtcDay(now)))
+      .aggregate((a) => ({ n: a.count() }))).n;
     return count > 0;
   } catch (error) {
     logger.warn({
@@ -2793,26 +2779,19 @@ export async function hasSuccessfulRunToday(now: Date = new Date()): Promise<boo
  * @param symbol  NSE stock symbol (e.g. "RELIANCE")
  */
 export async function getStockRecommendationDetail(symbol: string): Promise<{
-  tracker: Awaited<ReturnType<typeof prisma.recommendationTracker.findFirst>>;
+  tracker: Awaited<ReturnType<typeof db8.orm.public.RecommendationTracker.first>>;
   history: Awaited<
-    ReturnType<typeof prisma.dailyRecommendationStock.findMany>
+    ReturnType<typeof db8.orm.public.DailyRecommendationStock.all>
   >;
 }> {
   const normalizedSymbol = symbol.toUpperCase();
 
-  const tracker = await prisma.recommendationTracker.findFirst({
-    where: { symbol: normalizedSymbol },
-    orderBy: { createdAt: "desc" },
-    include: {
-      dailyStocks: {
-        orderBy: { createdAt: "desc" },
-        take: 30,
-      },
-      statusHistory: {
-        orderBy: { createdAt: "desc" },
-      },
-    },
-  });
+  const tracker = await db8.orm.public.RecommendationTracker
+    .where({ symbol: normalizedSymbol })
+    .include("dailyStocks", (d) => d.orderBy((s) => s.createdAt.desc()).limit(30))
+    .include("statusHistory", (h) => h.orderBy((s) => s.createdAt.desc()))
+    .orderBy((r) => r.createdAt.desc())
+    .first();
 
   return {
     tracker,
@@ -2835,28 +2814,27 @@ async function upsertTracker(
 ): Promise<{ id: string; entryPrice: number }> {
   try {
     // Try to find an existing tracker for today
-    const existing = await prisma.recommendationTracker.findFirst({
-      where: {
-        symbol: result.symbol,
-        createdAt: { gte: todayMidnight },
-      },
-    });
+    const existing = await db8.orm.public.RecommendationTracker
+      .where({ symbol: result.symbol })
+      .where((r) => r.createdAt.gte(todayMidnight))
+      .first();
 
     if (existing) {
       // Update existing tracker for today
-      return prisma.recommendationTracker.update({
-        where: { id: existing.id },
-        data: {
+      const updated = await db8.orm.public.RecommendationTracker
+        .where({ id: existing.id })
+        .select("id", "entryPrice")
+        .update({
           currentPrice: result.price,
           screenerAttribution: result.screenerNames,
-        },
-        select: { id: true, entryPrice: true },
-      });
+        });
+      return { id: updated!.id, entryPrice: Number(updated!.entryPrice) };
     }
 
     // Create new tracker
-    return prisma.recommendationTracker.create({
-      data: {
+    const created = await db8.orm.public.RecommendationTracker
+      .select("id", "entryPrice")
+      .create({
         symbol: result.symbol,
         entryPrice: result.price,
         currentPrice: result.price,
@@ -2866,9 +2844,8 @@ async function upsertTracker(
         confidence: Math.min(50 + result.screenerCount * 10, 100),
         aiRecommendation: "HOLD",
         screenerAttribution: result.screenerNames,
-      },
-      select: { id: true, entryPrice: true },
-    });
+      });
+    return { id: created.id, entryPrice: Number(created.entryPrice) };
   } catch (e) {
     // Handle race condition: if create fails due to unique constraint,
     // try to find and return the existing record
@@ -2878,15 +2855,13 @@ async function upsertTracker(
       error: e instanceof Error ? e.message : String(e),
     });
 
-    const fallback = await prisma.recommendationTracker.findFirst({
-      where: {
-        symbol: result.symbol,
-        createdAt: { gte: todayMidnight },
-      },
-    });
+    const fallback = await db8.orm.public.RecommendationTracker
+      .where({ symbol: result.symbol })
+      .where((r) => r.createdAt.gte(todayMidnight))
+      .first();
 
     if (fallback) {
-      return { id: fallback.id, entryPrice: fallback.entryPrice };
+      return { id: fallback.id, entryPrice: Number(fallback.entryPrice) };
     }
 
     throw e;

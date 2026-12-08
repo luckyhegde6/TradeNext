@@ -237,20 +237,20 @@ describe("syncHistoricalPrices", () => {
 
   it("dry-run fetches and counts but never writes", async () => {
     fetchMock.mockResolvedValue([bar("TCS", "2026-08-04"), bar("TCS", "2026-08-05")]);
-    const db = { $executeRawUnsafe: jest.fn() };
+    const executeRaw = jest.fn();
 
     const result = await syncHistoricalPrices({
       symbols: ["TCS"],
       dryRun: true,
       fetchDelayMs: 0,
-      db: db as never,
+      executeRaw,
     });
 
     expect(result.fetchedSymbols).toBe(1);
     expect(result.barsFetched).toBe(2);
     expect(result.barsWritten).toBe(0);
     expect(result.dryRun).toBe(true);
-    expect(db.$executeRawUnsafe).not.toHaveBeenCalled();
+    expect(executeRaw).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledWith("TCS", expect.any(String), expect.any(String), "EQ");
   });
 
@@ -259,22 +259,21 @@ describe("syncHistoricalPrices", () => {
       bar("TCS", `2026-0${(i % 9) + 1}-${String((i % 27) + 1).padStart(2, "0")}`),
     );
     fetchMock.mockResolvedValue(manyBars);
-    const db = { $executeRawUnsafe: jest.fn().mockResolvedValue({}) };
+    const executeRaw = jest.fn().mockResolvedValue([]);
 
     const result = await syncHistoricalPrices({
       symbols: ["TCS"],
       dryRun: false,
       fetchDelayMs: 0,
-      db: db as never,
+      executeRaw,
     });
 
     expect(result.barsWritten).toBe(250);
-    // 250 bars → 2 chunks (200 + 50). $executeRawUnsafe receives (sql, ...values)
-    // so the value count is call args minus the sql string.
-    expect(db.$executeRawUnsafe).toHaveBeenCalledTimes(2);
-    const first = db.$executeRawUnsafe.mock.calls[0];
-    expect(first[0]).toContain("ON CONFLICT");
-    expect(first.length - 1).toBe(200 * 8);
+    // 250 bars → 2 chunks (200 + 50). dynamicRawQuery receives (sql, values).
+    expect(executeRaw).toHaveBeenCalledTimes(2);
+    const [sql, values] = executeRaw.mock.calls[0];
+    expect(sql).toContain("ON CONFLICT");
+    expect(values).toHaveLength(200 * 8);
   });
 
   it("tolerates per-symbol failures without aborting the backfill", async () => {
@@ -282,13 +281,13 @@ describe("syncHistoricalPrices", () => {
       if (symbol === "DEAD") throw new Error("NSE 429");
       return [bar(symbol, "2026-08-04")];
     });
-    const db = { $executeRawUnsafe: jest.fn().mockResolvedValue({}) };
+    const executeRaw = jest.fn().mockResolvedValue([]);
 
     const result = await syncHistoricalPrices({
       symbols: ["DEAD", "ALIVE"],
       dryRun: false,
       fetchDelayMs: 0,
-      db: db as never,
+      executeRaw,
     });
 
     expect(result.errors).toHaveLength(1);
@@ -300,7 +299,7 @@ describe("syncHistoricalPrices", () => {
 
   it("honors maxDurationMs by stopping before processing more symbols", async () => {
     fetchMock.mockResolvedValue([bar("TCS", "2026-08-04")]);
-    const db = { $executeRawUnsafe: jest.fn() };
+    const executeRaw = jest.fn();
 
     // maxDurationMs=50 with a 200ms inter-symbol sleep: the first symbol is
     // processed (elapsed ~0 < 50), the 200ms sleep crosses the cap, so the
@@ -310,7 +309,7 @@ describe("syncHistoricalPrices", () => {
       maxDurationMs: 50,
       dryRun: true,
       fetchDelayMs: 200,
-      db: db as never,
+      executeRaw,
     });
 
     expect(result.scope).toHaveLength(3);

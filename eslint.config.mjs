@@ -8,6 +8,7 @@ const eslintConfig = [
   {
     ignores: [
       ".next/**",
+      ".netlify/**",
       ".context/**",
       "coverage/**",
       "e2e-screenshots/**",

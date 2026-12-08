@@ -113,16 +113,16 @@ async function waitForPostgres(composeCmd, maxAttempts = 60, intervalMs = 2000) 
 
       if (count === 0) {
         console.log('⚠️  Database appears empty (no _prisma_migrations found).');
-        console.log('🚀 Running initial migration: npx prisma migrate dev --name add_indexname_to_announcements');
+        console.log('🚀 Running initial migration: npx prisma db migrate');
         console.log('   (This allows interactive prompts if needed, though usually automatic in clean state)');
         
         // Running with inherit to allow interaction if strictly necessary, strictly synchronous
-        execSync('npx prisma migrate dev --name add_indexname_to_announcements', { stdio: 'inherit', shell: true });
+        execSync('npx prisma db migrate', { stdio: 'inherit', shell: true });
         console.log('✅ Migration completed successfully.');
-        console.log('Generating Prisma Client...'); 
-        execSync('npx prisma generate', { stdio: 'inherit', shell: true });
+        console.log('Emitting Prisma 8 contract...');
+        execSync('npx prisma contract emit', { stdio: 'inherit', shell: true });
         console.log('🌱 Running database seed...');
-        execSync('npx prisma db seed', { stdio: 'inherit', shell: true });
+        execSync('npx tsx prisma/seed.ts', { stdio: 'inherit', shell: true });
         console.log('✅ Seeding completed successfully.');
       } else {
         console.log('✅ Database already initialized (migrations table found). skipping auto-migrate.');
@@ -138,7 +138,7 @@ async function waitForPostgres(composeCmd, maxAttempts = 60, intervalMs = 2000) 
     console.log('  Then: npm run dev');
     console.log('');
     console.log('If you need to apply migrations from host (recommended once after schema changes):');
-    console.log('  npx prisma migrate dev --name add_indexname_to_announcements');
+    console.log('  npx prisma db migrate');
     console.log('');
   } catch (err) {
     console.error('Error during dev setup:', err.message || err);

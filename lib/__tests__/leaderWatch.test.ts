@@ -21,16 +21,17 @@
  * the probe/heartbeat resolve between ticks.
  */
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    workerStatus: {
-      findUnique: jest.fn(),
-      updateMany: jest.fn(),
-      create: jest.fn(),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const first = jest.fn();
+  const create = jest.fn();
+  const updateAndCount = jest.fn();
+  const deleteAndCount = jest.fn();
+  const where = jest.fn();
+  where.mockReturnValue({ where, updateAndCount, deleteAndCount });
+  const WorkerStatus = { first, create, where };
+  const db8 = { orm: { public: { WorkerStatus } } };
+  return { __esModule: true, default: db8, db8 };
+});
 
 jest.mock("@/lib/db-utils", () => ({
   isDbUnavailableError: jest.fn(() => false),
@@ -46,7 +47,6 @@ jest.mock("@/lib/logger", () => ({
   },
 }));
 
-import prisma from "@/lib/prisma";
 import {
   watchLeaderRole,
   getLeaderWatchStatuses,
@@ -60,9 +60,16 @@ import {
 
 const { isDbUnavailableError } = require("@/lib/db-utils") as { isDbUnavailableError: jest.Mock };
 
-const mockFindUnique = prisma.workerStatus.findUnique as jest.Mock;
-const mockUpdateMany = prisma.workerStatus.updateMany as jest.Mock;
-const mockCreate = prisma.workerStatus.create as jest.Mock;
+const prisma = require("@/lib/prisma").db8.orm.public.WorkerStatus as {
+  first: jest.Mock;
+  create: jest.Mock;
+  where: jest.Mock;
+};
+const mockFindUnique = prisma.first;
+const mockUpdateMany = (
+  prisma.where() as unknown as { updateAndCount: jest.Mock }
+).updateAndCount;
+const mockCreate = prisma.create;
 
 const ourRow = {
   workerId: "leader-worker",
@@ -83,6 +90,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     jest.useFakeTimers();
     isDbUnavailableError.mockReturnValue(false);
     mockFindUnique.mockReset();
+    mockFindUnique.mockResolvedValue(null);
     mockUpdateMany.mockReset();
     mockCreate.mockReset();
     // Fresh per-test watchdog registry (globalThis-backed, like readTier).
@@ -121,7 +129,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     mockFindUnique
       .mockResolvedValueOnce(null) // probe: no row → claim
       .mockResolvedValueOnce(ourRow); // post-claim check: real claim (ours)
-    mockUpdateMany.mockResolvedValueOnce({ count: 1 }); // stale-claim hit
+    mockUpdateMany.mockResolvedValueOnce(1); // stale-claim hit
 
     const onAcquired = jest.fn();
     const onLost = jest.fn();
@@ -174,7 +182,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     mockFindUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(ourRow);
-    mockUpdateMany.mockResolvedValue({ count: 1 }); // claim + every renewal
+    mockUpdateMany.mockResolvedValue(1); // claim + every renewal
 
     const onAcquired = jest.fn();
     const onLost = jest.fn();
@@ -292,7 +300,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     mockFindUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(ourRow);
-    mockUpdateMany.mockResolvedValueOnce({ count: 1 });
+    mockUpdateMany.mockResolvedValueOnce(1);
 
     const onAcquired = jest.fn();
     const onLost = jest.fn();

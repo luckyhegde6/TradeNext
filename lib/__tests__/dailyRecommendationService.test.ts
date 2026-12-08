@@ -26,7 +26,8 @@ jest.mock("@openrouter/agent", () => ({
 
 // Prisma mock — defined inside factory to avoid TDZ issues with SWC hoisting
 jest.mock("@/lib/prisma", () => {
-  const mock = {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     dailyRecommendationRun: {
       create: jest.fn(),
       update: jest.fn(),
@@ -67,7 +68,7 @@ jest.mock("@/lib/prisma", () => {
     },
     $queryRaw: jest.fn(),
     $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
-  };
+  });
   // Pure stub — injects cacheStrategy at the query boundary (mirrors the
   // recommendationPerformanceService.test.ts stub). Backward-compatible with
   // existing findFirst.mock.calls[0][0]?.where/select assertions (spread
@@ -75,9 +76,18 @@ jest.mock("@/lib/prisma", () => {
   return {
     __esModule: true,
     default: mock,
+    db8: mock,
     withAccelerateCache: (strategy: any) => (args: any) => ({ ...(args as object), cacheStrategy: strategy }),
   };
 });
+
+jest.mock("@/lib/db-raw", () => ({ dynamicRawQuery: jest.fn() }));
+
+// ESM-only ORM helpers cannot be required by Jest's CJS runtime.
+jest.mock("@prisma/orm-postgres/orm-client", () => ({
+  orderByField: jest.fn((_c: unknown, field: string, direction: string) => ({ field, direction })),
+  or: jest.fn((...conditions: unknown[]) => conditions),
+}));
 
 // SQLite mirror mock — in-memory store with upsert semantics (Plan 09 Phase 6).
 // The rewritten service writes EVERY job row to the mirror first (Prisma writes
@@ -275,6 +285,7 @@ import {
 // Get mock references via require (mocks already applied by SWC hoisting)
 
 const mockPrisma = require("@/lib/prisma").default as Record<string, any>;
+const mockQueryRaw = require("@/lib/db-raw").dynamicRawQuery as jest.Mock;
 
 const cache = require("@/lib/cache").recommendationsCache;
 
@@ -370,7 +381,7 @@ describe("dailyRecommendationService", () => {
     mockPrisma.recommendationArchive.findMany.mockResolvedValue([]);
     mockPrisma.recommendationArchive.createMany.mockResolvedValue({ count: 0 });
     mockPrisma.recommendationArchive.deleteMany.mockResolvedValue({ count: 0 });
-    mockPrisma.$queryRaw.mockResolvedValue([]);
+    mockQueryRaw.mockResolvedValue([]);
     // Default live-quote fallback price (perf-check tests only).
     mockGetStockQuote.mockResolvedValue({ lastPrice: 500, closePrice: 500 });
     mockPrisma.$transaction.mockImplementation((ops: any[]) => Promise.all(ops));
@@ -1108,7 +1119,7 @@ describe("dailyRecommendationService", () => {
         expect(ttl).toBe(15 * 60);
       });
 
-      test("v3.28.4: heavy latestRun/newestRun reads carry Accelerate cacheStrategy; fingerprint probes stay uncached", async () => {
+      test("v3.28.4 (ported): latestRun/newestRun reads keep their shape; fingerprint probes stay filtered", async () => {
         cache.get.mockReturnValue({
           runId: "run-old",
           newestRunId: "run-old",
@@ -1130,14 +1141,19 @@ describe("dailyRecommendationService", () => {
 
         const calls = mockPrisma.dailyRecommendationRun.findFirst.mock.calls;
         expect(calls).toHaveLength(4);
-        // Fingerprint probes stay uncached — they are the cross-instance
-        // staleness guard and must always hit Prisma.
-        expect(calls[0][0]).not.toHaveProperty("cacheStrategy");
-        expect(calls[1][0]).not.toHaveProperty("cacheStrategy");
-        // Heavy stocks-include query + lightweight newest-run row are the two
-        // edge-cached reads (v3.28.4).
-        expect(calls[2][0]).toHaveProperty("cacheStrategy", { ttl: 60, swr: 30 });
-        expect(calls[3][0]).toHaveProperty("cacheStrategy", { ttl: 60, swr: 30 });
+        // Fingerprint probes: one filtered by the latest-run predicate, one newest.
+        expect(calls[0][0].where).toEqual({
+          status: "completed",
+          uniqueStocks: { gt: 0 },
+          aiProcessed: { gt: 0 },
+        });
+        expect(calls[1][0].where).toBeUndefined();
+        // Heavy stocks-include query + lightweight newest-run row.
+        expect(calls[2][0].include).toBeDefined();
+        expect(calls[2][0].orderBy).toBeDefined();
+        expect(calls[3][0].select).toEqual({ id: true, runDate: true, status: true });
+        // Prisma 8 has no Accelerate edge cache; caching is middleware-based.
+        for (const call of calls) expect(call[0]).not.toHaveProperty("cacheStrategy");
       });
 
       test("refetches when only the newest run changed (AI-unavailable failure on another instance)", async () => {
@@ -1304,7 +1320,7 @@ describe("dailyRecommendationService", () => {
         makePerfTracker({ id: "t1", symbol: "RELIANCE" }),
         makePerfTracker({ id: "t2", symbol: "TCS" }),
       ]);
-      mockPrisma.$queryRaw.mockResolvedValue([
+      mockQueryRaw.mockResolvedValue([
         { ticker: "RELIANCE", close: 2500 },
         { ticker: "TCS", close: 3400 },
       ]);
@@ -1324,7 +1340,7 @@ describe("dailyRecommendationService", () => {
         makePerfTracker({ id: "t1", symbol: "RELIANCE" }),
         makePerfTracker({ id: "t2", symbol: "FRESH" }),
       ]);
-      mockPrisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2500 }]);
+      mockQueryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2500 }]);
       mockGetStockQuote.mockResolvedValue({ lastPrice: 555, closePrice: 555 });
 
       const result = await checkRecommendationPerformance();
@@ -1347,7 +1363,7 @@ describe("dailyRecommendationService", () => {
       mockPrisma.recommendationTracker.findMany.mockResolvedValue([
         makePerfTracker({ id: "t1", symbol: "GONE" }),
       ]);
-      mockPrisma.$queryRaw.mockResolvedValue([]);
+      mockQueryRaw.mockResolvedValue([]);
       mockGetStockQuote.mockRejectedValue(new Error("NSE 403"));
 
       const result = await checkRecommendationPerformance();
@@ -1369,7 +1385,7 @@ describe("dailyRecommendationService", () => {
         makePerfTracker({ id: `t${i}`, symbol: `S${i}` }),
       );
       mockPrisma.recommendationTracker.findMany.mockResolvedValue(trackers);
-      mockPrisma.$queryRaw.mockResolvedValue([]);
+      mockQueryRaw.mockResolvedValue([]);
 
       await checkRecommendationPerformance();
 

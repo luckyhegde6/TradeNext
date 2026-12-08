@@ -38,13 +38,14 @@ This starts PostgreSQL and Redis via Docker.
 ## 4. Run Migrations
 
 ```bash
-npx prisma migrate dev
+npx prisma contract emit
+npx prisma db migrate
 ```
 
 ## 5. Seed Database
 
 ```bash
-npx prisma db seed
+npm run seed
 ```
 
 This creates:

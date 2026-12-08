@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
 import logger from "@/lib/logger";
 import { parse } from "csv-parse/sync";
 import { getSqliteFallback } from "@/lib/sqlite";
@@ -110,25 +111,25 @@ export async function GET(req: Request) {
       return NextResponse.json(formatted);
     }
 
-    const actions = await prisma.corporateAction.findMany({
-      orderBy: { exDate: 'desc' },
-      select: {
-        id: true,
-        symbol: true,
-        companyName: true,
-        series: true,
-        subject: true,
-        actionType: true,
-        exDate: true,
-        recordDate: true,
-        faceValue: true,
-        ratio: true,
-        dividendPerShare: true,
-        dividendYield: true,
-        source: true,
-        createdAt: true,
-      },
-    });
+    const actions = await prisma.orm.public.CorporateAction
+      .select(
+        "id",
+        "symbol",
+        "companyName",
+        "series",
+        "subject",
+        "actionType",
+        "exDate",
+        "recordDate",
+        "faceValue",
+        "ratio",
+        "dividendPerShare",
+        "dividendYield",
+        "source",
+        "createdAt",
+      )
+      .orderBy((a) => a.exDate.desc())
+      .all();
 
     // Convert Decimal to number
     const formatted = actions.map(a => ({
@@ -170,11 +171,14 @@ export async function DELETE(req: Request) {
       // Ids absent from the mirror fall back to Prisma so admin delete works
       // even if the mirror skipped a row (cold start, outbox gap).
       if (missing.length > 0) {
-        const fallback = await prisma.corporateAction.deleteMany({ where: { id: { in: missing } } });
-        deleted += fallback.count;
+        deleted += await prisma.orm.public.CorporateAction
+          .where((a) => a.id.in(missing))
+          .deleteAndCount();
       }
     } else {
-      deleted = (await prisma.corporateAction.deleteMany({ where: { id: { in: idArr } } })).count;
+      deleted = await prisma.orm.public.CorporateAction
+        .where((a) => a.id.in(idArr))
+        .deleteAndCount();
     }
 
     logger.info({ msg: "Corporate actions deleted", count: deleted, admin: session.user.email });
@@ -199,15 +203,10 @@ export async function PATCH(req: Request) {
 
 if (action === 'backfillDividends') {
       // Get all DIVIDEND actions that don't have dividendPerShare or dividendYield
-      const actions = await prisma.corporateAction.findMany({
-        where: {
-          actionType: 'DIVIDEND',
-          OR: [
-            { dividendPerShare: null },
-            { dividendYield: null }
-          ]
-        }
-      });
+      const actions = await prisma.orm.public.CorporateAction
+        .where({ actionType: 'DIVIDEND' })
+        .where((a) => or(a.dividendPerShare.isNull(), a.dividendYield.isNull()))
+        .all();
 
       let updated = 0;
       for (const act of actions) {
@@ -227,12 +226,9 @@ if (action === 'backfillDividends') {
             }
           }
 
-          await prisma.corporateAction.update({
-            where: { id: act.id },
-            data: {
-              dividendPerShare: dividendAmount,
-              dividendYield: dividendYieldVal
-            }
+          await prisma.orm.public.CorporateAction.where({ id: act.id }).update({
+            dividendPerShare: String(dividendAmount),
+            dividendYield: dividendYieldVal != null ? String(dividendYieldVal) : null,
           });
           updated++;
         }
@@ -307,22 +303,25 @@ async function createCorporateAction(rec: any): Promise<any> {
 
   const { symbol, actionType, exDate, ...rest } = record;
 
-  // Use upsert with symbol + actionType + exDate to match unique constraint
-  return await prisma.corporateAction.upsert({
-    where: {
-      symbol_actionType_exDate: {
-        symbol,
-        actionType,
-        exDate
-      }
-    },
-    update: rest,
-    create: {
-      symbol,
-      actionType,
-      exDate,
-      ...rest,
-    }
+  // Prisma 8 encodes numeric columns from strings.
+  const data = {
+    ...rest,
+    dividendPerShare: rest.dividendPerShare != null ? String(rest.dividendPerShare) : null,
+    dividendYield: rest.dividendYield != null ? String(rest.dividendYield) : null,
+  };
+
+  // Natural key (symbol, actionType, exDate) is a unique index, which
+  // upsert conflictOn cannot target: update first, create when absent.
+  const updated = await prisma.orm.public.CorporateAction
+    .where({ symbol, actionType, exDate })
+    .update(data);
+  if (updated) return updated;
+
+  return await prisma.orm.public.CorporateAction.create({
+    symbol,
+    actionType,
+    exDate,
+    ...data,
   });
 }
 

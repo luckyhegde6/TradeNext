@@ -1,27 +1,27 @@
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
+import { closeDb } from './close-db';
+import { dynamicRawQuery } from '../lib/db-raw';
 
-// Use DATABASE_URL from .env (local)
-const prisma = new PrismaClient();
+const MIGRATION_NAME = '20260311143000_add_corporate_action_unique';
 
 async function cleanFailedMigration() {
   try {
-    const result = await prisma.$executeRaw`
-      DELETE FROM _prisma_migrations 
-      WHERE migration_name = '20260311143000_add_corporate_action_unique'
-    `;
+    const result = await dynamicRawQuery(
+      'DELETE FROM _prisma_migrations WHERE migration_name = $1',
+      [MIGRATION_NAME],
+    );
     console.log('Deleted migration record:', result);
-    
+
     // Verify it's gone
-    const remaining = await prisma.$queryRaw`
-      SELECT COUNT(*) as count FROM _prisma_migrations 
-      WHERE migration_name = '20260311143000_add_corporate_action_unique'
-    `;
+    const remaining = await dynamicRawQuery(
+      'SELECT COUNT(*) as count FROM _prisma_migrations WHERE migration_name = $1',
+      [MIGRATION_NAME],
+    );
     console.log('Remaining records:', remaining);
   } catch (e) {
     console.error('Error:', e);
   } finally {
-    await prisma.$disconnect();
+    await closeDb();
   }
 }
 

@@ -173,9 +173,9 @@ export async function getMetrics(): Promise<MetricsResult> {
     return { ok: false, reason: "db_unavailable" };
   }
   try {
-    const rows = await prisma.recommendationTracker.findMany({
-      select: { status: true, entryPrice: true, currentPrice: true, targetPrice: true, stopLoss: true },
-    });
+    const rows = await prisma.orm.public.RecommendationTracker
+      .select("status", "entryPrice", "currentPrice", "targetPrice", "stopLoss")
+      .all();
     return { ok: true, snapshot: computeMetrics(rows, new Date().toISOString()) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

@@ -17,11 +17,9 @@
  */
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
-import { loadConfig, hasValidConfig, type AIConfig } from "./config";
+import { loadConfig, hasValidConfig, resolveAiEndpoint, type AIConfig } from "./config";
 import { trackAiCall, getPersistedAiCalls, type AiCallEntry } from "./ai-monitoring";
 import { notifyAdmins } from "@/lib/services/notificationService";
-
-const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 /**
  * Fallback routes probed in order when the configured model fails.
@@ -70,16 +68,21 @@ export async function testOpenRouterModel(
   timeoutMs: number = TEST_TIMEOUT_MS,
 ): Promise<AiModelTestResult> {
   const cfg = config ?? (await loadConfig());
+  const endpoint = resolveAiEndpoint();
   const start = Date.now();
 
   try {
-    const res = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+    const res = await fetch(`${endpoint.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.apiKey}`,
-        "HTTP-Referer": process.env.NEXT_PUBLIC_BASE_URL || "https://tradenext6.app",
-        "X-Title": "TradeNext AI",
+        Authorization: `Bearer ${cfg.apiKey || endpoint.apiKey}`,
+        ...(endpoint.provider === "openrouter"
+          ? {
+              "HTTP-Referer": process.env.NEXT_PUBLIC_BASE_URL || "https://tradenext6.app",
+              "X-Title": "TradeNext AI",
+            }
+          : {}),
       },
       body: JSON.stringify({
         model,

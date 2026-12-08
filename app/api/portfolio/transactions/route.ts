@@ -22,26 +22,23 @@ export async function POST(req: Request) {
         }
 
         // Verify ownership
-        const portfolio = await prisma.portfolio.findUnique({
-            where: { id: portfolioId },
-            select: { userId: true }
-        });
+        const portfolio = await prisma.orm.public.Portfolio
+            .select('userId')
+            .first({ id: portfolioId });
 
         if (!portfolio || (portfolio.userId !== Number(session.user.id) && session.user.role !== 'admin')) {
             return NextResponse.json({ error: "Portfolio not found or access denied" }, { status: 403 });
         }
 
-        const transaction = await prisma.transaction.create({
-            data: {
-                portfolioId,
-                ticker: ticker.toUpperCase(),
-                side,
-                quantity,
-                price,
-                tradeDate,
-                fees,
-                notes
-            }
+        const transaction = await prisma.orm.public.Transaction.create({
+            portfolioId,
+            ticker: ticker.toUpperCase(),
+            side,
+            quantity: String(quantity),
+            price: String(price),
+            tradeDate: new Date(tradeDate),
+            fees: fees === null || fees === undefined ? fees : String(fees),
+            notes
         });
 
         // Invalidate cache on change

@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import logger from "@/lib/logger";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { getSqliteFallback } from "@/lib/sqlite";
 import { isDbUnavailableError } from "@/lib/db-utils";
 
@@ -161,8 +162,7 @@ async function persistRecord(record: OutboundNotificationRecord): Promise<void> 
 
   // Fallback: direct Prisma write (best-effort). Skip noisy expected DB-unavailable states.
   try {
-    await prisma.outboundNotification.upsert({
-      where: { id: record.id },
+    await db8.orm.public.OutboundNotification.upsert({
       create: {
         id: record.id,
         createdAt: record.createdAt ? new Date(String(record.createdAt)) : undefined,
@@ -213,6 +213,7 @@ async function persistRecord(record: OutboundNotificationRecord): Promise<void> 
         cancelledAt: record.cancelledAt ? new Date(String(record.cancelledAt)) : null,
         cancelledBy: record.cancelledBy ?? null,
       },
+      conflictOn: { id: record.id },
     });
   } catch (err) {
     if (!isDbUnavailableError(err)) {
@@ -277,7 +278,7 @@ export async function updateOutboundNotificationStatus(
     if (patch.metadata !== undefined) data.metadata = patch.metadata as any;
     if (patch.status === "sent") data.sentAt = data.sentAt ?? new Date(now);
     if (patch.status === "cancelled") data.cancelledAt = data.cancelledAt ?? new Date(now);
-    await prisma.outboundNotification.update({ where: { id }, data });
+    await db8.orm.public.OutboundNotification.where({ id }).update(data);
   } catch (err) {
     if (!isDbUnavailableError(err)) {
       logger.warn({ msg: "Outbound notification Prisma status update failed", id, error: err instanceof Error ? err.message : String(err) });
@@ -329,7 +330,7 @@ export async function getOutboundNotificationById(
     // fall through
   }
   try {
-    const row = await prisma.outboundNotification.findUnique({ where: { id } });
+    const row = await db8.orm.public.OutboundNotification.first({ id });
     return row ? (row as unknown as Record<string, unknown>) : null;
   } catch (err) {
     if (!isDbUnavailableError(err)) {
@@ -365,36 +366,35 @@ export async function getOutboundNotifications(
   }
 
   try {
-    const where: any = {};
-    if (filters.channel) where.channel = filters.channel;
-    if (filters.status) where.status = filters.status;
-    if (filters.notificationType) where.notificationType = filters.notificationType;
-    if (filters.source) where.source = filters.source;
-    if (filters.chatId) where.chatId = { contains: filters.chatId };
-    if (filters.batchId) where.batchId = filters.batchId;
-    if (filters.recipientId) where.recipientId = filters.recipientId;
-    if (filters.from || filters.to) {
-      where.createdAt = {};
-      if (filters.from) where.createdAt.gte = new Date(filters.from);
-      if (filters.to) where.createdAt.lte = new Date(filters.to);
-    }
+    let query = db8.orm.public.OutboundNotification;
+    if (filters.channel) query = query.where({ channel: filters.channel });
+    if (filters.status) query = query.where({ status: filters.status });
+    if (filters.notificationType) query = query.where({ notificationType: filters.notificationType });
+    if (filters.source) query = query.where({ source: filters.source });
+    if (filters.chatId) query = query.where((r) => r.chatId.like(`%${filters.chatId}%`));
+    if (filters.batchId) query = query.where({ batchId: filters.batchId });
+    if (filters.recipientId) query = query.where({ recipientId: filters.recipientId });
+    if (filters.from) query = query.where((r) => r.createdAt.gte(new Date(filters.from!)));
+    if (filters.to) query = query.where((r) => r.createdAt.lte(new Date(filters.to!)));
     const search = filters.search ?? filters.q;
     if (search) {
-      where.OR = [
-        { title: { contains: search, mode: "insensitive" } },
-        { message: { contains: search, mode: "insensitive" } },
-        { chatId: { contains: search, mode: "insensitive" } },
-        { notificationType: { contains: search, mode: "insensitive" } },
-        { source: { contains: search, mode: "insensitive" } },
-        { error: { contains: search, mode: "insensitive" } },
-      ];
+      const pattern = `%${search}%`;
+      query = query.where((r) =>
+        or(
+          r.title.ilike(pattern),
+          r.message.ilike(pattern),
+          r.chatId.ilike(pattern),
+          r.notificationType.ilike(pattern),
+          r.source.ilike(pattern),
+          r.error.ilike(pattern),
+        ),
+      );
     }
-    const rows = await prisma.outboundNotification.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: limit,
-      skip: offset,
-    });
+    const rows = await query
+      .orderBy((r) => r.createdAt.desc())
+      .limit(limit)
+      .offset(offset)
+      .all();
     return rows as unknown as Record<string, unknown>[];
   } catch (err) {
     if (!isDbUnavailableError(err)) {

@@ -62,9 +62,7 @@ function getRateLimitConfig(path: string): { limit: number; window: number } {
 // Check if identifier is blocked
 async function isBlocked(identifier: string): Promise<boolean> {
   try {
-    const config = await prisma.rateLimitConfig.findUnique({
-      where: { identifier }
-    });
+    const config = await prisma.orm.public.RateLimitConfig.first({ identifier });
     return config?.isBlocked ?? false;
   } catch {
     return false;
@@ -133,36 +131,31 @@ export async function checkRateLimit(
 
     // Try to persist to DB (async, don't wait)
     try {
-      const rateLimit = await prisma.rateLimitConfig.findUnique({
-        where: { identifier }
-      });
+      const rateLimit = await prisma.orm.public.RateLimitConfig.first({ identifier });
 
       if (!rateLimit) {
-        await prisma.rateLimitConfig.create({
-          data: {
-            identifier,
-            identifierType,
-            limit: config.limit,
-            windowSeconds: config.window,
-            currentCount: 1,
-            resetAt: new Date(now.getTime() + windowMs)
-          }
+        await prisma.orm.public.RateLimitConfig.create({
+          identifier,
+          identifierType,
+          limit: config.limit,
+          windowSeconds: config.window,
+          currentCount: 1,
+          resetAt: new Date(now.getTime() + windowMs)
         });
       } else if (rateLimit.resetAt && now >= rateLimit.resetAt) {
-        await prisma.rateLimitConfig.update({
-          where: { identifier },
-          data: {
+        await prisma.orm.public.RateLimitConfig
+          .where({ identifier })
+          .update({
             currentCount: 1,
             resetAt: new Date(now.getTime() + windowMs)
-          }
-        });
+          });
       } else {
-        await prisma.rateLimitConfig.update({
-          where: { identifier },
-          data: {
-            currentCount: { increment: 1 }
-          }
-        });
+        // shortcut: read-then-write is not atomic, upgrade when the ORM exposes an atomic increment
+        await prisma.orm.public.RateLimitConfig
+          .where({ identifier })
+          .update({
+            currentCount: (rateLimit.currentCount ?? 0) + 1
+          });
       }
     } catch (dbError) {
       // Ignore DB errors, memory check is sufficient
@@ -193,21 +186,23 @@ export async function blockIdentifier(
   reason: string
 ): Promise<void> {
   try {
-    await prisma.rateLimitConfig.upsert({
-      where: { identifier },
-      create: {
+    // shortcut: read-then-write, upgrade once conflictOn types non-PK unique constraints
+    const existing = await prisma.orm.public.RateLimitConfig.first({ identifier });
+    if (existing) {
+      await prisma.orm.public.RateLimitConfig.where({ identifier }).update({
+        isBlocked: true,
+        blockReason: reason
+      });
+    } else {
+      await prisma.orm.public.RateLimitConfig.create({
         identifier,
         identifierType: "ip",
         isBlocked: true,
         blockReason: reason,
         limit: 0,
         windowSeconds: 0
-      },
-      update: {
-        isBlocked: true,
-        blockReason: reason
-      }
-    });
+      });
+    }
 
     logger.warn({ msg: "Blocked identifier", identifier, reason });
   } catch (error) {
@@ -218,14 +213,13 @@ export async function blockIdentifier(
 // Unblock an identifier
 export async function unblockIdentifier(identifier: string): Promise<void> {
   try {
-    await prisma.rateLimitConfig.update({
-      where: { identifier },
-      data: {
+    await prisma.orm.public.RateLimitConfig
+      .where({ identifier })
+      .update({
         isBlocked: false,
         blockReason: null,
         currentCount: 0
-      }
-    });
+      });
 
     logger.info({ msg: "Unblocked identifier", identifier });
   } catch (error) {
@@ -245,17 +239,15 @@ async function createAnomalyAlert(
   metadata?: Record<string, unknown>
 ): Promise<void> {
   try {
-    await prisma.anomalyAlert.create({
-      data: {
-        alertType,
-        severity,
-        title,
-        description,
-        identifier,
-        identifierType,
-        endpoint,
-        metadata: metadata as any
-      }
+    await prisma.orm.public.AnomalyAlert.create({
+      alertType,
+      severity,
+      title,
+      description,
+      identifier,
+      identifierType,
+      endpoint,
+      metadata: metadata as any
     });
   } catch (error) {
     logger.error({ msg: "Failed to create anomaly alert", error });
@@ -368,32 +360,32 @@ export async function getAPIStats(hours: number = 24) {
 
   try {
     const [totalRequests, nseRequests, rateLimited, anomalies, byEndpoint, byIP] = await Promise.all([
-      prisma.aPIRequestLog.count({
-        where: { createdAt: { gte: since } }
-      }),
-      prisma.aPIRequestLog.count({
-        where: { isNSE: true, createdAt: { gte: since } }
-      }),
-      prisma.aPIRequestLog.count({
-        where: { isRateLimited: true, createdAt: { gte: since } }
-      }),
-      prisma.anomalyAlert.count({
-        where: { createdAt: { gte: since }, isResolved: false }
-      }),
-      prisma.aPIRequestLog.groupBy({
-        by: ['path'],
-        _count: true,
-        where: { createdAt: { gte: since } },
-        orderBy: { _count: { path: 'desc' } },
-        take: 10
-      }),
-      prisma.aPIRequestLog.groupBy({
-        by: ['ipAddress'],
-        _count: true,
-        where: { createdAt: { gte: since } },
-        orderBy: { _count: { ipAddress: 'desc' } },
-        take: 10
-      })
+      prisma.orm.public.APIRequestLog
+        .where((r) => r.createdAt.gte(since))
+        .aggregate((a) => ({ n: a.count() })).then((r) => r.n),
+      prisma.orm.public.APIRequestLog
+        .where({ isNSE: true })
+        .where((r) => r.createdAt.gte(since))
+        .aggregate((a) => ({ n: a.count() })).then((r) => r.n),
+      prisma.orm.public.APIRequestLog
+        .where({ isRateLimited: true })
+        .where((r) => r.createdAt.gte(since))
+        .aggregate((a) => ({ n: a.count() })).then((r) => r.n),
+      prisma.orm.public.AnomalyAlert
+        .where({ isResolved: false })
+        .where((r) => r.createdAt.gte(since))
+        .aggregate((a) => ({ n: a.count() })).then((r) => r.n),
+      // Postgres cannot order a grouped aggregate alias in the ORM: sort + slice in JS.
+      prisma.orm.public.APIRequestLog
+        .where((r) => r.createdAt.gte(since))
+        .groupBy('path')
+        .aggregate((a) => ({ n: a.count() }))
+        .then((rows) => rows.sort((a, b) => b.n - a.n).slice(0, 10)),
+      prisma.orm.public.APIRequestLog
+        .where((r) => r.createdAt.gte(since))
+        .groupBy('ipAddress')
+        .aggregate((a) => ({ n: a.count() }))
+        .then((rows) => rows.sort((a, b) => b.n - a.n).slice(0, 10)),
     ]);
 
     return {
@@ -401,8 +393,8 @@ export async function getAPIStats(hours: number = 24) {
       nseRequests,
       rateLimited,
       anomalies,
-      topEndpoints: byEndpoint.map(e => ({ path: e.path, count: e._count })),
-      topIPs: byIP.map(e => ({ ip: e.ipAddress, count: e._count }))
+      topEndpoints: byEndpoint.map(e => ({ path: e.path, count: e.n })),
+      topIPs: byIP.map(e => ({ ip: e.ipAddress, count: e.n }))
     };
   } catch (error) {
     logger.error({ msg: "Failed to get API stats", error });
@@ -420,14 +412,14 @@ export async function getAPIStats(hours: number = 24) {
 // Get rate limit stats
 export async function getRateLimitStats() {
   try {
-    const [blocked, totalConfigs] = await Promise.all([
-      prisma.rateLimitConfig.count({
-        where: { isBlocked: true }
-      }),
-      prisma.rateLimitConfig.count()
+    const [blockedAgg, totalAgg] = await Promise.all([
+      prisma.orm.public.RateLimitConfig
+        .where({ isBlocked: true })
+        .aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.RateLimitConfig.aggregate((a) => ({ n: a.count() }))
     ]);
 
-    return { blocked, totalConfigs };
+    return { blocked: blockedAgg.n, totalConfigs: totalAgg.n };
   } catch {
     return { blocked: 0, totalConfigs: 0 };
   }
@@ -436,11 +428,12 @@ export async function getRateLimitStats() {
 // Get anomaly alerts
 export async function getAnomalyAlerts(limit: number = 50, unresolvedOnly: boolean = false) {
   try {
-    return prisma.anomalyAlert.findMany({
-      where: unresolvedOnly ? { isResolved: false } : {},
-      orderBy: { createdAt: 'desc' },
-      take: limit
-    });
+    let query = prisma.orm.public.AnomalyAlert;
+    if (unresolvedOnly) query = query.where({ isResolved: false });
+    return await query
+      .orderBy((a) => a.createdAt.desc())
+      .limit(limit)
+      .all();
   } catch {
     return [];
   }
@@ -448,14 +441,13 @@ export async function getAnomalyAlerts(limit: number = 50, unresolvedOnly: boole
 
 // Resolve anomaly alert
 export async function resolveAnomalyAlert(alertId: string, adminUserId: number) {
-  return prisma.anomalyAlert.update({
-    where: { id: alertId },
-    data: {
+  return prisma.orm.public.AnomalyAlert
+    .where({ id: alertId })
+    .update({
       isResolved: true,
       resolvedAt: new Date(),
       resolvedBy: adminUserId
-    }
-  });
+    });
 }
 
 // Simple rate limit check for middleware (synchronous, memory only)

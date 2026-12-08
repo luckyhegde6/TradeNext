@@ -26,10 +26,11 @@ jest.mock("@/lib/logger", () => ({
 jest.mock("@/lib/audit", () => ({ createAuditLog: jest.fn(async () => ({ id: 1 })) }));
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: { scanConfig: { findUnique: jest.fn() } },
-}));
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({ scanConfig: { findUnique: jest.fn() } });
+  return { __esModule: true, default: mock, db8: mock };
+});
 jest.mock("@/lib/db-utils", () => ({
   isPlanLimitBreakerOpen: jest.fn(() => false),
   isDbUnavailableError: jest.fn(() => false),
