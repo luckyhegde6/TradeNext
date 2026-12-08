@@ -16,6 +16,10 @@ interface AIConfigData {
   builtinModelIds?: string[];
   customModels: { id: string; name: string; description?: string }[];
   envModel: string;
+  /** Spec 48: active OpenAI-compatible backend. */
+  aiProvider?: string;
+  aiBaseUrl?: string;
+  aiKeyMasked?: string | null;
 }
 
 export default function AdminAIPage() {
@@ -334,12 +338,18 @@ export default function AdminAIPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-900 dark:text-white">
-                  OpenRouter API Key
+                  {config.aiProvider && config.aiProvider !== "openrouter"
+                    ? `${config.aiProvider} API Key`
+                    : "OpenRouter API Key"}
                 </p>
                 <p className="text-xs mt-1">
                   {config.hasApiKey
-                    ? "Configured"
-                    : "Not configured — add OPENROUTERKEY to .env file"}
+                    ? `Configured${config.aiKeyMasked ? ` (${config.aiKeyMasked})` : ""}`
+                    : "Not configured — add AI_API_KEY (or OPENROUTERKEY) to the environment"}
+                </p>
+                <p className="text-xs mt-0.5 text-gray-500 dark:text-gray-400">
+                  Provider: {config.aiProvider ?? "openrouter"} · Endpoint:{" "}
+                  <code>{config.aiBaseUrl ?? "https://openrouter.ai/api/v1"}</code>
                 </p>
               </div>
               <span className={`text-xs px-2 py-1 rounded-full font-medium ${config.hasApiKey ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300" : "bg-yellow-100 dark:bg-yellow-900 text-yellow-700 dark:text-yellow-300"}`}>

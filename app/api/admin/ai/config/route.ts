@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { getDefaultConfig, AVAILABLE_MODELS, BUILTIN_MODELS, BUILTIN_MODEL_IDS, hasValidConfig } from "@/lib/services/ai/config";
+import { getDefaultConfig, AVAILABLE_MODELS, BUILTIN_MODELS, BUILTIN_MODEL_IDS, hasValidConfig, resolveAiEndpoint } from "@/lib/services/ai/config";
 import { resetLLM } from "@/lib/services/ai/llm-provider";
 import logger from "@/lib/logger";
 
@@ -49,9 +49,17 @@ export async function GET() {
       return true;
     });
 
+    const endpoint = resolveAiEndpoint();
+    const keyMasked = endpoint.apiKey
+      ? `${endpoint.apiKey.slice(0, 4)}…${endpoint.apiKey.slice(-4)}`
+      : null;
+
     return NextResponse.json({
       configured: isConfigured,
       hasApiKey: envConfig.apiKey.length > 0,
+      aiProvider: endpoint.provider,
+      aiBaseUrl: endpoint.baseUrl,
+      aiKeyMasked: keyMasked,
       model: dbConfig?.model || envConfig.model,
       temperature: dbConfig?.temperature ?? envConfig.temperature,
       maxTokens: dbConfig?.maxTokens ?? envConfig.maxTokens,

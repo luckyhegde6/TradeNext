@@ -43,6 +43,15 @@ Per `.agents/docs/prisma-8-call-site-migration.md`, `.agents/master-todo.md` (`#
 
 - Full pure Prisma 8; remove Prisma 7 packages; no production cutover; no `prisma db migrate` on Netlify; no prod DB; no `.env*`; no `DATABASE_URL`/`DIRECT_URL` read; no `prisma db update` prod; no reset/drop; no `prisma contract emit`/`db sign`/`migration plan`/`db migrate`/`db verify` re-run in this doc pass; no tested full matrix; no package change; no schema change; no API/UI change; no commit/push/PR/merge/deploy; no auto git; no `experimental.subagent_depth`. Claims in `.agents/docs/prisma-8-upgrade.md` §11 / `.agents/master-todo.md` streams are not re-verified by this doc-writer pass.
 
+## v3.64.4 (draft) — plug-and-play AI provider (Spec/Plan 48) (2026-12-08)
+
+- **Config:** `AI_PROVIDER` preset (`openrouter` default; `gemini`, `groq`, `cerebras`, `mistral`, `together`, `huggingface`, `ollama`, `custom`), `AI_BASE_URL` override (validated absolute http(s), trailing slash stripped), `AI_API_KEY` falling back to `OPENROUTERKEY`/`OPENROUTER_API_KEY`. `resolveAiProvider/BaseUrl/ApiKey/Endpoint` in `lib/services/ai/config.ts`; unknown provider or invalid URL falls back to OpenRouter with a warning; never throws.
+- **Request shaping:** `lib/services/ai/llm-provider.ts` and `connectionTestService.ts` call the resolved endpoint and send OpenRouter-only fields (`session_id`, `reasoning`, `openrouter:*` server tools, response-healing plugin, `HTTP-Referer`/`X-Title`) only when the provider is `openrouter`. `jsonMode` (standard `response_format`) stays for all providers.
+- **Fallback chain:** `modelChain.ts` keeps the OpenRouter fallback list only for OpenRouter; other providers use the primary model or an explicit `AI_FALLBACK_MODELS` CSV (never an OpenRouter id on another provider).
+- **Admin AI page/API:** shows active provider, endpoint and a masked key.
+- **Tests:** NEW `lib/__tests__/aiProviderEndpoint.test.ts` (presets, override precedence, invalid URL, key precedence, unknown provider, custom, Ollama empty key, chain scoping); `aiConnectionTestService.test.ts` mock updated.
+- **Verified:** `npx tsc --noEmit` clean · Jest **141/141 (2092 pass / 4 skip)** · lint **0 errors / 89 warnings** · quickbuild **198/198**. Default behavior unchanged; env values are user-set (no Netlify env change by the agent).
+
 ## v3.64.3 (draft) — durable serverless worker/cron + swing auto-generation (2026-12-07)
 
 Branch `feature/prisma-8-upgrade`. Local build verified; **deploy is user-controlled**.

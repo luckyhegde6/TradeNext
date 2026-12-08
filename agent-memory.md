@@ -1,3 +1,9 @@
+### 2026-12-08 | Plug-and-play AI provider (Spec/Plan 48; v3.64.4 draft)
+
+**Request:** check other AI providers besides OpenRouter; approved `AI_BASE_URL`+`AI_API_KEY` plug-and-play proposal.
+**Done:** `AI_PROVIDER` presets + `AI_BASE_URL` override + `AI_API_KEY` fallback in `lib/services/ai/config.ts`; `llm-provider.ts`/`connectionTestService.ts` use the resolver and gate OpenRouter-only request fields; `modelChain.ts` scopes fallbacks per provider; admin AI page shows provider/endpoint/masked key; capability/spec/plan 48; new test suite.
+**Verified:** tsc clean · Jest **141/141 (2092 pass / 4 skip)** · lint **0 errors / 89 warnings** · quickbuild **198/198**. Default unchanged (OpenRouter). No schema change; env values are user-set.
+
 ### 2026-12-07 | Durable serverless worker/cron + swing auto-generation (v3.64.3 draft; local only)
 
 **Request:** PR #179 checks pass; diagnose stale Performance tab, missing Telegram, swing not triggered, Google Sheets sync.
