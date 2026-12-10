@@ -423,3 +423,13 @@ Table `public."User"`. No `users`. `User`. Raw SQL must quote `User`; PostgreSQL
 ## 16. Worker task log order (2026-12-11)
 
 **Symptom:** admin worker task list showed rows grouped by task type/priority with timestamps out of chronological order. **Root cause:** `app/api/admin/workers/route.ts` GET used `.orderBy([(t) => t.priority.desc(), (t) => t.createdAt.desc()])`; `priority` dominated the display order. **Fix:** order strictly `.orderBy((t) => t.createdAt.desc())`. Queue execution ordering (`app/api/admin/workers/execute/route.ts`, priority ascending then createdAt ascending) is unchanged. Added regression test `app/api/admin/workers/__tests__/route.test.ts` verifying only `createdAt.desc()` is used (targeted **1/1**). No schema/package/env/prod change.
+
+---
+
+## 17. Prisma Cloud PR check failure after commit `774336f`
+
+**Symptom:** PR #183 check `prisma-deploy / deploy (push)` failed in ~58s. Logs showed `prisma/cloud-deploy-action@v1` in **single-app mode** running `$ npm run build`, whose script contains `npx prisma db migrate`, ending `[DRIVER.CONNECTION_FAILED]` / `[DEPLOY.SERVICE_BUILD_FAILED]`.
+
+**Root cause:** the action definition states `build-command` is **not used in single-app mode** — Prisma CLI builds the Service from `prisma.config.ts`. Setting `build-command` in `.github/workflows/prisma-deploy.yml` alone could not change the build. `Context7` + installed `node_modules/prisma/dist/config.d.ts` and `@prisma/compute-sdk/service/settings` confirmed `definePrismaConfig({ service: { build?: string | null, start?: string, static?: string, port?: number } })`.
+
+**Fix:** add `service: { build: "npx prisma contract emit && npm run quickbuild" }` to `prisma.config.ts`. No `npm run build`, no `npx prisma db migrate`, no schema/package/env change. Verified locally: `npx prisma contract emit` clean (`b2e1318`), `npx tsc --noEmit` clean, lint no errors, doc-size OK, `git diff --check` clean, exact `npx prisma contract emit && npm run quickbuild` compiled successfully + **198/198** static pages. Generated artifact noise restored after emit. No Prisma Cloud deploy re-run yet; PR check must be re-evaluated after push.

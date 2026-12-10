@@ -23,4 +23,7 @@ export default definePrismaConfig({
         migrations: { dir: 'prisma/migrations' },
         output: 'prisma/generated',
     }),
+    // Prisma Cloud single-app mode reads build/start from this section, not the
+    // GitHub action's build-command input. Keep migrations out of CI builds.
+    service: { build: 'npx prisma contract emit && npm run quickbuild' },
 });
