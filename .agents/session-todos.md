@@ -3,14 +3,14 @@
 ### Done
 - [x] RCA: pooled `DATABASE_URL`, `DIRECT_URL` proper; per-instance pools (`lib/prisma.ts max5/min1` + `lib/db/server.ts max5`); `instrumentation.ts` boot fan-out; ~30 lambdas; `53300`, `InitPostgres`, `SqlConnectionError`, `CONTRACT.SIGNATURE_READ_FAILED`, SQLite/leader/user empties. Direct-URL hypothesis retracted.
 - [x] `resolveDbPoolLimits(env,isServerless)`; Netlify `max2/min0` else `5/1`; `PRISMA_DB_POOL_MAX` positive-int; `isNetlifyRuntime()`. Wire `lib/prisma.ts`,`lib/db/server.ts`. New `lib/__tests__/pool-limits.test.ts`.
-- [x] Verified targeted **4/4**; `tsc` clean; Jest **145/145 (2114+4)**; lint 0 errors; quickbuild **198/198**; doc sizes; `git diff --check`. No commit/push/PR/deploy; no schema/package/env/prod.
+- [x] Verified targeted **4/4**; `tsc` clean; Jest **145/145 (2114+4)**; lint 0 errors; quickbuild **198/198**; doc sizes; `git diff --check`. No merge/deploy; no schema/package/env/prod.
 - [x] Docs v3.64.10 + `.agents/CHANGELOG` + `versions-v3.64` + Lessons 195 + Primer + agent-memory + HANDOFF + `.agents/handoffs/active/latest.md` + session `2026-12-11-72df774a`. `check-doc-sizes`,`git diff --check`.
 - [x] PR #182 sync in isolated worktree `pr182-main-sync` + `C:\Users\lucky\AppData\Local\Temp\opencode\tradenext-pr182-sync`; merge origin/main; `.github/workflows/prisma-deploy.yml` conflict resolved with main; uncommitted. Checks diagnosis recorded; not claimed fixed.
 
 ### Blockers / carry-forward
 - [x] Prisma Cloud check **skipped** per user decision: removed `.github/workflows/prisma-deploy.yml`. Diagnosis recorded: `HostedStateBootstrapError` (project `TradeNext`, branch `main`, existing `Tradenext`, no verified deploy state); documented remedies rename app / repair-adopt state / skip; rename not chosen; no Console writes; `Tradenext` untouched. `Prisma Cloud setup` check on PR #182 requires not merging PR #182. `prisma.config.ts` `service.build` left harmless.
 - [ ] Deploy pool cap to verify production `53300` reduction; check `pg_stat_activity`, `max_connections`, role limit. If insufficient, gate non-leader boot DB work.
-- [ ] Commit/push/PR PR #182 synced worktree + `fix/serverless-db-pool-cap`, merge/deploy user-only.
+- [x] Commit/push/PR `fix/serverless-db-pool-cap` commit `d05e1d3` → **PR #184**; verification outputs recorded; no merge/deploy. PR #182 closed; synced `pr182-main-sync` worktree uncommitted; `Tradenext` untouched. Pre-commit hooks passed.
 
 ## Current (2026-12-10 — Prisma-8 `User` + production migration verification learnings; v3.64.9 draft; docs-only)
 
