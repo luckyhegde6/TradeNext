@@ -1,3 +1,37 @@
+## Current (2026-12-10 — Prisma-8 `User` + production migration verification learnings; v3.64.9 draft; docs-only)
+
+### Done
+- [x] Append `.agents/docs/prisma-8-prod-migration.md` §12 + §13; preserve existing §1–§11 + safe checklist + pre-existing working tree; append, never rewrite.
+- [x] Add `AGENTS.md` compact `v3.64.9 (draft)` docs-only row `2026-12-10`, link `.agents/docs/prisma-8-prod-migration.md` §12, no source version change.
+- [x] `.agents/CHANGELOG.md` `v3.64.9` docs-only + `.agents/changelog/versions-v3.64.md` `v3.64.9`.
+- [x] `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md` `### 194`, `.agents/session-todos.md`, `TODO.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`.
+- [x] Session `.agents/sessions/2026-12-10-a954e60c/decisions.md` + `flow.md`.
+- [x] **Lesson 194:** earlier pasted `ENOTFOUND base`; currently reproduced `GET /api/users` `500 ENOTFOUND base`; latest restarted production `SqlConnectionError`; CLI checks aren't Netlify; matching contract + `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`, `npx prisma db verify`, `npx prisma db migrate --show`, `migration log`,`migration status`, `db sign`,`db migrate`, matching + no pending doesn't prove runtime; `migration log`,`migration status`. `migration log` no applied can mean `npx prisma db sign`, not `npx prisma db migrate`. `User`, `public."User"`.
+- [x] **Currently production checkpoint:** `tradenext6`, `https://tradenext6.netlify.app`, `main`, `a954e60`, `state=ready`, no build error; `GET /api/users?paginate=true&page=1&limit=1` `500 ENOTFOUND base`; `GET /api/users` no query `400 Invalid query parameters`; `GET /api/admin/users` unauthenticated `401`. No recovered `SqlConnectionError`, SQLite, leader, admin, recommendations, login.
+- [x] No placeholder content.
+
+### Verification pending
+- [ ] `node scripts/dev-checks/check-doc-sizes.mjs`.
+- [ ] `git diff --check`.
+- [ ] `git diff`.
+- [ ] `git status`.
+- [ ] secrets + placeholder scan.
+- [ ] actual outputs + blockers + unverified.
+
+## Current (2026-12-09 — Prisma-8 daily-price flush + retry-safe cache; feature/issue-138-sheets-reconciliation; no production cutover)
+
+### Done (implementation + verification supplied)
+- [x] **Root cause:** `flushDailyPricesToDb` called removed Prisma-7 `(prisma as any).$executeRawUnsafe`; on Prisma-8 every `CHUNK=200` chunk failed before DB. Unconditional `state.prices.clear()` at flush end + day reset discarded failed + concurrently re-cached records.
+- [x] **Fix:** `dynamicRawExecute` (`lib/db-raw.ts`) on `getPrisma8Pool` + `pool.query(sql, values)`, `$n`, separate bound params; `rowCount ?? 0`; errors propagate; pool required; no new package. `priceCache` uses it. Generated `INSERT INTO daily_prices ... ON CONFLICT (ticker,"tradeDate") DO UPDATE SET ...`, `CHUNK`, `written += chunk.length`, `errors += chunk.length`, API return + `written` semantics unchanged. Per chunk after resolve, remove only `state.prices.get(rec.ticker) === rec`; failed + replacement records retained; no `state.prices.clear()`.
+- [x] **Regression:** `lib/__tests__/db-raw.test.ts` + `lib/__tests__/priceCache.test.ts`. Targeted **15/15**; full Jest **142/142; 2101 passed /4 skipped**; `npx tsc --noEmit` clean; `npm run lint` no errors (pre-existing warnings). Quickbuild currently running; result pending orchestrator. No real DB insert/update verification; no schema/API/package/env/prod; no auto git.
+- [x] **Docs v3.64.8:** AGENTS.md + `.agents/CHANGELOG.md` + `.agents/changelog/versions-v3.64.md` + Primer.md + agent-memory.md + Lessons.md + HANDOFF.md + session-todos; stale `$executeRawUnsafe` in `versions-v3.64` remaining-list corrected. No Swagger/OpenAPI; `.agents/handoffs/active/latest.md` left to orchestrator.
+- [x] **Doc checks:** `git diff --check` passed (Git CRLF warnings only); `node scripts/dev-checks/check-doc-sizes.mjs` OK (155.0 KB / 256 KB); `git status --short` reviewed; no junk created; ignored root `dev-server.log` removed; no `.agents/session`; no `.ecc/memory`.
+
+### Blocked / carry-forward
+- [ ] **Production `SqlConnectionError` (not fixed; production DB not checked):** pasted 2026-12-09 logs across two instances: `Failed to connect to upstream database...`, `SQLite: failed to sync <table>`, `SQLite sync complete totalRows=0`, `Leader lock claim failed`, `Intelligence cache restore failed`, `SQLite mirror snapshot restored`, `SQLite backup initialized`, `Daily price flush timer started`. Check Prisma pooler reachability + `max_connections`, pool saturation, plan limits, instance churn, DB `SqlConnectionError`. `SqlConnectionError` / `totalRows=0` / `Daily price flush` don't prove `daily_prices` cause until DB reads recover. Page/DB-wide outage can't be fixed by `$executeRawUnsafe` replacement.
+- [ ] **Not Spec40:** `.agents/specs/40-sqlite-sync-startup-amplification.md` per-instance restore/upload + leader churn + possible `state.prices.clear` concern; only raw call + cache retention in `priceCache` changed. Conditional snapshot upload `lib/sqlite.ts:2501-2504` not fixed.
+- [ ] **Not changed:** separate SSL warning recommends `sslmode=verify-full` vs `uselibpqcompat=true&sslmode=require`. No secrets.
+
 ## Current (2026-12-07 — Prisma 8 cutover + durable serverless worker/cron; no production cutover)
 
 ### Done (2026-12-07 second slice)

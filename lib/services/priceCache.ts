@@ -11,7 +11,7 @@
 // DB writes during market hours by accumulating in memory and flushing in bulk
 // after 4 PM IST.
 
-import prisma from "@/lib/prisma";
+import { dynamicRawExecute } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 
 // ─── SSE Price Cache (v3.2.0, unchanged) ──────────────────────────────────
@@ -206,7 +206,6 @@ export async function flushDailyPricesToDb(): Promise<{ rows: number; errors: nu
   const currentDayKey = getIstDayKey();
   if (state.dayKey && state.dayKey !== currentDayKey) {
     logger.info({ msg: "Daily price cache: new IST day, resetting", prevDay: state.dayKey, newDay: currentDayKey });
-    state.prices.clear();
     state.dayKey = currentDayKey;
   }
   state.dayKey = currentDayKey;
@@ -245,8 +244,13 @@ export async function flushDailyPricesToDb(): Promise<{ rows: number; errors: nu
         `;
 
 
-        await (prisma as any).$executeRawUnsafe(sql, ...params);
+        await dynamicRawExecute(sql, params);
         written += chunk.length;
+        for (const rec of chunk) {
+          if (state.prices.get(rec.ticker) === rec) {
+            state.prices.delete(rec.ticker);
+          }
+        }
       } catch (err) {
         errors += chunk.length;
         logger.error({
@@ -273,7 +277,6 @@ export async function flushDailyPricesToDb(): Promise<{ rows: number; errors: nu
       totalFlushes: state.flushCount,
     });
 
-    state.prices.clear();
     return { rows: written, errors };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
