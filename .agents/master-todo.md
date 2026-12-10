@@ -674,4 +674,14 @@ Temporary script (repo root, deleted after the run) imported `@prisma/orm-postgr
 - Verified: tsc clean · Jest 140/140 (2081 pass / 4 skip) · lint 0 errors / 90 warnings. Lesson 190.
 - Next: user deploys; then confirm scheduled dispatch runs and tasks are claimed; configure Google Sheets; check Telegram subscription.
 
+---
 
+## Stream prisma8-user-production-migration-learnings-2026-12-10
+
+**Agent:** doc-updater. **Outcome:** completed docs-only append + repo memory update.
+
+- Append `.agents/docs/prisma-8-prod-migration.md` §12 `User` + production migration verification learnings + §13 latest restarted production logs. Preserve pre-existing working tree; append, never rewrite.
+- Update `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md`, `.agents/session-todos.md`, `TODO.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`, `.agents/sessions/2026-12-10-a954e60c/decisions.md`, `.agents/sessions/2026-12-10-a954e60c/flow.md`.
+- Version `v3.64.9 (draft)`. Lesson `### 194`. No source/schema/package/env/prod; no secrets/PII; no auto git; no nested; no `.opencode`; no `.ecc/memory`; no `.env*`.
+- **Production checkpoint:** `SqlConnectionError`, `ENOTFOUND base`, `GET /api/users` `500 ENOTFOUND base`, `GET /api/users?paginate=true&page=1&limit=1` `500 getaddrinfo ENOTFOUND base`, `GET /api/users` no query `400 Invalid query parameters`, `GET /api/admin/users` unauthenticated `401`, matching `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`, `npx prisma db verify`, `npx prisma db migrate --show`; no recovered production.
+- **Verification:** `node scripts/dev-checks/check-doc-sizes.mjs`, `git diff --check`, `git diff`, `git status`, secrets scan; outputs + blockers + unverified.

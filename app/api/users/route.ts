@@ -17,9 +17,9 @@ export async function GET(request: Request) {
     try {
         const url = new URL(request.url);
         const queryValidation = usersQuerySchema.safeParse({
-            page: url.searchParams.get("page"),
-            limit: url.searchParams.get("limit"),
-            paginate: url.searchParams.get("paginate"),
+            page: url.searchParams.get("page") ?? undefined,
+            limit: url.searchParams.get("limit") ?? undefined,
+            paginate: url.searchParams.get("paginate") ?? undefined,
         });
 
         if (!queryValidation.success) {

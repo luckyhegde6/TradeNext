@@ -102,7 +102,7 @@ export async function GET(req: Request) {
     if (taskCategory) query = query.where({ taskCategory });
 
     const tasks = await query
-      .orderBy([(t) => t.priority.desc(), (t) => t.createdAt.desc()])
+      .orderBy((t) => t.createdAt.desc())
       .limit(limit)
       .all();
 

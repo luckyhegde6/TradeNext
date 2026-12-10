@@ -35,6 +35,7 @@ jest.mock("@/lib/prisma", () => {
 
 import {
   codecParam,
+  dynamicRawExecute,
   dynamicRawQuery,
   executeRaw,
   queryRaw,
@@ -107,5 +108,35 @@ describe("dynamicRawQuery", () => {
     mocks.getPrisma8Pool.mockReturnValueOnce(null);
 
     await expect(dynamicRawQuery("SELECT 1")).rejects.toThrow("pool is not available");
+  });
+});
+
+describe("dynamicRawExecute", () => {
+  it("runs dynamic SQL with parameterized values and returns rowCount", async () => {
+    mocks.poolQuery.mockResolvedValueOnce({ rowCount: 3, rows: [] });
+
+    const affected = await dynamicRawExecute("UPDATE t SET x = $1 WHERE id = $2", [1, 2]);
+
+    expect(mocks.poolQuery).toHaveBeenCalledWith("UPDATE t SET x = $1 WHERE id = $2", [1, 2]);
+    expect(affected).toBe(3);
+  });
+
+  it("defaults values to an empty array and returns 0 when rowCount is null", async () => {
+    mocks.poolQuery.mockResolvedValueOnce({ rowCount: null, rows: [] });
+
+    await expect(dynamicRawExecute("SELECT 1")).resolves.toBe(0);
+    expect(mocks.poolQuery).toHaveBeenCalledWith("SELECT 1", []);
+  });
+
+  it("propagates query failures", async () => {
+    mocks.poolQuery.mockRejectedValueOnce(new Error("boom"));
+
+    await expect(dynamicRawExecute("SELECT 1")).rejects.toThrow("boom");
+  });
+
+  it("throws when the pool is unavailable", async () => {
+    mocks.getPrisma8Pool.mockReturnValueOnce(null);
+
+    await expect(dynamicRawExecute("SELECT 1")).rejects.toThrow("pool is not available");
   });
 });

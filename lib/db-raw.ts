@@ -88,3 +88,14 @@ export async function dynamicRawQuery<T = Record<string, unknown>>(
   const result = await pool.query(sql, values as unknown[]);
   return result.rows as T[];
 }
+
+/**
+ * Dynamic SQL that does not return rows; values stay parameterized.
+ * Returns the number of affected rows (0 when the driver reports null).
+ */
+export async function dynamicRawExecute(sql: string, values: readonly unknown[] = []): Promise<number> {
+  const pool = getPrisma8Pool();
+  if (!pool) throw new Error("Prisma 8 pg pool is not available for dynamic raw SQL");
+  const result = await pool.query(sql, values as unknown[]);
+  return result.rowCount ?? 0;
+}

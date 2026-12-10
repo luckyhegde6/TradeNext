@@ -28,6 +28,14 @@
 
 ## Quick Reference
 
+### Prisma-8 `User` + production migration learnings + two verified repo fixes (v3.64.9 draft; 2026-12-10)
+- [x] Append `.agents/docs/prisma-8-prod-migration.md` §12 + §13; preserve existing; no source/schema/package/env/prod; no secrets/PII; no auto git.
+- [x] Update `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md`, `.agents/session-todos.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`, session `.agents/sessions/2026-12-10-a954e60c`.
+- [x] **Facts:** `public."User"`, Prisma-8 contract/config, `DATABASE_URL`,`DIRECT_URL`, `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`, `npx prisma db verify`, `npx prisma db migrate --show`, `db sign`,`db migrate`, `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`.
+- [x] **Production blocker:** earlier reproduced `GET /api/users?paginate=true&page=1&limit=1` `500 ENOTFOUND base`; latest reproduced `500 Failed to connect to upstream database`; `GET /api/users` no query `400 Invalid query parameters`; `GET /api/admin/users` unauthenticated `401`; production `SqlConnectionError`; latest restarted logs no `ENOTFOUND base`; no recovered `SqlConnectionError`, SQLite, leader, admin, recommendations, login.
+- [x] **Verified repo fixes (not deployed):** `app/api/users/route.ts` `?? undefined` + targeted **8/8**, full Jest **143/143 (2109 pass /4 skip)**, tsc clean, lint no errors, quickbuild **198/198**; `.github/workflows/prisma-deploy.yml` `build-command: npx prisma contract emit && npm run quickbuild` + pinned v5 checkout/setup-node after Prisma Cloud run `48421618278` failed at `npx prisma db migrate` `[DRIVER.CONNECTION_FAILED]`.
+- [x] **Production DB connectivity restored (approved env change):** Netlify `DATABASE_URL`,`DIRECT_URL` set as write-only secrets; runtime `DATABASE_URL` set to direct `db.prisma.io` URL; final redeploy `6b1ad01399e1f020ccd93889` ready. Login + `/api/users` 200 + admin pages 200; fresh 60s Netlify logs zero DB/SQLite/leader errors. No values printed; no production schema migration/backup; local source/workflow fixes still uncommitted.
+
 ### Daily Recommendations — no HOLD (spec/plan 46, 2026-11-30)
 - [x] AI HOLD / invalid verdict is converted to a directional prediction target with `analysisMode="Prediction Targets"` (`lib/services/ai/recommendation-agent.ts`); prompt now requires BUY/SELL only.
 - [x] Today's Picks shows only BUY/SELL cards; HOLD section + Hold summary card removed. New agent + component tests, headed Playwright mock (0 HOLD mentions). PR #174 (explanatory notice) closed as superseded.
