@@ -1,3 +1,13 @@
+### 2026-12-11 | Serverless pg pool cap for `53300` connection exhaustion (v3.64.10 draft)
+
+**Request:** diagnose post-merge Prisma/DB connection errors; implement per-instance pool cap; sync PR #182; finish doc sweep. Branch `fix/serverless-db-pool-cap`. No `.env*`, secrets, schema/package/env/prod; no commit/push/PR/merge/deploy; no nested subagents.
+
+**RCA:** `DATABASE_URL` already pooled; `DIRECT_URL` proper. Pooled URL ≠ unlimited. Per-instance pools `lib/prisma.ts max5/min1` + `lib/db/server.ts max5`, plus `instrumentation.ts` boot work on every instance; ~30 cold-start lambdas exhaust pooled endpoint backend + `prisma_migration` role `CONNECTION LIMIT` + `max_connections`. Errors `53300`, `InitPostgres`, `SqlConnectionError`, `CONTRACT.SIGNATURE_READ_FAILED`, `SQLite failed to sync`, leader stand-down, partial mirror, user empties. Retracted direct-URL hypothesis; `DIRECT_URL` only `prisma.config.ts` + one-off scripts. Separate: Chartink 419→TV; Prisma Cloud `HostedStateBootstrapError`; **Prisma Cloud check remedy (user):** skip check; removed `.github/workflows/prisma-deploy.yml`; `Tradenext` untouched; `prisma-deploy` old `npx prisma db migrate` `DRIVER.CONNECTION_FAILED`.
+
+**Fix:** `resolveDbPoolLimits` in `lib/db-guard.ts`; Netlify per-instance `max2/min0`, else `5/1`, `PRISMA_DB_POOL_MAX` positive-int; `isNetlifyRuntime()`. Tests `lib/__tests__/pool-limits.test.ts`. Session `2026-12-11-72df774a`. Docs v3.64.10 + CHANGELOG + Lesson 195 + session + handoff. Handoff `.agents/handoffs/active/latest.md` updated (orchestrator).
+
+**Verification (run + observed):** targeted 4/4 GREEN; `tsc` clean; Jest **145/145, 2114 pass /4 skip /0 fail**; lint **0 errors**; quickbuild **198/198**; `check-doc-sizes` OK; `git diff --check` OK. **Not verified:** production after redeploy; actual `max_connections`/role/pooler limits. Orchestrator code-stream `code-writer` `ses_d9e181d39ffe0Tr9xjVu8e0kyH` completed; read-only probe `ses_d9e1930c6ffeNhuA2ggQkKITl9` completed; doc-writer `ses_d9e090258ffdX0UPuEXwWHsuio` **provider-blocked**; Tier B inline. PR #182 `git merge origin/main` in worktree `C:\Users\lucky\AppData\Local\Temp\opencode\tradenext-pr182-sync` `pr182-main-sync`; conflict `.github/workflows/prisma-deploy.yml` resolved `--theirs` (main); staged uncommitted.
+
 ### 2026-12-10 | Prisma-8 `User` + production migration verification learnings (v3.64.9 draft; docs-only)
 
 **Request:** doc-only append + repo memory update; preserve pre-existing working tree; append, never rewrite; no source/schema/package/env/prod; no secrets/PII; no auto git; no nested; no `.env*`.

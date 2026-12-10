@@ -192,3 +192,28 @@ Reference §9 + §12 + §13. Conditional `npx prisma migration plan`, `npx prism
 - `node scripts/dev-checks/check-doc-sizes.mjs`, `git diff --check`, `git diff`, `git status`, secrets scan. No `.opencode`. No `.ecc/memory`.
 - **Files:** `.agents/docs/prisma-8-prod-migration.md`, `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md`, `.agents/session-todos.md`, `TODO.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`, `.agents/sessions/2026-12-10-a954e60c/decisions.md`, `.agents/sessions/2026-12-10-a954e60c/flow.md`.
 - **Verification outputs + blockers + unverified:** recorded in handoff after commands run; doc-only; no tested claims beyond run + observed.
+
+## v3.64.10 (draft) — serverless pg pool cap for `53300` connection exhaustion (2026-12-11)
+
+Branch `fix/serverless-db-pool-cap`. No env/schema/package/prod change; no commit/push/deploy.
+
+### Root cause
+Every Netlify lambda instance creates its own pg pools: `lib/prisma.ts` `Pool({max:5,min:1})` plus a second `lib/db/server.ts` `Pool({max:5})`. `instrumentation.ts` runs DB-touching boot work (3 leader watchdogs, intelligence cache restore, SQLite init/sync, DB health, contract-signature verification, ops persistence, write-behind flush, price flush) on **every** instance. Under ~30 concurrent cold-start instances, aggregate connections exceed the pooled endpoint's backend pool and the DB role's limit. `DATABASE_URL` is **already pooled**; `DIRECT_URL` is proper (only `prisma.config.ts` + one-off scripts use it); a pooled URL is not unlimited. Production errors: `53300 too many connections for role "prisma_migration"`, `remaining connection slots are reserved for roles with the SUPERUSER attribute`, `InitPostgres`, `SqlConnectionError`, `CONTRACT.SIGNATURE_READ_FAILED`, per-table `SQLite: failed to sync`, leader fail-closed/fail-open, partial mirror (`totalRows=2343` vs `3117`), user-facing API empties. Separate already-noted failures (not this fix): `Chartink 419` → TV fallback; Prisma Cloud `HostedStateBootstrapError`. **Prisma Cloud check remedy (user):** skip check; removed `.github/workflows/prisma-deploy.yml`; `Tradenext` untouched.
+
+### Change
+- `lib/db-guard.ts`: add pure `resolveDbPoolLimits(env, isServerless): {max,min}` + `DbPoolLimits`. `max` = positive-integer `PRISMA_DB_POOL_MAX` override else `isServerless ? 2 : 5`; `min` = `isServerless ? 0 : 1`.
+- `lib/prisma.ts`: `createPrisma8Client` uses `{max,min}` from `resolveDbPoolLimits(process.env, isNetlifyRuntime())`; all other options (`idleTimeoutMillis`, `connectionTimeoutMillis`, `statement_timeout`, `query_timeout`) unchanged.
+- `lib/db/server.ts`: `poolQuery.max` = resolved max; `min:0` unchanged; other options unchanged.
+- New `lib/__tests__/pool-limits.test.ts` (4): serverless cap `2/0`, local `5/1`, positive-integer `PRISMA_DB_POOL_MAX`, invalid overrides (`""`,`"0"`,`"2.5"`,`"abc"`).
+
+### Verification (implementer + orchestrator)
+- TDD `npx jest lib/__tests__/pool-limits.test.ts --runInBand`: RED 4/4 `resolveDbPoolLimits is not a function` → GREEN 4/4.
+- `npx tsc --noEmit` clean.
+- `npm run test` (alone): **145/145 suites; 2114 pass /4 skip /0 fail** (pre-existing teardown noise only).
+- `npm run lint`: 0 errors (pre-existing warnings), `EXITCODE=0`.
+- `npm run quickbuild`: **198/198**, `EXITCODE=0`.
+- `node scripts/dev-checks/check-doc-sizes.mjs`: OK **159.2 KB / 256 KB** at implementation time.
+- `git diff --check`: clean.
+
+### Not verified
+Production behavior until deployed; live `max_connections`/role limit; pooled endpoint backend pool size. Remaining lever if cap insufficient: gate non-leader per-instance boot DB work. No Playwright (no UI surface).

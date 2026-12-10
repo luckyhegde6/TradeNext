@@ -1,12 +1,42 @@
 ---
 handoff_version: "1.1"
-session_id: "sess-20261207-prisma8-cutover"
+session_id: "sess-20261211-postmerge-deploy-log-analysis"
 agent: "orchestrator"
-timestamp: "2026-12-07"
+timestamp: "2026-12-11"
 status: "in_progress"
 priority: "high"
-checkpoint: "prisma8-cutover-local-verified-commit-pending"
-branch: "feature/prisma-8-upgrade"
+checkpoint: "postmerge-prisma-cloud-state-error-runtime-connection-exhaustion-rca"
+branch: "main"
+---
+
+## Subagent Status
+
+- Tier used: **Tier A (parallel subagents)**. Analysis phase was inline Tier B; implementation phase promoted to Tier A after a trivial read-only `explore` probe (`ses_d9e1930c6ffeNhuA2ggQkKITl9`) completed successfully. Timeout budget 90s recorded before probe; outcome `completed`. No provider-blocked retry.
+- Probe result: branch was `main`, one modified file (`latest.md`), target files/lines confirmed; no `.env*` read, no git writes.
+- Implementation stream: `code-writer` `ses_d9e181d39ffe0Tr9xjVu8e0kyH` — "Cap serverless pg pools", timeout budget **600s**. Outcome **completed**. Files: `lib/db-guard.ts` (pure `resolveDbPoolLimits(env, isServerless)`), `lib/prisma.ts` + `lib/db/server.ts` (use resolver + `isNetlifyRuntime()`), new `lib/__tests__/pool-limits.test.ts` (4 cases). Orchestrator verified diff: minimal, no other options touched. RED 4/4 → GREEN 4/4; `tsc` clean; Jest **145 suites / 2114 pass / 4 skip / 0 fail**; lint 0 errors; quickbuild 198/198; doc sizes 159.2/256 KB; `git diff --check` clean. No commit/push/deploy.
+
+## PR #182 sync + Prisma Cloud checks (2026-12-11)
+- User requested: sync PR #182 branch with main in an isolated worktree, leave commit/push/PR to them. Fetched `71d617f` (PR #182 tip) + `origin/main`; created worktree `C:\Users\lucky\AppData\Local\Temp\opencode\tradenext-pr182-sync` on branch `pr182-main-sync`; `git merge origin/main`. One conflict: `.github/workflows/prisma-deploy.yml` (add/add) — resolved with **`--theirs` = main's version** (PR #183 v5 pins + `build-command` + `service.build` in `prisma.config.ts`). Merge left **staged, uncommitted**. No changes to the primary working tree.
+- `gh pr checks 182`: `Prisma Cloud setup` fail 46s (Console: `https://console.prisma.io/cmikwa7nv06ct3nfjfkucd6gf/cmikwbg4q06d53nfj4tuw90tj`), `deploy` fail 1m1s (run 48421618278). Failed deploy log: `npx prisma contract emit && npx prisma db migrate && ...` → `[DRIVER.CONNECTION_FAILED]` → `[DEPLOY.SERVICE_BUILD_FAILED]` — the old PR #182 commit; PR #183 already fixed it, and the synced worktree carries the fix.
+- `get_prisma_composer_topology`: preview branch `br_lcosewz8vmpjucjmy1vrpvt2` = no apps, `contentHash:null`, `writtenAt:null` (no deploy state); prod branch has `TradeNext` module + `TradeNext.web` service, `writtenAt 2026-12-10T21:25:43Z`. Check output for "Prisma Cloud setup" has `title: "Preview failed"`, `text: null` — exact Console error not exposed via MCP; requires user to open Console link. No destructive Console action taken. **Remedy chosen (user):** skip Prisma Cloud check — removed `.github/workflows/prisma-deploy.yml`; `Tradenext` untouched; `prisma.config.ts` `service.build` left harmless. Console remediation + rename-app alternatives documented but not chosen.
+- Doc stream: `doc-writer` `ses_d9e090258ffdX0UPuEXwWHsuio`, timeout budget **300s** recorded. Outcome **provider-blocked** ("Free usage limit reached... switch models"); no retry loop; **downgraded to Tier B inline** per orchestration health. No `/model` switch performed.
+- Tier B doc sweep (orchestrator): `AGENTS.md` v3.64.10; `.agents/CHANGELOG.md`; `.agents/changelog/versions-v3.64.md` v3.64.10; `Lessons.md` `### 195`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/session-todos.md`. Verified `check-doc-sizes` OK **160.1 KB /256 KB**; `git diff --check` clean; `git status` reviewed, no junk/no secrets.
+- Session record: `.agents/sessions/2026-12-11-72df774a/{decisions.md,flow.md}` written before code.
+
+## Handoff Summary — 2026-12-11 post-merge deploy/runtime analysis
+
+**Two independent failures; do not conflate.**
+
+1. **Failed check `Deploy / DEPLOY.ENGINE_FAILED` = Prisma Cloud, not Netlify.** Commit `72df774` (merge of PR #183). `gh run view`: `Deploy on: push` 48650984705 **passed** (`deploy-production` 1m24s); `prisma-deploy on: push` 48650984638 **failed** at `prisma/cloud-deploy-action@v1`: `HostedStateBootstrapError: ... Branch br_cmpdo58fb4yp7yhf4nsq87crw (stack "TradeNext") has no deploy state, but already holds 1 resource(s): database "Tradenext"`. Warning `build-command input is not used in single-app mode` confirms PR #183 `d275a60` (`service.build` in `prisma.config.ts`) fixed the build path; state bootstrap is separate. PR #182 (prisma[bot], draft) added the workflow, never merged/deployed. Fix (user chose): skip the check — removed `.github/workflows/prisma-deploy.yml`. Alternatives documented (rename app `name`, Console adopt/repair or destroy legacy state, don't merge PR #182); Console remediation destructive + user-gated; `Tradenext` not deleted.
+
+2. **Runtime DB connection exhaustion on Netlify (still live 03:04–03:05).** 30+ lambda instances cold-start 02:57–03:00; each runs `instrumentation.ts` daemons (3 leader watchdogs, intelligence-cache restore, SQLite restore/backup/sync, DB health, Prisma 8 contract-signature verify, cron daemon, worker, price flush, snapshot upload). Errors: `53300 remaining connection slots are reserved for roles with the SUPERUSER attribute` (server `max_connections` exhausted), `53300 too many connections for role "prisma_migration"` (role `CONNECTION LIMIT`), `InitPostgres / postinit.c:976` (new backend refused at connection setup, not a query), `SqlConnectionError ... pg-pool #checkOut timeout`, `CONTRACT.SIGNATURE_READ_FAILED`, `SQLite: failed to sync <table>` ×~20 (partial mirror, `totalRows=2343` vs full `3117`), leader fail-closed (worker/cron) / fail-open (sqlite-sync), API errors (worker tasks, Portfolio, Notifications, recommendations empty, index hydrate, NSE events). Many lambdas `Duration: 30000 ms`. Chartink HTTP 419 ×34 is separate (TV fallback returned 2000).
+
+**Code trace:** `lib/prisma.ts:122-134` creates `pg.Pool({max:5,min:1,idleTimeoutMillis:10000,connectionTimeoutMillis:5000})` per instance; `lib/db/server.ts:6-13` a second `max:5` pool (imported by `companyService`/`ingestService`); `instrumentation.ts:21-160` boot work on EVERY instance; `leader.ts:38-49` 3 watchdog claim/standby loops. ~30 instances × up to 10 slots + boot queries exceeds both limits. **CORRECTED (user, 2026-12-11):** runtime `DATABASE_URL` is ALREADY pooled and `DIRECT_URL` is proper. `DIRECT_URL` is referenced only by `prisma.config.ts` and one-off scripts, never by runtime code. The real cause: a pooled endpoint still has a finite backend connection pool / role limit; ~30 instances × independent pools exceed it. The `prisma_migration` name is the role used by the pooled URL, not a URL misconfiguration. Reusable detector: `lib/netlify.ts isNetlifyRuntime()`.
+
+**Fix plan:** (a) **RETRACTED** — no Netlify env change needed (URL already pooled; env guidance previously given is void); (b) code hardening: serverless pool cap (`max:2`, `min:0`, `PRISMA_DB_POOL_MAX` override) in `lib/prisma.ts` + `lib/db/server.ts`, TDD + full gates on branch `fix/serverless-db-pool-cap`; (c) Prisma Cloud state/Console fix remains user-gated. No code/env/schema/prod/DB changes made; no env values printed; no merge/deploy.
+
+**Skipped/unverified:** live Netlify env values, DB `max_connections`/role limit, Netlify deploy ID (get-deploy 404 on short SHA). Risk: every future deploy reproduces the stampede until the runtime URL/role and per-instance pool cap change.
+
 ---
 
 ## Live Resume — 2026-12-07 Prisma 8 cutover (local only)
