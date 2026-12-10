@@ -433,3 +433,13 @@ Table `public."User"`. No `users`. `User`. Raw SQL must quote `User`; PostgreSQL
 **Root cause:** the action definition states `build-command` is **not used in single-app mode** — Prisma CLI builds the Service from `prisma.config.ts`. Setting `build-command` in `.github/workflows/prisma-deploy.yml` alone could not change the build. `Context7` + installed `node_modules/prisma/dist/config.d.ts` and `@prisma/compute-sdk/service/settings` confirmed `definePrismaConfig({ service: { build?: string | null, start?: string, static?: string, port?: number } })`.
 
 **Fix:** add `service: { build: "npx prisma contract emit && npm run quickbuild" }` to `prisma.config.ts`. No `npm run build`, no `npx prisma db migrate`, no schema/package/env change. Verified locally: `npx prisma contract emit` clean (`b2e1318`), `npx tsc --noEmit` clean, lint no errors, doc-size OK, `git diff --check` clean, exact `npx prisma contract emit && npm run quickbuild` compiled successfully + **198/198** static pages. Generated artifact noise restored after emit. No Prisma Cloud deploy re-run yet; PR check must be re-evaluated after push.
+
+---
+
+## 18. `Deploy prep failed: HTTP 502` (2026-12-11)
+
+**Symptom:** admin DB Health `Prepare for Deploy` returned `HTTP 502`; pasted logs showed intermittent `Connection terminated due to connection timeout`, stale leader lock churn, and worker/cron leadership losses. **Root cause:** `app/api/admin/db-health/route.ts` still ran `deploy_prep` **synchronously in-request** (`probePrismaNow`, Prisma `WorkerTask`/`TaskEvent` writes, `flushWriteBehind`, `syncFromPrisma` with a 120s in-code timeout). Netlify's ~30s function wall killed the request before the response, so the browser saw `502`. It was not the UI misreading a 500; it was a gateway timeout.
+
+**Fix:** the route now calls `spawnRegularTask({ name:"Deploy prep (worker)", taskType:"deploy_prep", priority:10, payload:{reason:"admin_deploy_prep",triggeredBy:"admin"} })` and returns **202 `{success, queued, synchronous:false, taskId, message}`**. The existing worker executor `executeDeployPrep()` owns the flush + bounded mirror sync with 2-minute runtime budget; queue execution order unchanged. Queue failure returns 500 `Deploy prep failed to queue`. No Prisma schema/package/env/prod change.
+
+**Regression:** `lib/__tests__/dbHealthRoute.test.ts` updated from the old synchronous 200/500 expectations to the 202 queued contract + queue-failure 500 (`21/21` in that suite). The UI already understands `body.queued` and shows "Deploy prep queued (task …) — check Workers → Tasks for progress".
