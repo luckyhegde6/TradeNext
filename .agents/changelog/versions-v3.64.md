@@ -148,6 +148,8 @@ Code/tests (pre-existing implementation, not edited by this doc pass): `lib/db-r
 
 ## v3.64.9 (draft) — Prisma-8 `User` + production migration verification learnings (2026-12-10)
 
+- 2026-12-11: worker task list ordered by `createdAt.desc()`; Prisma Cloud single-app build moved to `prisma.config.ts service.build`; `deploy_prep` enqueued as durable worker task (202 + taskId) to eliminate Netlify 502. Canonical detail `.agents/docs/prisma-8-prod-migration.md` §16–§18.
+
 **Learnings + two verified repo fixes.** Initially docs-only + repo memory; later added `app/api/users/route.ts` `searchParams.get(...) ?? undefined` (+ targeted 8/8, full Jest 143/143) and `.github/workflows/prisma-deploy.yml` with `build-command: npx prisma contract emit && npm run quickbuild` + v5 checkout/setup-node after Prisma Cloud run `48421618278` failed at `npx prisma db migrate` `[DRIVER.CONNECTION_FAILED]`. No schema/package/env/prod; no secrets/PII; no auto git; no nested; no `.env*`. Pre-existing working tree preserved. No source version bump.
 
 ### Primary doc
