@@ -2,19 +2,19 @@
 
 [build]
   # P1001: Netlify build runners cannot always reach the pooled Prisma Postgres
-  # host, so do NOT run `prisma migrate deploy` in build. `prisma generate` +
-  # `next build` need no DB connectivity. Apply migrations separately with
-  # `npx prisma migrate deploy` from a network-enabled CI step, using reachable
-  # DATABASE_URL + DIRECT_URL (direct db.prisma.io for DDL, not pooled.db.prisma.io).
+  # host, so do NOT run `prisma db migrate` in build. `prisma contract emit` +
+  # `next build` need no DB connectivity. Apply migrations separately from a
+  # network-enabled CI step, using reachable DATABASE_URL + DIRECT_URL
+  # (direct DB for DDL, not pooled query URLs).
   # Keep the predeploy guard (self-gates to CONTEXT=production; soft-fail),
-  # client regen, and quickbuild. Prod tables are created by that separate
-  # `migrate deploy`, not this build step.
-  command = "npx prisma generate && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild"
+  # contract regen, and quickbuild. Prod tables are created by that separate
+  # `prisma db migrate`, not this build step.
+  command = "npx prisma contract emit && node scripts/predeploy/preserve-mirror.mjs && npm run quickbuild"
   publish = ".next"
   # Pin reproducible, lockfile-exact installs: `npm ci` deletes node_modules +
   # fresh-installs from package-lock.json (faster, no cache drift, no lock
-  # mutation). `postinstall` still runs `prisma generate`. Any @netlify/
-  # plugin-nextjs node_modules patches are re-applied by prune-standalone.mjs.
+  # mutation). `postinstall` still runs `prisma contract emit`. Any @netlify/
+  # plugin-nextjs node_modules patches are re-applied by the pinned plugin.
   install-command = "npm ci"
 
 [build.environment]
@@ -26,7 +26,30 @@
   # `NPM_FLAGS=--frozen-lockfile`, in the dashboard. `prune-standalone.mjs`
   # no longer depends on a fresh `npm ci`.
   NPM_FLAGS = "--no-audit --no-fund"
-  SECRETS_SCAN_OMIT_PATHS = "AGENTS.md,README.md,USAGE.md,prisma/seed.ts,.netlify,.agents,.githooks,.opencode,opencode.json,tests,.agents/README.md,app/api/openapi,TODO.md,scripts/check-remote-db.ts,e2e,.github/workflows/playwright.yml,.env.example,lib/__tests__/sqlite.test.ts,public/sql-wasm.wasm"
+  # `.claude/skills/` is a tool-local copy of the canonical `.agents/skills/`.
+  # Its third-party docs contain digit strings that collide with the weak
+  # ADMIN_OTP value; the canonical copies under `.agents` are already omitted.
+  SECRETS_SCAN_OMIT_PATHS = "AGENTS.md,README.md,USAGE.md,prisma/seed.ts,.netlify,.agents,.githooks,.opencode,.claude,opencode.json,tests,.agents/README.md,app/api/openapi,TODO.md,scripts/check-remote-db.ts,e2e,.github/workflows/playwright.yml,.env.example,lib/__tests__/sqlite.test.ts,public/sql-wasm.wasm"
+
+# Durable worker/cron execution on serverless: a scheduled function wakes every
+# 5 minutes and dispatches to the background runner, which claims pending tasks
+# even when no app instance is alive (the in-process daemon is suspended by
+# Netlify). The dispatch is a thin courier; the background function holds the
+# bounded runner (15-minute platform cap, 13-minute budget).
+[functions."worker-dispatch"]
+  schedule = "*/5 * * * *"
+
+# The runner imports the worker/service graph; Node File Tracing follows
+# runtime fs probes (sql wasm lookup in .next/public, logs dirs) and would zip
+# the whole repo (608 MB). Keep only what the function executes with.
+[functions."worker-runner-background"]
+  included_files = [
+    "!.next/**",
+    "!logs/**",
+    "!worker_logs/**",
+    "!.env",
+    "!**/*.map"
+  ]
 
 # File-based plugin config takes precedence over the UI-installed copy
 # (https://docs.netlify.com/extend/install-and-use/build-plugins/), so the

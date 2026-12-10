@@ -230,53 +230,74 @@ jest.mock("sql.js", () => {
   };
 });
 
-// ── Mock Prisma ──────────────────────────────────────────────────────────
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    dailyRecommendationRun: {
-      findMany: jest.fn().mockResolvedValue([]),
-      findFirst: jest.fn().mockResolvedValue(null),
+// ── Mock Prisma 8 client ────────────────────────────────────────────────
+// lib/sqlite.ts and lib/sqlitePushSinks.ts reach Prisma through the Prisma 8
+// surface: orm.public.<Model> collections, the raw planner (lib/db-raw) and
+// the guarded pg pool (dynamic raw SQL).
+jest.mock("@/lib/prisma", () => {
+  const collection = (initial: Record<string, unknown> = {}): Record<string, any> => {
+    const c: Record<string, any> = {};
+    for (const k of ["where", "orderBy", "limit", "offset", "select", "include", "groupBy"]) {
+      c[k] = jest.fn(() => c);
+    }
+    c.all = jest.fn().mockResolvedValue([]);
+    c.first = jest.fn().mockResolvedValue(null);
+    c.create = jest.fn().mockResolvedValue({});
+    c.createAll = jest.fn().mockResolvedValue([]);
+    c.createAndCount = jest.fn().mockResolvedValue(0);
+    c.update = jest.fn().mockResolvedValue(null);
+    c.updateAll = jest.fn().mockResolvedValue(0);
+    c.upsert = jest.fn().mockResolvedValue({});
+    c.delete = jest.fn().mockResolvedValue(null);
+    c.deleteAll = jest.fn().mockResolvedValue(0);
+    c.aggregate = jest.fn().mockResolvedValue({});
+    return Object.assign(c, initial);
+  };
+  const models = {
+    DailyRecommendationRun: collection(),
+    DailyRecommendationStock: collection(),
+    CorporateAction: collection(),
+    ChartinkScreener: collection(),
+    WorkerStatus: collection(),
+    ServerLog: collection(),
+    AuditLog: collection(),
+    APIRequestLog: collection(),
+    CronJob: collection({ first: jest.fn().mockResolvedValue({ id: "cron-probe" }) }),
+    RecommendationTracker: collection(),
+    WorkerTask: collection(),
+    Symbol: collection(),
+    DailyPrice: collection(),
+    ChartinkScreenerResult: collection(),
+  };
+  const mockPool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+  const client = {
+    orm: { public: models },
+    raw: {
+      sql: jest.fn(() => ({
+        returnsRow: () => ({ build: () => ({}) }),
+        affectedCount: () => ({ build: () => ({}) }),
+      })),
     },
-    dailyRecommendationStock: { findMany: jest.fn().mockResolvedValue([]) },
-    corporateAction: {
-      findMany: jest.fn().mockResolvedValue([]),
-      createMany: jest.fn().mockResolvedValue({ count: 0 }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    query: jest.fn(() => ({ toArray: async () => [] })),
+  };
+  return {
+    __esModule: true,
+    default: client,
+    db8: client,
+    getPrisma8Pool: () => mockPool,
+    __mockPool: mockPool,
+    dbOpsCounter: { reads: 42, writes: 8, _day: "2026-08-25" },
+    getIstDayKey: () => "2026-08-25",
+    dbErrorCounts: {
+      _day: "2026-08-25",
+      counts: { plan_limit: 0, timeout: 0, accelerate_proxy: 0, connection: 0, write_budget: 0, other: 0 },
     },
-    chartinkScreener: { findMany: jest.fn().mockResolvedValue([]) },
-    workerStatus: { findMany: jest.fn().mockResolvedValue([]) },
-    serverLog: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    auditLog: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    aPIRequestLog: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    cronJob: {
-      findMany: jest.fn().mockResolvedValue([]),
-      findFirst: jest.fn().mockResolvedValue({ id: "cron-probe" }),
-    },
-    recommendationTracker: { findMany: jest.fn().mockResolvedValue([]) },
-    workerTask: { findMany: jest.fn().mockResolvedValue([]) },
-    // Plan 09 Phase 4: SQLite→Prisma push sink targets
-    symbol: {
-      upsert: jest.fn().mockResolvedValue({ id: "sym-1", symbol: "RELIANCE" }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-    dailyPrice: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    chartinkScreenerResult: {
-      createMany: jest.fn().mockResolvedValue({ count: 0 }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-    $executeRawUnsafe: jest.fn().mockResolvedValue(undefined),
-  },
-  dbOpsCounter: { reads: 42, writes: 8, _day: "2026-08-25" },
-  getIstDayKey: () => "2026-08-25",
-  dbErrorCounts: {
-    _day: "2026-08-25",
-    counts: { plan_limit: 0, timeout: 0, accelerate_proxy: 0, connection: 0, write_budget: 0, other: 0 },
-  },
-}));
+  };
+});
 
 
 const mockPrisma = require("@/lib/prisma").default;
+const mockPool = require("@/lib/prisma").__mockPool;
 
 // ── Mock leader election ─────────────────────────────────────────────────
 // sqlite.ts lazily imports @/lib/services/leader inside syncFromPrisma to gate
@@ -512,16 +533,16 @@ describe("SQLite backup fallback", () => {
     };
 
     beforeAll(async () => {
-      mockPrisma.dailyRecommendationRun.findMany.mockResolvedValue([mockRun]);
-      mockPrisma.dailyRecommendationRun.findFirst.mockResolvedValue(mockRun);
-      mockPrisma.dailyRecommendationStock.findMany.mockResolvedValue([mockStock]);
-      mockPrisma.corporateAction.findMany.mockResolvedValue([mockCorpAction]);
-      mockPrisma.chartinkScreener.findMany.mockResolvedValue([mockScreener]);
-      mockPrisma.workerStatus.findMany.mockResolvedValue([mockWorker]);
-      mockPrisma.serverLog.findMany.mockResolvedValue([mockLog]);
-      mockPrisma.auditLog.findMany.mockResolvedValue([mockAudit]);
-      mockPrisma.cronJob.findMany.mockResolvedValue([mockCronJob]);
-      mockPrisma.workerTask.findMany.mockResolvedValue([mockWorkerTask]);
+      mockPrisma.orm.public.DailyRecommendationRun.all.mockResolvedValue([mockRun]);
+      mockPrisma.orm.public.DailyRecommendationRun.first.mockResolvedValue(mockRun);
+      mockPrisma.orm.public.DailyRecommendationStock.all.mockResolvedValue([mockStock]);
+      mockPrisma.orm.public.CorporateAction.all.mockResolvedValue([mockCorpAction]);
+      mockPrisma.orm.public.ChartinkScreener.all.mockResolvedValue([mockScreener]);
+      mockPrisma.orm.public.WorkerStatus.all.mockResolvedValue([mockWorker]);
+      mockPrisma.orm.public.ServerLog.all.mockResolvedValue([mockLog]);
+      mockPrisma.orm.public.AuditLog.all.mockResolvedValue([mockAudit]);
+      mockPrisma.orm.public.CronJob.all.mockResolvedValue([mockCronJob]);
+      mockPrisma.orm.public.WorkerTask.all.mockResolvedValue([mockWorkerTask]);
 
       await syncFromPrisma();
     });
@@ -636,16 +657,16 @@ describe("SQLite backup fallback", () => {
 
   describe("Prisma failure handling", () => {
     it("does not crash on Prisma errors", async () => {
-      mockPrisma.dailyRecommendationRun.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.dailyRecommendationRun.findFirst.mockRejectedValue(new Error("DB down"));
-      mockPrisma.dailyRecommendationStock.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.corporateAction.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.chartinkScreener.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.workerStatus.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.serverLog.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.auditLog.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.cronJob.findMany.mockRejectedValue(new Error("DB down"));
-      mockPrisma.workerTask.findMany.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.DailyRecommendationRun.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.DailyRecommendationRun.first.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.DailyRecommendationStock.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.CorporateAction.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.ChartinkScreener.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.WorkerStatus.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.ServerLog.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.AuditLog.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.CronJob.all.mockRejectedValue(new Error("DB down"));
+      mockPrisma.orm.public.WorkerTask.all.mockRejectedValue(new Error("DB down"));
 
       await expect(syncFromPrisma()).resolves.toBeUndefined();
       expect(getSqliteFallback()!.isReady()).toBe(true);
@@ -740,7 +761,7 @@ describe("SQLite backup fallback", () => {
       const { resetSqliteStateForTests, ensureSqliteBackup } = await import("../sqlite");
       resetSqliteStateForTests();
       jest.clearAllMocks();
-      mockPrisma.workerStatus.upsert = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.orm.public.WorkerStatus.update = jest.fn().mockResolvedValue({ count: 1 });
       await ensureSqliteBackup();
     };
 
@@ -1155,9 +1176,9 @@ describe("SQLite backup fallback", () => {
   // ── v3.22.0: write-behind logging queue ─────────────────────────────────
   describe("write-behind log queue", () => {
     beforeEach(async () => {
-      mockPrisma.serverLog.createMany.mockClear();
-      mockPrisma.auditLog.createMany.mockClear();
-      mockPrisma.aPIRequestLog.createMany.mockClear();
+      mockPrisma.orm.public.ServerLog.createAndCount.mockClear();
+      mockPrisma.orm.public.AuditLog.createAndCount.mockClear();
+      mockPrisma.orm.public.APIRequestLog.createAndCount.mockClear();
       // The sql.js mock store is shared/global across mock DB instances — clear
       // it + re-init so each test starts from an empty write-behind queue.
       const sqljs: any = require("sql.js");
@@ -1239,9 +1260,9 @@ describe("SQLite backup fallback", () => {
       expect(res.retained.api_request).toBeGreaterThanOrEqual(2);
 
       // createMany was invoked only for the promoted audit row.
-      expect(mockPrisma.auditLog.createMany).toHaveBeenCalled();
-      expect(mockPrisma.serverLog.createMany).not.toHaveBeenCalled();
-      expect(mockPrisma.aPIRequestLog.createMany).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.AuditLog.createAndCount).toHaveBeenCalled();
+      expect(mockPrisma.orm.public.ServerLog.createAndCount).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.APIRequestLog.createAndCount).not.toHaveBeenCalled();
 
       // The promoted audit row is gone from the queue; the log rows remain.
       const after = fb.getWriteBehindStats();
@@ -1254,7 +1275,7 @@ describe("SQLite backup fallback", () => {
     });
 
     it("strips SQLite-only bookkeeping columns (queued_at) from the promoted Prisma createMany [v3.28.3 regression]", async () => {
-      mockPrisma.auditLog.createMany.mockClear();
+      mockPrisma.orm.public.AuditLog.createAndCount.mockClear();
       const fb = getSqliteFallback()!;
       // enqueueWriteBehind AUTO-ADDS `queued_at` to every stored row — the
       // pre-v3.28.3 mapWbToPrisma passed it through verbatim, so
@@ -1279,10 +1300,10 @@ describe("SQLite backup fallback", () => {
       const res = await fb.flushWriteBehind();
       expect(res.skipped).toBe(false);
       expect(res.flushed.audit_log).toBeGreaterThanOrEqual(1);
-      expect(mockPrisma.auditLog.createMany).toHaveBeenCalled();
+      expect(mockPrisma.orm.public.AuditLog.createAndCount).toHaveBeenCalled();
 
-      const data = mockPrisma.auditLog.createMany.mock.calls.flatMap(
-        (call: unknown[]) => (call[0] as { data: Array<Record<string, unknown>> }).data,
+      const data = mockPrisma.orm.public.AuditLog.createAndCount.mock.calls.flatMap(
+        (call: unknown[]) => call[0] as Array<Record<string, unknown>>,
       );
       expect(data.length).toBeGreaterThanOrEqual(1);
       for (const entry of data) {
@@ -1305,7 +1326,7 @@ describe("SQLite backup fallback", () => {
       // Prisma Postgres errors are Error instances with a `code` (P6003 = hold).
       const p6003 = new Error("There is a hold on your account. Reason: planLimitReached.");
       (p6003 as any).code = "P6003";
-      mockPrisma.auditLog.createMany.mockRejectedValueOnce(p6003);
+      mockPrisma.orm.public.AuditLog.createAndCount.mockRejectedValueOnce(p6003);
 
       const res = await fb.flushWriteBehind();
       expect(res.skipped).toBe(true);
@@ -1314,7 +1335,7 @@ describe("SQLite backup fallback", () => {
       expect(fb.getWriteBehindStats().pending.audit_log).toBeGreaterThanOrEqual(1);
 
       // A subsequent successful flush applies them.
-      mockPrisma.auditLog.createMany.mockResolvedValueOnce({ count: 1 });
+      mockPrisma.orm.public.AuditLog.createAndCount.mockResolvedValueOnce(1);
       const res2 = await fb.flushWriteBehind();
       expect(res2.flushed.audit_log).toBeGreaterThanOrEqual(1);
       expect(res2.skipped).toBe(false);
@@ -1343,7 +1364,7 @@ describe("SQLite backup fallback", () => {
           created_at: new Date("2026-08-25T10:00:00.000Z"),
         });
       }
-      mockPrisma.serverLog.createMany.mockResolvedValue({ count: 250 });
+      mockPrisma.orm.public.ServerLog.createAndCount.mockResolvedValue({ count: 250 });
       const res = await fb.flushWriteBehind();
       expect(res.skipped).toBe(false);
       // All 600 server_log rows are RETAINED in SQLite (never promoted).
@@ -1351,7 +1372,7 @@ describe("SQLite backup fallback", () => {
       expect(res.retained.server_log).toBe(600);
 
       // Zero promotions → zero createMany calls.
-      expect(mockPrisma.serverLog.createMany.mock.calls.length).toBe(0);
+      expect(mockPrisma.orm.public.ServerLog.createAndCount.mock.calls.length).toBe(0);
       // The flush path no longer mutates the counter directly (writesBefore
       // stays unchanged – only $allOperations would increment it in prod).
       expect(cap.dbOpsCounter.writes).toBe(writesBefore);
@@ -1443,7 +1464,7 @@ describe("SQLite backup fallback", () => {
       // Columns mirror the SQLite SCHEMA_SQL worker_status table.
       sqlModule.__resetStore();
       resetSqliteStateForTests();
-      mockPrisma.workerStatus.upsert = jest.fn().mockResolvedValue({});
+      mockPrisma.orm.public.WorkerStatus.update = jest.fn().mockResolvedValue({});
       sqlModule.__getStore()["worker_status"] = {
         columns: [
           "worker_id", "worker_name", "status", "current_task_id",
@@ -1457,12 +1478,12 @@ describe("SQLite backup fallback", () => {
 
       // Boot hydration pulls Prisma -> SQLite ONLY (read-only on Prisma); the
       // SQLite -> Prisma control-plane push never runs at boot.
-      expect(mockPrisma.workerStatus.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.WorkerStatus.update).not.toHaveBeenCalled();
     });
 
     it("runs the full sync when force is passed even if not the leader", async () => {
       mockLeader.isLeader.mockResolvedValue(false);
-      mockPrisma.dailyRecommendationRun.findMany.mockResolvedValue([{
+      mockPrisma.orm.public.DailyRecommendationRun.all.mockResolvedValue([{
         id: "run-force", runDate: new Date("2026-08-25"), status: "completed",
         totalScreeners: 1, uniqueStocks: 1, aiProcessed: true, executionTimeMs: 1,
         triggeredBy: "system", metadata: null, createdAt: new Date("2026-08-25"),
@@ -1496,8 +1517,8 @@ describe("SQLite backup fallback", () => {
 
       // Not a single Prisma read should fire during a hold — the mirror is
       // already current from the last good sync.
-      expect(mockPrisma.dailyRecommendationRun.findMany).not.toHaveBeenCalled();
-      expect(mockPrisma.chartinkScreener.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.DailyRecommendationRun.all).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.ChartinkScreener.all).not.toHaveBeenCalled();
 
       const fb = getSqliteFallback()!;
       expect(fb.getHealthStatus().sqlite.lastSyncAt).toBeNull();
@@ -1544,7 +1565,7 @@ describe("SQLite backup fallback", () => {
       // push. `lastHeartbeat` must be a real Date — syncTable calls
       // `.toISOString()` on it. `workerStatus.upsert` is NOT part of the
       // mock Prisma, so reconcile's upsert throws (caught, non-fatal).
-      mockPrisma.workerStatus.findMany.mockResolvedValue([
+      mockPrisma.orm.public.WorkerStatus.all.mockResolvedValue([
         {
           workerId: "worker-1",
           workerName: "host-1",
@@ -1554,7 +1575,7 @@ describe("SQLite backup fallback", () => {
           lastHeartbeat: new Date(),
         },
       ]);
-      mockPrisma.workerStatus.upsert = jest.fn().mockRejectedValue(new Error("reconcile boom"));
+      mockPrisma.orm.public.WorkerStatus.update = jest.fn().mockRejectedValue(new Error("reconcile boom"));
 
       // Sync 1 seeds the mirror (reconcile sees 0 rows first); sync 2's
       // reconcile finds the seeded row and hits the failing upsert.
@@ -1594,7 +1615,7 @@ describe("SQLite backup fallback", () => {
       const { resetSqliteStateForTests, ensureSqliteBackup } = await import("../sqlite");
       resetSqliteStateForTests();
       jest.clearAllMocks();
-      mockPrisma.workerStatus.upsert = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.orm.public.WorkerStatus.update = jest.fn().mockResolvedValue({ count: 1 });
       await ensureSqliteBackup();
     };
 
@@ -1687,19 +1708,18 @@ describe("SQLite backup fallback", () => {
       expect(summary!.failed).toBe(0);
 
       // Latest op wins: the second upsert replaces the first.
-      expect(mockPrisma.symbol.upsert).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.symbol.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { symbol: "RELIANCE" },
-          create: expect.objectContaining({ companyName: "Reliance Two" }),
-        }),
+      expect(mockPrisma.orm.public.Symbol.where).toHaveBeenCalledWith({ symbol: "RELIANCE" });
+      expect(mockPrisma.orm.public.Symbol.update).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.Symbol.update).toHaveBeenCalledWith(
+        expect.objectContaining({ companyName: "Reliance Two" }),
       );
-      expect(mockPrisma.corporateAction.createMany).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.corporateAction.createMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.arrayContaining([expect.objectContaining({ symbol: "TCS" })]),
-          skipDuplicates: true,
-        }),
+      expect(mockPrisma.orm.public.Symbol.create).toHaveBeenCalledWith(
+        expect.objectContaining({ symbol: "RELIANCE", companyName: "Reliance Two" }),
+      );
+      expect(mockPrisma.orm.public.CorporateAction.createAll).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.CorporateAction.createAll).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ symbol: "TCS" })]),
+        { onConflict: "skip" },
       );
 
       // Outbox fully drained + a sync-ledger row with the pushed count.
@@ -1725,8 +1745,8 @@ describe("SQLite backup fallback", () => {
       const summary = await pushSqliteToPrisma();
 
       expect(summary!.synced).toBe(2);
-      expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
-      const [sql, ...params] = mockPrisma.$executeRawUnsafe.mock.calls[0];
+      expect(mockPool.query).toHaveBeenCalledTimes(1);
+      const [sql, params] = mockPool.query.mock.calls[0];
       expect(typeof sql).toBe("string");
       expect(sql.toUpperCase()).toContain("INSERT INTO DAILY_PRICES");
       expect(sql.toUpperCase()).toContain("ON CONFLICT");
@@ -1754,7 +1774,7 @@ describe("SQLite backup fallback", () => {
       const summary = await pushSqliteToPrisma();
 
       expect(summary!.failed).toBe(0);
-      const [sql, ...params] = mockPrisma.$executeRawUnsafe.mock.calls[0];
+      const [sql, params] = mockPool.query.mock.calls[0];
       expect(sql.toUpperCase()).toContain('INSERT INTO "SWING_ANALYSIS_JOBS"');
       // Column order: id, status, payload, "generatedAt", "startedAt",
       // "completedAt", error, "stockCount", "analyzedCount" → params[8].
@@ -1783,8 +1803,8 @@ describe("SQLite backup fallback", () => {
 
       expect(summary!.failed).toBe(0);
       expect(summary!.synced).toBe(1);
-      expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
-      const [sql, ...params] = mockPrisma.$executeRawUnsafe.mock.calls[0];
+      expect(mockPool.query).toHaveBeenCalledTimes(1);
+      const [sql, params] = mockPool.query.mock.calls[0];
       expect(sql.toUpperCase()).toContain('INSERT INTO "SWING_ANALYSIS_JOBS"');
       // Column order: id, status, payload, "generatedAt", … → params[3] is the
       // generatedAt binding. Pre-fix null → 23502; the fallback binds created_at.
@@ -1803,12 +1823,10 @@ describe("SQLite backup fallback", () => {
       const summary = await pushSqliteToPrisma();
 
       expect(summary!.synced).toBe(1);
-      expect(mockPrisma.chartinkScreenerResult.createMany).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.chartinkScreenerResult.createMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.arrayContaining([expect.objectContaining({ id: "r-1", symbol: "RELIANCE" })]),
-          skipDuplicates: true,
-        }),
+      expect(mockPrisma.orm.public.ChartinkScreenerResult.createAll).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.ChartinkScreenerResult.createAll).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ id: "r-1", symbol: "RELIANCE" })]),
+        { onConflict: "skip" },
       );
       expect(outboxRows().length).toBe(0);
     });
@@ -1820,7 +1838,7 @@ describe("SQLite backup fallback", () => {
       fb.setCorporateActions([
         { symbol: "TCS", companyName: "TCS Ltd", actionType: "DIVIDEND", exDate: new Date("2026-08-20") },
       ]);
-      mockPrisma.corporateAction.createMany.mockRejectedValue(new Error("corp boom"));
+      mockPrisma.orm.public.CorporateAction.createAll.mockRejectedValue(new Error("corp boom"));
 
       const { pushSqliteToPrisma } = await import("../sqlite");
       const summary = await pushSqliteToPrisma();
@@ -1829,11 +1847,11 @@ describe("SQLite backup fallback", () => {
       expect(summary!.synced).toBe(1);
       expect(summary!.errors[0]).toContain("corporate_action");
       // symbols consumed + cleared; corporate_action retained for the next tick.
-      expect(mockPrisma.symbol.upsert).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.Symbol.update).toHaveBeenCalledTimes(1);
       expect(outboxRows().map((r) => r[0])).toEqual(["corporate_action"]);
 
       // Restore the default for later tests.
-      mockPrisma.corporateAction.createMany.mockResolvedValue({ count: 0 });
+      mockPrisma.orm.public.CorporateAction.createAll.mockResolvedValue([]);
     });
 
     it("drains op=delete rows to prisma deleteMany with parsed natural keys", async () => {
@@ -1851,11 +1869,10 @@ describe("SQLite backup fallback", () => {
       expect(summary!.synced).toBe(1);
       // The upsert row is dropped by latest-op-wins (the delete wins), so only
       // the deleteMany fires — with the parsed natural key.
-      expect(mockPrisma.symbol.upsert).not.toHaveBeenCalled();
-      expect(mockPrisma.symbol.deleteMany).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.symbol.deleteMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { symbol: "RELIANCE" } }),
-      );
+      expect(mockPrisma.orm.public.Symbol.update).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.Symbol.create).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.Symbol.deleteAll).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.Symbol.where).toHaveBeenCalledWith({ symbol: "RELIANCE" });
       expect(outboxRows().length).toBe(0);
     });
 
@@ -1870,13 +1887,15 @@ describe("SQLite backup fallback", () => {
       await resetAndInit();
       mockDbUtils.isPlanLimitBreakerOpen.mockReturnValue(true);
       expect(await pushSqliteToPrisma()).toBeNull();
-      expect(mockPrisma.symbol.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.Symbol.update).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.Symbol.create).not.toHaveBeenCalled();
 
       // Ready, breaker closed, but not the sqlite-sync leader → refuse too.
       mockDbUtils.isPlanLimitBreakerOpen.mockReturnValue(false);
       mockLeader.isLeader.mockResolvedValue(false);
       expect(await pushSqliteToPrisma()).toBeNull();
-      expect(mockPrisma.symbol.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.Symbol.update).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.Symbol.create).not.toHaveBeenCalled();
 
       // Restore defaults for later tests.
       mockLeader.isLeader.mockResolvedValue(true);
@@ -1891,7 +1910,7 @@ describe("SQLite backup fallback", () => {
       const { resetSqliteStateForTests, ensureSqliteBackup } = await import("../sqlite");
       resetSqliteStateForTests();
       jest.clearAllMocks();
-      mockPrisma.workerStatus.upsert = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.orm.public.WorkerStatus.update = jest.fn().mockResolvedValue({ count: 1 });
       await ensureSqliteBackup();
     };
 
@@ -2077,7 +2096,7 @@ describe("SQLite backup fallback", () => {
       const { resetSqliteStateForTests, ensureSqliteBackup } = await import("../sqlite");
       resetSqliteStateForTests();
       jest.clearAllMocks();
-      mockPrisma.workerStatus.upsert = jest.fn().mockResolvedValue({ count: 1 });
+      mockPrisma.orm.public.WorkerStatus.update = jest.fn().mockResolvedValue({ count: 1 });
       await ensureSqliteBackup();
     };
 
@@ -2206,7 +2225,7 @@ describe("SQLite backup fallback", () => {
       expect(summary!.ran).toBe(true);
       expect(summary!.synced).toBe(1);
       expect(summary!.failed).toBe(0);
-      expect(mockPrisma.symbol.upsert).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.Symbol.update).toHaveBeenCalledTimes(1);
       expect(outboxRows().length).toBe(0);
 
       // The sync_history ledger records trigger:"admin" and leaderGated:false.
@@ -2253,10 +2272,10 @@ describe("SQLite backup fallback", () => {
 
       // One lightweight liveness read is expected; recurring full hydration
       // would issue these collection reads and recreate the query spike.
-      expect(mockPrisma.cronJob.findFirst).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.dailyRecommendationRun.findMany).not.toHaveBeenCalled();
-      expect(mockPrisma.dailyRecommendationStock.findMany).not.toHaveBeenCalled();
-      expect(mockPrisma.recommendationTracker.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.CronJob.first).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.orm.public.DailyRecommendationRun.all).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.DailyRecommendationStock.all).not.toHaveBeenCalled();
+      expect(mockPrisma.orm.public.RecommendationTracker.all).not.toHaveBeenCalled();
     });
 
     it("pushSqliteToPrisma default opts (no opts) uses trigger 'probe' and leaderGate true", async () => {

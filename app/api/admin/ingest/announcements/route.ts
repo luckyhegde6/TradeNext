@@ -72,15 +72,13 @@ export async function POST() {
 
             if (isNaN(broadcastDateTime.getTime())) continue;
 
-            await prisma.corporateAnnouncement.create({
-                data: {
-                    symbol,
-                    companyName: companyName || "",
-                    subject: subject || "",
-                    details: details || "",
-                    broadcastDateTime,
-                    attachment: attachment || "",
-                },
+            await prisma.orm.public.CorporateAnnouncement.create({
+                symbol,
+                companyName: companyName || "",
+                subject: subject || "",
+                details: details || "",
+                broadcastDateTime,
+                attachment: attachment || "",
             });
             count++;
         }

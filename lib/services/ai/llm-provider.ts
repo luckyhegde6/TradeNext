@@ -8,11 +8,9 @@
  * Both use the agent SDK's OpenRouter client under the hood.
  */
 import { OpenRouter } from "@openrouter/agent";
-import { getDefaultConfig, type AIConfig } from "./config";
+import { getDefaultConfig, resolveAiEndpoint, type AIConfig } from "./config";
 import { noteAiUsage, type AiUsageInfo } from "./usageCapture";
 import logger from "@/lib/logger";
-
-const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 /**
  * Hard per-request timeout for directPrompt. The free-tier models
@@ -120,34 +118,42 @@ export async function directPrompt(
   timeoutMs?: number
 ): Promise<string> {
   const cfg = config || getDefaultConfig();
+  const endpoint = resolveAiEndpoint();
+  const apiKey = cfg.apiKey || endpoint.apiKey;
+  const isOpenRouter = endpoint.provider === "openrouter";
 
-  if (!cfg.apiKey) {
-    return "AI is not configured. Please set OPENROUTERKEY in your .env file.";
+  if (!apiKey) {
+    return "AI is not configured. Please set AI_API_KEY (or OPENROUTERKEY) in your environment.";
   }
 
   try {
-    const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
+    const response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.apiKey}`,
-        "HTTP-Referer": process.env.NEXT_PUBLIC_BASE_URL || "https://tradenext6.app",
-        "X-Title": "TradeNext AI",
+        Authorization: `Bearer ${apiKey}`,
+        // OpenRouter-specific attribution headers.
+        ...(isOpenRouter
+          ? {
+              "HTTP-Referer": process.env.NEXT_PUBLIC_BASE_URL || "https://tradenext6.app",
+              "X-Title": "TradeNext AI",
+            }
+          : {}),
       },
       body: JSON.stringify({
         model: cfg.model,
         messages: [{ role: "user", content: prompt }],
         temperature: cfg.temperature,
         max_tokens: cfg.maxTokens,
-        // OpenRouter: sticky routing + request grouping in the Sessions view.
-        ...(cfg.sessionId ? { session_id: cfg.sessionId.slice(0, 256) } : {}),
-        // Opt-in beta features — never sent unless explicitly configured.
-        ...(cfg.reasoning ? { reasoning: cfg.reasoning } : {}),
-        ...(cfg.serverTools?.length
+        // OpenRouter extensions only — other OpenAI-compatible endpoints may
+        // reject unknown fields.
+        ...(isOpenRouter && cfg.sessionId ? { session_id: cfg.sessionId.slice(0, 256) } : {}),
+        ...(isOpenRouter && cfg.reasoning ? { reasoning: cfg.reasoning } : {}),
+        ...(isOpenRouter && cfg.serverTools?.length
           ? { tools: cfg.serverTools.map((tool) => ({ type: `openrouter:${tool}` })) }
           : {}),
         ...(cfg.jsonMode ? { response_format: { type: "json_object" } } : {}),
-        ...(cfg.responseHealing ? { plugins: [{ id: "response-healing" }] } : {}),
+        ...(isOpenRouter && cfg.responseHealing ? { plugins: [{ id: "response-healing" }] } : {}),
       }),
       signal: AbortSignal.timeout(
         Math.max(1_000, timeoutMs ?? getPromptTimeoutMs()),

@@ -42,8 +42,8 @@ export interface HistoricalPriceSyncOptions {
   dryRun?: boolean;
   /** Hard stop: stop fetching new symbols after this many ms (background-cap guard). */
   maxDurationMs?: number;
-  /** Override the DB client (tests). */
-  db?: { $executeRawUnsafe: (sql: string, ...values: unknown[]) => Promise<unknown> };
+  /** Override the dynamic raw executor (tests). Default: dynamicRawQuery (@/lib/db-raw). */
+  executeRaw?: (sql: string, values: readonly unknown[]) => Promise<unknown>;
 }
 
 export interface HistoricalPriceSyncResult {
@@ -155,8 +155,8 @@ export async function resolveSyncScope(explicit: string[] | undefined, maxSymbol
 
 /**
  * Build a single multi-row upsert statement (8 params per bar) for
- * daily_prices. `$1..$8n` placeholders are PostgreSQL-native — safe for
- * prisma.$executeRawUnsafe with the pg driver adapter.
+ * daily_prices. `$1..$8n` placeholders are PostgreSQL-native and are bound
+ * as values by dynamicRawQuery (@/lib/db-raw).
  */
 export function buildUpsertSql(bars: SecurityWiseHistoricalBar[]): { sql: string; values: unknown[] } {
   const rows: string[] = [];
@@ -211,7 +211,7 @@ export async function syncHistoricalPrices(options: HistoricalPriceSyncOptions =
   }
 
   logger.info({ msg: "Historical price sync starting", symbols: scope.length, from, to, dryRun, series });
-  const db = options.db ?? (await import("@/lib/prisma")).default;
+  const runRaw = options.executeRaw ?? (await import("@/lib/db-raw")).dynamicRawQuery;
 
   let fetchedSymbols = 0;
   let barsFetched = 0;
@@ -257,7 +257,7 @@ export async function syncHistoricalPrices(options: HistoricalPriceSyncOptions =
         for (let j = 0; j < bars.length; j += UPSERT_CHUNK_SIZE) {
           const chunk = bars.slice(j, j + UPSERT_CHUNK_SIZE);
           const { sql, values } = buildUpsertSql(chunk);
-          await db.$executeRawUnsafe(sql, ...values);
+          await runRaw(sql, values);
         }
       }
       barsWritten += dryRun ? 0 : bars.length;

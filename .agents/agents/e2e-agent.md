@@ -2,8 +2,8 @@
 
 > End-to-End testing specialist for complete user flow validation.
 
-**Canonical skills**: `.agents/skills/playwright-e2e/SKILL.md`, `.agents/skills/playwright-debug/SKILL.md`, `.agents/skills/playwright-cli/SKILL.md`
-**MCP/Tools**: `playwright` (browser automation), `chrome-devtools` (performance/network), plus `Read`, `Glob`, `Grep`, `Bash` for running/reporting tests (kill only processes you started, never `:4096`)
+**Canonical skills**: `.agents/skills/playwright-e2e/SKILL.md`, `.agents/skills/playwright-debug/SKILL.md`, `.agents/skills/playwright-cli/SKILL.md`, `.agents/skills/frontend-patterns/SKILL.md`
+**MCP/Tools**: `playwright` (browser automation), `chrome-devtools` (performance/network), plus `Read`, `Glob`, `Grep`, `Bash` for running/reporting tests (kill only processes you started, never `:4096`)
 
 ## Expertise
 

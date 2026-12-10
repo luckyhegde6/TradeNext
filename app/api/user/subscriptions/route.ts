@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -18,13 +18,11 @@ export async function GET() {
 
     const userId = Number(session.user.id);
 
-    const subscriptions = await prisma.recommendationSubscription.findMany({
-      where: { userId },
-      include: {
-        recommendation: true,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const subscriptions = await db8.orm.public.RecommendationSubscription
+      .where({ userId })
+      .include("recommendation")
+      .orderBy((s) => s.createdAt.desc())
+      .all();
 
     return NextResponse.json({ subscriptions });
   } catch (error) {
@@ -44,19 +42,17 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { recommendationId } = subscriptionSchema.parse(body);
 
-    const existing = await prisma.recommendationSubscription.findFirst({
-      where: { userId, recommendationId },
-    });
+    const existing = await db8.orm.public.RecommendationSubscription
+      .where({ userId, recommendationId })
+      .first();
 
     if (existing) {
       return NextResponse.json({ error: "Already subscribed" }, { status: 400 });
     }
 
-    const subscription = await prisma.recommendationSubscription.create({
-      data: {
-        userId,
-        recommendationId,
-      },
+    const subscription = await db8.orm.public.RecommendationSubscription.create({
+      userId,
+      recommendationId,
     });
 
     return NextResponse.json(subscription, { status: 201 });
@@ -80,9 +76,9 @@ export async function DELETE(req: Request) {
     const body = await req.json();
     const { recommendationId } = subscriptionSchema.parse(body);
 
-    await prisma.recommendationSubscription.deleteMany({
-      where: { userId, recommendationId },
-    });
+    await db8.orm.public.RecommendationSubscription
+      .where({ userId, recommendationId })
+      .deleteAll();
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/prisma';
+import { db8 } from '@/lib/prisma';
 
 export interface FScoreBreakdown {
   score: number;
@@ -171,11 +171,11 @@ export async function getFinancialScore(symbol: string): Promise<FScoreBreakdown
   try {
     const upperSymbol = symbol.toUpperCase();
 
-    const fundamentals = await prisma.fundamental.findMany({
-      where: { ticker: upperSymbol },
-      orderBy: { asOf: 'desc' },
-      take: 2
-    });
+    const fundamentals = await db8.orm.public.Fundamental
+      .where({ ticker: upperSymbol })
+      .orderBy((r) => r.asOf.desc())
+      .limit(2)
+      .all();
 
     if (fundamentals.length === 0) {
       return null;
@@ -254,50 +254,38 @@ export async function getFinancialScore(symbol: string): Promise<FScoreBreakdown
 
     const breakdown = calculateFScore(data);
 
-    await prisma.financialScore.upsert({
-      where: {
-        symbol_periodType_asOf: {
-          symbol: upperSymbol,
-          periodType: current.periodType || 'annual',
-          asOf: current.asOf
-        }
-      },
-      update: {
-        fScore: breakdown.score,
-        roa: roa ? Math.round(roa * 100) / 100 : null,
-        roaChange: roaChange ? Math.round(roaChange * 100) / 100 : null,
-        cfo: cfo ? Math.round(cfo * 100) / 100 : null,
-        cfoVsNi: cfoVsNi ? Math.round(cfoVsNi * 100) / 100 : null,
-        currentRatio: currentRatio ? Math.round(currentRatio * 100) / 100 : null,
-        currentRatioChg: currentRatioChg ? Math.round(currentRatioChg * 100) / 100 : null,
-        leverage: leverage ? Math.round(leverage * 100) / 100 : null,
-        leverageChange: leverageChange ? Math.round(leverageChange * 100) / 100 : null,
-        sharesChange: sharesChange ? Math.round(sharesChange * 100) / 100 : null,
-        grossMargin: grossMargin ? Math.round(grossMargin * 100) / 100 : null,
-        marginChange: marginChange ? Math.round(marginChange * 100) / 100 : null,
-        assetTurnover: assetTurnover ? Math.round(assetTurnover * 100) / 100 : null,
-        turnoverChange: turnoverChange ? Math.round(turnoverChange * 100) / 100 : null,
-      },
-      create: {
+    const scoreFields = {
+      fScore: breakdown.score,
+      roa: roa ? String(Math.round(roa * 100) / 100) : null,
+      roaChange: roaChange ? String(Math.round(roaChange * 100) / 100) : null,
+      cfo: cfo ? String(Math.round(cfo * 100) / 100) : null,
+      cfoVsNi: cfoVsNi ? String(Math.round(cfoVsNi * 100) / 100) : null,
+      currentRatio: currentRatio ? String(Math.round(currentRatio * 100) / 100) : null,
+      currentRatioChg: currentRatioChg ? String(Math.round(currentRatioChg * 100) / 100) : null,
+      leverage: leverage ? String(Math.round(leverage * 100) / 100) : null,
+      leverageChange: leverageChange ? String(Math.round(leverageChange * 100) / 100) : null,
+      sharesChange: sharesChange ? String(Math.round(sharesChange * 100) / 100) : null,
+      grossMargin: grossMargin ? String(Math.round(grossMargin * 100) / 100) : null,
+      marginChange: marginChange ? String(Math.round(marginChange * 100) / 100) : null,
+      assetTurnover: assetTurnover ? String(Math.round(assetTurnover * 100) / 100) : null,
+      turnoverChange: turnoverChange ? String(Math.round(turnoverChange * 100) / 100) : null,
+    };
+
+    const existing = await db8.orm.public.FinancialScore.first({
+      symbol: upperSymbol,
+      periodType: current.periodType || 'annual',
+      asOf: current.asOf,
+    });
+    if (existing) {
+      await db8.orm.public.FinancialScore.where({ id: existing.id }).update(scoreFields);
+    } else {
+      await db8.orm.public.FinancialScore.create({
         symbol: upperSymbol,
         periodType: current.periodType || 'annual',
         asOf: current.asOf,
-        fScore: breakdown.score,
-        roa: roa ? Math.round(roa * 100) / 100 : null,
-        roaChange: roaChange ? Math.round(roaChange * 100) / 100 : null,
-        cfo: cfo ? Math.round(cfo * 100) / 100 : null,
-        cfoVsNi: cfoVsNi ? Math.round(cfoVsNi * 100) / 100 : null,
-        currentRatio: currentRatio ? Math.round(currentRatio * 100) / 100 : null,
-        currentRatioChg: currentRatioChg ? Math.round(currentRatioChg * 100) / 100 : null,
-        leverage: leverage ? Math.round(leverage * 100) / 100 : null,
-        leverageChange: leverageChange ? Math.round(leverageChange * 100) / 100 : null,
-        sharesChange: sharesChange ? Math.round(sharesChange * 100) / 100 : null,
-        grossMargin: grossMargin ? Math.round(grossMargin * 100) / 100 : null,
-        marginChange: marginChange ? Math.round(marginChange * 100) / 100 : null,
-        assetTurnover: assetTurnover ? Math.round(assetTurnover * 100) / 100 : null,
-        turnoverChange: turnoverChange ? Math.round(turnoverChange * 100) / 100 : null,
-      }
-    });
+        ...scoreFields,
+      });
+    }
 
     return breakdown;
   } catch (error) {

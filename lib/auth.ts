@@ -2,7 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { headers } from "next/headers";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { authConfig } from "./auth.config";
 import { createAuditLog } from "./audit";
 import { createUserSession, invalidateSession } from "./services/sessionService";
@@ -97,9 +97,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         try {
-          const user = await prisma.user.findUnique({
-            where: { email },
-          });
+          const user = await db8.orm.public.User.first({ email });
 
           if (!user || !user.password) {
             logger.warn({ msg: "Auth: User not found", email });

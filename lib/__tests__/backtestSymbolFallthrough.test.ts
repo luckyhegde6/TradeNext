@@ -10,13 +10,16 @@ import logger from "@/lib/logger";
 // Route-level harness — mock the DB, auth, the data chain and the engine so
 // the tests exercise ONLY the softened symbol-presence gate (= symbolSource
 // derivation, no 404) and the barCount guard.
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    symbol: { findUnique: jest.fn() },
-    backtestRun: { create: jest.fn() },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  return {
+    __esModule: true,
+    default: makePrisma8Mock({
+      symbol: { findUnique: jest.fn() },
+      backtestRun: { create: jest.fn() },
+    }),
+  };
+});
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/screener/backtest-engine", () => ({ runBacktest: jest.fn() }));
 jest.mock("@/lib/services/backtestDataService", () => ({ getBacktestData: jest.fn() }));

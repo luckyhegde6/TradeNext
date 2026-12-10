@@ -19,6 +19,7 @@
 
 import type { Database } from "sql.js";
 import prisma from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 
 export type OutboxRow = { rowId: string; op: "upsert" | "delete" };
 
@@ -65,24 +66,26 @@ async function pushSymbols(db: Database, rows: OutboxRow[]): Promise<number> {
   let applied = 0;
   for (const r of rows) {
     if (r.op === "delete") {
-      await prisma.symbol.deleteMany({ where: { symbol: r.rowId } });
+      await prisma.orm.public.Symbol.where({ symbol: r.rowId }).deleteAll();
       applied++;
       continue;
     }
     const m = mirror.get(r.rowId);
     if (!m) continue; // no longer in the mirror — treat as applied
     const s = (v: unknown): string | null => (v == null ? null : String(v));
+    const d = (v: unknown): Date | null => (v == null ? null : new Date(String(v)));
     const data = {
       companyName: s(m.company_name) ?? "",
       series: s(m.series),
       industry: s(m.industry),
       isActive: Number(sv(m.is_active) ?? 0) !== 0,
-      lastPrice: sv(m.last_price) as number | null,
-      lastUpdated: s(m.last_updated),
-      createdAt: String(m.created_at),
-      updatedAt: String(m.updated_at),
+      lastPrice: s(m.last_price),
+      lastUpdated: d(m.last_updated),
+      createdAt: new Date(String(m.created_at)),
+      updatedAt: new Date(String(m.updated_at)),
     };
-    await prisma.symbol.upsert({ where: { symbol: r.rowId }, create: { symbol: r.rowId, ...data }, update: data });
+    const updated = await prisma.orm.public.Symbol.where({ symbol: r.rowId }).update(data);
+    if (!updated) await prisma.orm.public.Symbol.create({ symbol: r.rowId, ...data });
     applied++;
   }
   return applied;
@@ -129,7 +132,7 @@ async function pushDailyPrice(db: Database, rows: OutboxRow[]): Promise<number> 
     for (const p of chunk) {
       params.push(p.ticker, p.tradeDate, p.open, p.high, p.low, p.close, p.volume, p.vwap);
     }
-    await prisma.$executeRawUnsafe(
+    await dynamicRawQuery(
       `INSERT INTO daily_prices (ticker, "tradeDate", open, high, low, close, volume, vwap)
        VALUES ${placeholders}
        ON CONFLICT (ticker, "tradeDate") DO UPDATE SET
@@ -139,7 +142,7 @@ async function pushDailyPrice(db: Database, rows: OutboxRow[]): Promise<number> 
          close = EXCLUDED.close,
          volume = EXCLUDED.volume,
          vwap = EXCLUDED.vwap`,
-      ...params,
+      params,
     );
   }
   // Deletes (rare) are applied individually — a compound WHERE over the whole
@@ -152,7 +155,7 @@ async function pushDailyPrice(db: Database, rows: OutboxRow[]): Promise<number> 
     } catch {
       continue;
     }
-    await prisma.dailyPrice.deleteMany({ where: { ticker: key[0], tradeDate: key[1] } });
+    await prisma.orm.public.DailyPrice.where({ ticker: key[0], tradeDate: new Date(key[1]) }).deleteAll();
   }
   return pushes.length + rows.filter((r) => r.op === "delete").length;
 }
@@ -163,6 +166,7 @@ async function pushCorporateActions(db: Database, rows: OutboxRow[]): Promise<nu
   let applied = 0;
   const outbox = rows.filter((r) => r.op === "upsert");
   const data: Array<Record<string, unknown>> = [];
+  const d = (v: unknown): Date | null => (v == null ? null : new Date(String(v)));
   for (const r of outbox) {
     const m = mirror.get(r.rowId);
     if (!m) continue;
@@ -172,9 +176,9 @@ async function pushCorporateActions(db: Database, rows: OutboxRow[]): Promise<nu
       series: sv(m.series),
       subject: sv(m.subject),
       actionType: (sv(m.action_type) as string) ?? "OTHER",
-      exDate: sv(m.ex_date),
-      recordDate: sv(m.record_date),
-      effectiveDate: sv(m.effective_date),
+      exDate: d(m.ex_date),
+      recordDate: d(m.record_date),
+      effectiveDate: d(m.effective_date),
       faceValue: sv(m.face_value) as number | null,
       oldFV: sv(m.old_fv) as number | null,
       newFV: sv(m.new_fv) as number | null,
@@ -182,16 +186,16 @@ async function pushCorporateActions(db: Database, rows: OutboxRow[]): Promise<nu
       dividendPerShare: sv(m.dividend_per_share) as number | null,
       dividendYield: sv(m.dividend_yield) as number | null,
       isin: sv(m.isin),
-      bookClosureStartDate: sv(m.book_closure_start_date),
-      bookClosureEndDate: sv(m.book_closure_end_date),
-      announcementDate: sv(m.announcement_date),
+      bookClosureStartDate: d(m.book_closure_start_date),
+      bookClosureEndDate: d(m.book_closure_end_date),
+      announcementDate: d(m.announcement_date),
       source: (sv(m.source) as string) ?? "nse",
-      createdAt: sv(m.created_at) as string,
-      updatedAt: sv(m.updated_at) as string,
+      createdAt: new Date(String(m.created_at)),
+      updatedAt: new Date(String(m.updated_at)),
     });
   }
   for (let i = 0; i < data.length; i += CHUNK) {
-    await prisma.corporateAction.createMany({ data: data.slice(i, i + CHUNK) as never, skipDuplicates: true });
+    await prisma.orm.public.CorporateAction.createAll(data.slice(i, i + CHUNK) as never, { onConflict: "skip" });
   }
   applied += data.length;
   for (const r of rows) {
@@ -202,7 +206,9 @@ async function pushCorporateActions(db: Database, rows: OutboxRow[]): Promise<nu
     } catch {
       continue;
     }
-    await prisma.corporateAction.deleteMany({ where: { symbol: key[0], actionType: key[1], exDate: key[2] } });
+    await prisma.orm.public.CorporateAction
+      .where({ symbol: key[0], actionType: key[1], exDate: d(key[2]) })
+      .deleteAll();
   }
   applied += rows.filter((r) => r.op === "delete").length;
   return applied;
@@ -232,20 +238,20 @@ async function pushChartinkResults(db: Database, rows: OutboxRow[]): Promise<num
       bsecode: sv(m.bsecode),
       close: sv(m.close) as number | null,
       changePercent: sv(m.change_percent) as number | null,
-      conditionFlag: sv(m.condition_flag) as string | null,
+      conditionFlag: sv(m.condition_flag) != null ? Number(sv(m.condition_flag)) : null,
       volume: sv(m.volume) as number | null,
       raw: m.raw != null ? String(m.raw) : null,
-      capturedAt: sv(m.captured_at) as string,
-      expiresAt: sv(m.expires_at) as string,
+      capturedAt: new Date(String(m.captured_at)),
+      expiresAt: new Date(String(m.expires_at)),
     });
   }
   for (let i = 0; i < data.length; i += CHUNK) {
-    await prisma.chartinkScreenerResult.createMany({ data: data.slice(i, i + CHUNK) as never, skipDuplicates: true });
+    await prisma.orm.public.ChartinkScreenerResult.createAll(data.slice(i, i + CHUNK) as never, { onConflict: "skip" });
   }
   applied += data.length;
   for (const r of rows) {
     if (r.op !== "delete") continue;
-    await prisma.chartinkScreenerResult.deleteMany({ where: { id: r.rowId } });
+    await prisma.orm.public.ChartinkScreenerResult.where({ id: r.rowId }).deleteAll();
     applied++;
   }
   return applied;
@@ -356,10 +362,10 @@ async function pushByIdUpsert(
           return `(${vals})`;
         })
         .join(", ");
-      await prisma.$executeRawUnsafe(
+      await dynamicRawQuery(
         `INSERT INTO "${prismaTable}" (${colSql}) VALUES ${placeholders}
          ON CONFLICT (id) DO UPDATE SET ${setSql}`,
-        ...chunk.flatMap((u) => u.data),
+        chunk.flatMap((u) => u.data),
       );
       applied += chunk.length;
     }
@@ -368,7 +374,7 @@ async function pushByIdUpsert(
     // $1 with no cast: PrismaPg infers the param type from the column, so the
     // same sink serves Int ids (admin_announcements) and String cuid ids
     // (Alert / Transaction).
-    await prisma.$executeRawUnsafe(`DELETE FROM "${prismaTable}" WHERE id = $1`, id);
+    await dynamicRawQuery(`DELETE FROM "${prismaTable}" WHERE id = $1`, [id]);
     applied++;
   }
   return applied;

@@ -1,10 +1,10 @@
 // lib/market-cache.ts - Smart caching service for NSE data
-import prisma, { withAccelerateCache } from "@/lib/prisma";
+import prisma from "@/lib/prisma";
 import { isMarketOpen, getMillisecondsUntilNextMarketOpen, getRecommendedTTL } from "@/lib/market-hours";
 import logger from "@/lib/logger";
 import cache from "@/lib/cache";
 import { isNseCooldownActive, NseRateLimitedError } from "@/lib/services/nseRateGuard";
-import { isPlanLimitBreakerOpen } from "@/lib/db-utils";
+import { isPlanLimitBreakerOpen, isBenignUniqueConflict } from "@/lib/db-utils";
 import { getSqliteFallback } from "@/lib/sqlite";
 
 export type DataType = 
@@ -155,14 +155,12 @@ export async function getOrFetchNseData<T>(
     }
 
     // 2) Persistent DB cache (edge-cached: hot market reads, 5 min TTL) — skipped when breaker open (zero Prisma ops, SQLITE already checked above)
-    let cached: Awaited<ReturnType<typeof prisma.marketCache.findUnique>> | null = null;
+    let cached: { data: unknown; lastSyncedAt: Date; nextSyncAt: Date | null } | null = null;
     let lastSyncedAt: Date | null = null;
     let nextSyncAt: Date | null = null;
     let shouldRefresh = true;
     if (!isPlanLimitBreakerOpen()) {
-      cached = await prisma.marketCache.findUnique(withAccelerateCache({ ttl: 300, swr: 60 })({
-        where: { cacheKey }
-      }));
+      cached = await prisma.orm.public.MarketCache.first({ cacheKey });
       lastSyncedAt = cached?.lastSyncedAt || null;
       nextSyncAt = cached?.nextSyncAt || null;
       shouldRefresh = needsCacheRefresh(lastSyncedAt, nextSyncAt, marketOpen);
@@ -238,40 +236,49 @@ export async function getOrFetchNseData<T>(
       }
 
       // Upsert the cache (Prisma path, breaker closed)
-      const updatedCache = await prisma.marketCache.upsert({
-        where: { cacheKey },
-        create: {
-          cacheKey,
-          dataType,
-          indexName: indexName || null,
-          data: nseData as any,
-          recordCount: Array.isArray(nseData) ? nseData.length : 1,
-          nseLastModified: nseLastModified || null,
-          lastSyncedAt: new Date(),
-          nextSyncAt: nextSync,
-          marketStatus: marketOpen ? "open" : "closed",
-          syncStatus: "idle"
-        },
-        update: {
-          data: nseData as any,
-          recordCount: Array.isArray(nseData) ? nseData.length : 1,
-          nseLastModified: nseLastModified || undefined,
-          lastSyncedAt: new Date(),
-          nextSyncAt: nextSync,
-          marketStatus: marketOpen ? "open" : "closed",
-          syncStatus: "idle",
-          syncError: null
+      // shortcut: read-then-write, upgrade once conflictOn types non-PK unique constraints
+      const cachePayload = {
+        data: nseData as any,
+        recordCount: Array.isArray(nseData) ? nseData.length : 1,
+        lastSyncedAt: new Date(),
+        nextSyncAt: nextSync,
+        marketStatus: marketOpen ? "open" : "closed",
+        syncStatus: "idle",
+      };
+      const cacheCreate = {
+        cacheKey,
+        dataType,
+        indexName: indexName || null,
+        nseLastModified: nseLastModified || null,
+        ...cachePayload,
+      };
+      const cacheUpdate = {
+        ...cachePayload,
+        nseLastModified: nseLastModified || undefined,
+        syncError: null,
+      };
+      const writeCache = async () => {
+        const existing = cached ?? (await prisma.orm.public.MarketCache.first({ cacheKey }));
+        if (existing) return prisma.orm.public.MarketCache.where({ cacheKey }).update(cacheUpdate);
+        try {
+          return await prisma.orm.public.MarketCache.create(cacheCreate);
+        } catch (e) {
+          // A concurrent request inserted the same cacheKey first.
+          if (!isBenignUniqueConflict(e)) throw e;
+          return prisma.orm.public.MarketCache.where({ cacheKey }).update(cacheUpdate);
         }
-      });
+      };
+      const updatedCache = await writeCache();
+      const syncedAt = updatedCache?.lastSyncedAt ?? cachePayload.lastSyncedAt;
 
       // Sync fresh data into memory too
-      cache.set(memKey, { data: nseData as T, lastSyncedAt: updatedCache.lastSyncedAt }, memTtl);
+      cache.set(memKey, { data: nseData as T, lastSyncedAt: syncedAt }, memTtl);
 
       return {
         data: nseData as T,
         source: "nse",
         needsRefresh: false,
-        lastSyncedAt: updatedCache.lastSyncedAt
+        lastSyncedAt: syncedAt
       };
     } catch (nseError) {
       if (nseError instanceof NseRateLimitedError) {
@@ -345,40 +352,50 @@ export async function forceRefreshCache<T>(
   const nseData = await fetchFromNse();
   const nextSync = calculateNextSync(marketOpen, 300, 3600);
 
-  const updatedCache = await prisma.marketCache.upsert({
-    where: { cacheKey },
-    create: {
-      cacheKey,
-      dataType,
-      indexName: indexName || null,
-      data: nseData as any,
-      recordCount: Array.isArray(nseData) ? nseData.length : 1,
-      nseLastModified: nseLastModified || null,
-      lastSyncedAt: new Date(),
-      nextSyncAt: nextSync,
-      marketStatus: marketOpen ? "open" : "closed",
-      syncStatus: "idle"
-    },
-    update: {
-      data: nseData as any,
-      recordCount: Array.isArray(nseData) ? nseData.length : 1,
-      nseLastModified: nseLastModified || undefined,
-      lastSyncedAt: new Date(),
-      nextSyncAt: nextSync,
-      marketStatus: marketOpen ? "open" : "closed",
-      syncStatus: "idle",
-      syncError: null
+  // shortcut: read-then-write, upgrade once conflictOn types non-PK unique constraints
+  const cachePayload = {
+    data: nseData as any,
+    recordCount: Array.isArray(nseData) ? nseData.length : 1,
+    lastSyncedAt: new Date(),
+    nextSyncAt: nextSync,
+    marketStatus: marketOpen ? "open" : "closed",
+    syncStatus: "idle",
+  };
+  const cacheCreate = {
+    cacheKey,
+    dataType,
+    indexName: indexName || null,
+    nseLastModified: nseLastModified || null,
+    ...cachePayload,
+  };
+  const cacheUpdate = {
+    ...cachePayload,
+    nseLastModified: nseLastModified || undefined,
+    syncError: null,
+  };
+  const existing = await prisma.orm.public.MarketCache.first({ cacheKey });
+  let updatedCache;
+  if (existing) {
+    updatedCache = await prisma.orm.public.MarketCache.where({ cacheKey }).update(cacheUpdate);
+  } else {
+    try {
+      updatedCache = await prisma.orm.public.MarketCache.create(cacheCreate);
+    } catch (e) {
+      // A concurrent request inserted the same cacheKey first.
+      if (!isBenignUniqueConflict(e)) throw e;
+      updatedCache = await prisma.orm.public.MarketCache.where({ cacheKey }).update(cacheUpdate);
     }
-  });
+  }
+  const syncedAt = updatedCache?.lastSyncedAt ?? cachePayload.lastSyncedAt;
 
   // Sync fresh data into memory too
-  cache.set(memKey, { data: nseData as T, lastSyncedAt: updatedCache.lastSyncedAt }, memTtl);
+  cache.set(memKey, { data: nseData as T, lastSyncedAt: syncedAt }, memTtl);
 
   return {
     data: nseData as T,
     source: "nse",
     needsRefresh: false,
-    lastSyncedAt: updatedCache.lastSyncedAt
+    lastSyncedAt: syncedAt
   };
 }
 
@@ -386,12 +403,12 @@ export async function forceRefreshCache<T>(
  * Get cache status for monitoring
  */
 export async function getCacheStatus(dataType?: DataType): Promise<any> {
-  const where = dataType ? { dataType } : {};
-  
-  const caches = await prisma.marketCache.findMany({
-    where,
-    orderBy: { lastSyncedAt: "desc" }
-  });
+  let query = prisma.orm.public.MarketCache;
+  if (dataType) query = query.where({ dataType });
+
+  const caches = await query
+    .orderBy((c) => c.lastSyncedAt.desc())
+    .all();
   
   return caches.map(c => ({
     cacheKey: c.cacheKey,
@@ -411,28 +428,28 @@ export async function getCacheStatus(dataType?: DataType): Promise<any> {
  */
 export async function clearCache(cacheKey?: string, dataType?: DataType): Promise<number> {
   if (cacheKey) {
-    await prisma.marketCache.delete({ where: { cacheKey } });
+    await prisma.orm.public.MarketCache.where({ cacheKey }).delete();
     cache.del(`mc:${cacheKey}`);
     return 1;
   }
 
   if (dataType) {
-    const result = await prisma.marketCache.deleteMany({ where: { dataType } });
+    const removed = await prisma.orm.public.MarketCache.where({ dataType }).deleteAndCount();
     // Clear any memory entries for this data type
     for (const key of cache.keys()) {
       if (key.startsWith(`mc:${dataType}_`)) {
         cache.del(key);
       }
     }
-    return result.count;
+    return removed;
   }
 
   // Clear all
-  const result = await prisma.marketCache.deleteMany({});
+  const removed = await prisma.orm.public.MarketCache.where({}).deleteAndCount();
   for (const key of cache.keys()) {
     if (key.startsWith("mc:")) {
       cache.del(key);
     }
   }
-  return result.count;
+  return removed;
 }

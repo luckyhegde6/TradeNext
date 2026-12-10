@@ -28,10 +28,16 @@ export async function GET(req: Request) {
 
     // Fetch portfolio data & transactions
     const portfolio = await getPortfolioData(userId);
-    const rawTxs = await prisma.transaction.findMany({
-      where: { portfolio: { userId } },
-      orderBy: { tradeDate: "desc" },
-    });
+    const userPortfolios = await prisma.orm.public.Portfolio
+      .where({ userId })
+      .select('id')
+      .all();
+    const rawTxs = userPortfolios.length > 0
+      ? await prisma.orm.public.Transaction
+        .where((t) => t.portfolioId.in(userPortfolios.map((p) => p.id)))
+        .orderBy((t) => t.tradeDate.desc())
+        .all()
+      : [];
 
     // Normalize Prisma Decimal/Date types
     const transactions = rawTxs.map((t) => ({

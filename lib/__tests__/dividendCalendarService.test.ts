@@ -26,12 +26,47 @@ jest.mock("@/lib/logger", () => {
 });
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
-    corporateAction: { findMany: jest.fn() },
-    $queryRaw: jest.fn(),
-    portfolio: { findMany: jest.fn() },
+  const corporateAll = jest.fn();
+  const corporateLimit = jest.fn(() => ({ all: corporateAll }));
+  const corporateSelect = jest.fn(() => ({ limit: corporateLimit, all: corporateAll }));
+  const corporateOrderBy = jest.fn(() => ({ select: corporateSelect }));
+  const corporateWhere: jest.Mock = jest.fn();
+  corporateWhere.mockReturnValue({ where: corporateWhere, orderBy: corporateOrderBy });
+  const portfolioAll = jest.fn();
+  const portfolioInclude = jest.fn(() => ({ all: portfolioAll }));
+  const portfolioWhere = jest.fn(() => ({ include: portfolioInclude }));
+  const dailyPriceAll = jest.fn();
+  const dailyPriceSelect = jest.fn(() => ({ all: dailyPriceAll }));
+  const dailyPriceDistinctOn = jest.fn(() => ({ select: dailyPriceSelect }));
+  const dailyPriceOrderBy = jest.fn(() => ({ distinctOn: dailyPriceDistinctOn }));
+  const dailyPriceWhere = jest.fn(() => ({ orderBy: dailyPriceOrderBy }));
+  return {
+    __esModule: true,
+    db8: {
+      orm: {
+        public: {
+          CorporateAction: { where: corporateWhere },
+          Portfolio: { where: portfolioWhere },
+          DailyPrice: { where: dailyPriceWhere },
+        },
+      },
+    },
+    __mocks: {
+      corporateWhere,
+      corporateOrderBy,
+      corporateSelect,
+      corporateLimit,
+      corporateAll,
+      portfolioWhere,
+      portfolioInclude,
+      portfolioAll,
+      dailyPriceWhere,
+      dailyPriceOrderBy,
+      dailyPriceDistinctOn,
+      dailyPriceSelect,
+      dailyPriceAll,
+    },
   };
-  return { __esModule: true, default: mock };
 });
 
 // ─── Imports ──────────────────────────────────────────────────────────────
@@ -44,10 +79,20 @@ import {
 } from "@/lib/services/dividendCalendarService";
 
 
-const prisma = require("@/lib/prisma").default as {
-  corporateAction: { findMany: jest.Mock };
-  $queryRaw: jest.Mock;
-  portfolio: { findMany: jest.Mock };
+const mocks = require("@/lib/prisma").__mocks as {
+  corporateWhere: jest.Mock;
+  corporateOrderBy: jest.Mock;
+  corporateSelect: jest.Mock;
+  corporateLimit: jest.Mock;
+  corporateAll: jest.Mock;
+  portfolioWhere: jest.Mock;
+  portfolioInclude: jest.Mock;
+  portfolioAll: jest.Mock;
+  dailyPriceWhere: jest.Mock;
+  dailyPriceOrderBy: jest.Mock;
+  dailyPriceDistinctOn: jest.Mock;
+  dailyPriceSelect: jest.Mock;
+  dailyPriceAll: jest.Mock;
 };
 
 /* ─── Helpers ─── */
@@ -201,18 +246,23 @@ describe("getUpcomingDividends", () => {
   });
 
   it("fetches dividends with exDate >= today and enriches with latest prices", async () => {
-    prisma.corporateAction.findMany.mockResolvedValue([
+    mocks.corporateAll.mockResolvedValue([
       prismaRow({ symbol: "RELIANCE", dividendPerShare: 12 }),
     ]);
-    prisma.$queryRaw.mockResolvedValue([{ ticker: "RELIANCE", close: 2500 }]);
+    mocks.dailyPriceAll.mockResolvedValue([{ ticker: "RELIANCE", close: 2500 }]);
 
     const result = await getUpcomingDividends(10);
 
     // Queried against corporateAction with a gte = today (start of UTC day)
-    const findArgs = prisma.corporateAction.findMany.mock.calls[0][0];
-    expect(findArgs.where.actionType).toBe("DIVIDEND");
-    expect(findArgs.where.exDate.gte).toBeInstanceOf(Date);
-    expect(findArgs.take).toBe(10);
+    expect(mocks.corporateWhere).toHaveBeenCalledWith({ actionType: "DIVIDEND" });
+    const rangeField = {
+      exDate: { gte: jest.fn((v: Date) => v), lte: jest.fn((v: Date) => v) },
+    };
+    mocks.corporateWhere.mock.calls[1][0](rangeField);
+    mocks.corporateWhere.mock.calls[2][0](rangeField);
+    expect(rangeField.exDate.gte).toHaveBeenCalledWith(expect.any(Date));
+    expect(rangeField.exDate.lte).toHaveBeenCalledWith(expect.any(Date));
+    expect(mocks.corporateLimit).toHaveBeenCalledWith(10);
 
     expect(result).toHaveLength(1);
     expect(result[0].currentPrice).toBe(2500);
@@ -221,10 +271,10 @@ describe("getUpcomingDividends", () => {
   });
 
   it("keeps stored yield when no price available", async () => {
-    prisma.corporateAction.findMany.mockResolvedValue([
+    mocks.corporateAll.mockResolvedValue([
       prismaRow({ symbol: "RELIANCE", dividendPerShare: 12, dividendYield: 5 }),
     ]);
-    prisma.$queryRaw.mockResolvedValue([]); // no prices in DB
+    mocks.dailyPriceAll.mockResolvedValue([]); // no prices in DB
 
     const result = await getUpcomingDividends(10);
 
@@ -233,7 +283,7 @@ describe("getUpcomingDividends", () => {
   });
 
   it("returns [] on prisma error (safe default)", async () => {
-    prisma.corporateAction.findMany.mockRejectedValue(new Error("db down"));
+    mocks.corporateAll.mockRejectedValue(new Error("db down"));
 
     const result = await getUpcomingDividends(10);
 
@@ -251,12 +301,12 @@ describe("getUpcomingDividendSummary", () => {
   it("computes the summary from the upcoming list (today → end of next year)", async () => {
     // Two upcoming dividends, 30 and 60 days out — BOTH inside the window and
     // `exDate >= now`, so both count (unlike the month-scoped bug).
-    prisma.corporateAction.findMany.mockResolvedValue([
+    mocks.corporateAll.mockResolvedValue([
       prismaRow({ id: 1, symbol: "AAA", dividendPerShare: 10, exDate: new Date(Date.now() + 30 * day) }),
       prismaRow({ id: 2, symbol: "BBB", dividendPerShare: 5, exDate: new Date(Date.now() + 60 * day) }),
     ]);
-    prisma.$queryRaw.mockResolvedValue([]); // no prices → stored yields kept
-    prisma.portfolio.findMany.mockResolvedValue([
+    mocks.dailyPriceAll.mockResolvedValue([]); // no prices → stored yields kept
+    mocks.portfolioAll.mockResolvedValue([
       {
         id: 1,
         transactions: [
@@ -274,17 +324,15 @@ describe("getUpcomingDividendSummary", () => {
     expect(summary.estAnnualIncome).toBe(2000);
     expect(summary.totalDividends).toBe(2);
     // portfolio holdings were fetched for userId 42
-    expect(prisma.portfolio.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 42 } }),
-    );
+    expect(mocks.portfolioWhere).toHaveBeenCalledWith({ userId: 42 });
   });
 
   it("applies SELL transactions to reduce holdings", async () => {
-    prisma.corporateAction.findMany.mockResolvedValue([
+    mocks.corporateAll.mockResolvedValue([
       prismaRow({ id: 1, symbol: "AAA", dividendPerShare: 10, exDate: new Date(Date.now() + 30 * day) }),
     ]);
-    prisma.$queryRaw.mockResolvedValue([]);
-    prisma.portfolio.findMany.mockResolvedValue([
+    mocks.dailyPriceAll.mockResolvedValue([]);
+    mocks.portfolioAll.mockResolvedValue([
       {
         id: 1,
         transactions: [
@@ -303,9 +351,9 @@ describe("getUpcomingDividendSummary", () => {
   it("returns zeroed summary when there are no upcoming dividends", async () => {
     // The real query filters exDate >= today, so an empty findMany result is
     // what the service sees once all ex-dates have passed.
-    prisma.corporateAction.findMany.mockResolvedValue([]);
-    prisma.$queryRaw.mockResolvedValue([]);
-    prisma.portfolio.findMany.mockResolvedValue([]);
+    mocks.corporateAll.mockResolvedValue([]);
+    mocks.dailyPriceAll.mockResolvedValue([]);
+    mocks.portfolioAll.mockResolvedValue([]);
 
     const summary = await getUpcomingDividendSummary();
 

@@ -1,33 +1,11 @@
-import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { withAccelerate } from '@prisma/extension-accelerate';
 import * as fs from 'fs';
 import * as path from 'path';
-
-const useRemoteDb = process.env.USE_REMOTE_DB === 'true';
+import { db8 as prisma } from '../lib/prisma';
+import { closeDb } from '../scripts/close-db';
 
 console.log("DEBUG: USE_REMOTE_DB:", process.env.USE_REMOTE_DB);
 console.log("DEBUG: DATABASE_URL:", process.env.DATABASE_URL ? process.env.DATABASE_URL.substring(0, 50) + '...' : 'not set');
-console.log("DEBUG: Using remote DB:", useRemoteDb);
-
-let prisma: PrismaClient;
-
-if (useRemoteDb) {
-  const remoteUrl = process.env.DATABASE_REMOTE || process.env.ACCELERATE_URL;
-  if (remoteUrl) {
-    process.env.DATABASE_URL = remoteUrl;
-  }
-  prisma = new PrismaClient({
-    accelerateUrl: process.env.DATABASE_URL,
-  }).$extends(withAccelerate()) as unknown as PrismaClient;
-} else {
-  const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/tradenext';
-  const pool = new Pool({ connectionString });
-  const adapter = new PrismaPg(pool);
-  prisma = new PrismaClient({ adapter });
-}
 
 const DEMO_EMAIL = "demo@tradenext6.app";
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || "demo123";
@@ -47,24 +25,23 @@ async function main() {
   const demoPasswordHash = await hash(DEMO_PASSWORD, 12);
 
   // Create admin user
-  const admin = await prisma.user.upsert({
-    where: { email: ADMIN_EMAIL },
-    update: { updatedAt: new Date() },
-    create: {
-      email: ADMIN_EMAIL,
-      name: 'Admin User',
-      password: adminPasswordHash,
-      role: 'admin',
-      isVerified: true,
-      isBlocked: false,
-      mobile: '+919999999998',
-    },
-  });
+  const existingAdmin = await prisma.orm.public.User.first({ email: ADMIN_EMAIL });
+  const admin = existingAdmin
+    ? (await prisma.orm.public.User.where({ id: existingAdmin.id }).update({ updatedAt: new Date() })) ?? existingAdmin
+    : await prisma.orm.public.User.create({
+        email: ADMIN_EMAIL,
+        name: 'Admin User',
+        password: adminPasswordHash,
+        role: 'admin',
+        isVerified: true,
+        isBlocked: false,
+        mobile: '+919999999998',
+      });
   console.log("Admin user:", admin.email);
 
   // Create admin portfolio with transactions
-  const adminPortfolio = await prisma.portfolio.upsert({
-    where: { id: `admin-portfolio-${admin.id}` },
+  const adminPortfolio = await prisma.orm.public.Portfolio.upsert({
+    conflictOn: { id: `admin-portfolio-${admin.id}` },
     update: { updatedAt: new Date() },
     create: {
       id: `admin-portfolio-${admin.id}`,
@@ -76,14 +53,14 @@ async function main() {
   console.log("Admin portfolio created with ID:", adminPortfolio.id, "for userId:", adminPortfolio.userId);
 
   // Add admin fund transactions
-  await prisma.fundTransaction.upsert({
-    where: { id: `admin-fund-${adminPortfolio.id}` },
-    update: { amount: 1000000 },
+  await prisma.orm.public.FundTransaction.upsert({
+    conflictOn: { id: `admin-fund-${adminPortfolio.id}` },
+    update: { amount: '1000000' },
     create: {
       id: `admin-fund-${adminPortfolio.id}`,
       portfolioId: adminPortfolio.id,
       type: 'DEPOSIT',
-      amount: 1000000,
+      amount: '1000000',
       date: new Date('2024-01-01'),
       notes: 'Initial admin investment',
     },
@@ -97,13 +74,13 @@ async function main() {
 
   for (let i = 0; i < adminTransactions.length; i++) {
     const t = adminTransactions[i];
-    await prisma.transaction.upsert({
-      where: { id: `admin-txn-${adminPortfolio.id}-${i}` },
+    await prisma.orm.public.Transaction.upsert({
+      conflictOn: { id: `admin-txn-${adminPortfolio.id}-${i}` },
       update: {
         ticker: t.ticker,
         side: t.side,
-        quantity: t.quantity,
-        price: t.price,
+        quantity: String(t.quantity),
+        price: String(t.price),
         tradeDate: t.tradeDate,
       },
       create: {
@@ -111,33 +88,32 @@ async function main() {
         portfolioId: adminPortfolio.id,
         ticker: t.ticker,
         side: t.side,
-        quantity: t.quantity,
-        price: t.price,
+        quantity: String(t.quantity),
+        price: String(t.price),
         tradeDate: t.tradeDate,
-        fees: 50,
+        fees: '50',
       },
     });
   }
   console.log("Admin portfolio created with", adminTransactions.length, "transactions");
   // Create demo user with portfolio
-  const demoUser = await prisma.user.upsert({
-    where: { email: DEMO_EMAIL },
-    update: { updatedAt: new Date() },
-    create: {
-      email: DEMO_EMAIL,
-      name: 'Demo User',
-      password: demoPasswordHash,
-      role: 'user',
-      isVerified: true,
-      isBlocked: false,
-      mobile: '+919999999999',
-    },
-  });
+  const existingDemo = await prisma.orm.public.User.first({ email: DEMO_EMAIL });
+  const demoUser = existingDemo
+    ? (await prisma.orm.public.User.where({ id: existingDemo.id }).update({ updatedAt: new Date() })) ?? existingDemo
+    : await prisma.orm.public.User.create({
+        email: DEMO_EMAIL,
+        name: 'Demo User',
+        password: demoPasswordHash,
+        role: 'user',
+        isVerified: true,
+        isBlocked: false,
+        mobile: '+919999999999',
+      });
   console.log("Demo user:", demoUser.email, "with ID:", demoUser.id);
 
   // Create demo portfolio with transactions
-  const portfolio = await prisma.portfolio.upsert({
-    where: { id: `demo-portfolio-${demoUser.id}` },
+  const portfolio = await prisma.orm.public.Portfolio.upsert({
+    conflictOn: { id: `demo-portfolio-${demoUser.id}` },
     update: { updatedAt: new Date() },
     create: {
       id: `demo-portfolio-${demoUser.id}`,
@@ -148,14 +124,14 @@ async function main() {
   });
   console.log("Demo portfolio created with ID:", portfolio.id, "for userId:", portfolio.userId);
   // Add fund transactions
-  await prisma.fundTransaction.upsert({
-    where: { id: `demo-fund-${portfolio.id}` },
-    update: { amount: 500000 },
+  await prisma.orm.public.FundTransaction.upsert({
+    conflictOn: { id: `demo-fund-${portfolio.id}` },
+    update: { amount: '500000' },
     create: {
       id: `demo-fund-${portfolio.id}`,
       portfolioId: portfolio.id,
       type: 'DEPOSIT',
-      amount: 500000,
+      amount: '500000',
       date: new Date('2024-01-01'),
       notes: 'Initial investment',
     },
@@ -172,13 +148,13 @@ async function main() {
 
   for (let i = 0; i < transactions.length; i++) {
     const t = transactions[i];
-    await prisma.transaction.upsert({
-      where: { id: `demo-txn-${portfolio.id}-${i}` },
+    await prisma.orm.public.Transaction.upsert({
+      conflictOn: { id: `demo-txn-${portfolio.id}-${i}` },
       update: {
         ticker: t.ticker,
         side: t.side,
-        quantity: t.quantity,
-        price: t.price,
+        quantity: String(t.quantity),
+        price: String(t.price),
         tradeDate: t.tradeDate,
       },
       create: {
@@ -186,10 +162,10 @@ async function main() {
         portfolioId: portfolio.id,
         ticker: t.ticker,
         side: t.side,
-        quantity: t.quantity,
-        price: t.price,
+        quantity: String(t.quantity),
+        price: String(t.price),
         tradeDate: t.tradeDate,
-        fees: 50,
+        fees: '50',
       },
     });
   }
@@ -206,11 +182,12 @@ async function main() {
   ];
 
   for (const userData of usersData) {
-    await prisma.user.upsert({
-      where: { email: userData.email },
-      update: userData,
-      create: userData
-    });
+    const existing = await prisma.orm.public.User.first({ email: userData.email });
+    if (existing) {
+      await prisma.orm.public.User.where({ id: existing.id }).update(userData);
+    } else {
+      await prisma.orm.public.User.create(userData);
+    }
   }
   console.log("Additional users seeded");
 
@@ -316,10 +293,7 @@ async function main() {
     const batchSize = 500;
     for (let i = 0; i < bulkDealsToInsert.length; i += batchSize) {
       const batch = bulkDealsToInsert.slice(i, i + batchSize);
-      await prisma.bulkDeal.createMany({
-        data: batch,
-        skipDuplicates: true
-      });
+      await prisma.orm.public.BulkDeal.createAll(batch);
     }
     console.log(`Inserted ${bulkDealsToInsert.length} Bulk Deals`);
   } else {
@@ -374,10 +348,7 @@ async function main() {
     const batchSize = 500;
     for (let i = 0; i < blockDealsToInsert.length; i += batchSize) {
       const batch = blockDealsToInsert.slice(i, i + batchSize);
-      await prisma.blockDeal.createMany({
-        data: batch,
-        skipDuplicates: true
-      });
+      await prisma.orm.public.BlockDeal.createAll(batch);
     }
     console.log(`Inserted ${blockDealsToInsert.length} Block Deals`);
   } else {
@@ -420,10 +391,7 @@ async function main() {
     const batchSize = 500;
     for (let i = 0; i < shortSellingToInsert.length; i += batchSize) {
       const batch = shortSellingToInsert.slice(i, i + batchSize);
-      await prisma.shortSelling.createMany({
-        data: batch,
-        skipDuplicates: true
-      });
+      await prisma.orm.public.ShortSelling.createAll(batch);
     }
     console.log(`Inserted ${shortSellingToInsert.length} Short Selling records`);
   } else {
@@ -468,10 +436,7 @@ async function main() {
       const batchSize = 500;
       for (let i = 0; i < jsonDealsToInsert.length; i += batchSize) {
         const batch = jsonDealsToInsert.slice(i, i + batchSize);
-        await prisma.bulkDeal.createMany({
-          data: batch,
-          skipDuplicates: true
-        });
+        await prisma.orm.public.BulkDeal.createAll(batch);
       }
       console.log(`Inserted ${jsonDealsToInsert.length} additional Bulk Deals from JSON`);
     }
@@ -592,9 +557,9 @@ async function main() {
     const batchSize = 500;
     for (let i = 0; i < corporateActionsToInsert.length; i += batchSize) {
       const batch = corporateActionsToInsert.slice(i, i + batchSize);
-      await prisma.corporateAction.createMany({
-        data: batch,
-        skipDuplicates: true
+      await prisma.orm.public.CorporateAction.createAll(batch, {
+        onConflict: 'skip',
+        conflictOn: ['symbol', 'actionType', 'exDate'],
       });
     }
     console.log(`Inserted ${corporateActionsToInsert.length} Corporate Actions`);
@@ -614,10 +579,10 @@ async function main() {
 
 main()
   .then(async () => {
-    await prisma.$disconnect();
+    await closeDb();
   })
   .catch(async (e) => {
     console.error(e);
-    await prisma.$disconnect();
+    await closeDb();
     process.exit(1);
   });

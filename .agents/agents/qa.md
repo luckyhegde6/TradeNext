@@ -112,7 +112,7 @@ The committed e2e suite (`e2e/`, 89 tests, 5 projects) covers:
 
 ## Skills & Tools
 
-- **Canonical skills**: `.agents/skills/playwright-e2e/SKILL.md`, `.agents/skills/playwright-debug/SKILL.md`, `.agents/skills/playwright-cli/SKILL.md`
+- **Canonical skills**: `.agents/skills/playwright-e2e/SKILL.md`, `.agents/skills/playwright-debug/SKILL.md`, `.agents/skills/playwright-cli/SKILL.md`, `.agents/skills/ecc-conventions/SKILL.md`
 - **Related skills**: `bug-finder`, `ux-enhancer`
 - **Tools/MCP**: `Read`, `Glob`, `Grep`, `Bash`; `playwright` and `chrome-devtools` MCP for exploratory/browser diagnostics when available
 - **Commands/checks**: `npm run test`, `npm run test:e2e`, `npm run test:e2e:ui`, `npx playwright show-report|show-trace|codegen`

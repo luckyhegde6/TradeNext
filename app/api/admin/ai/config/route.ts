@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { getDefaultConfig, AVAILABLE_MODELS, BUILTIN_MODELS, BUILTIN_MODEL_IDS, hasValidConfig } from "@/lib/services/ai/config";
+import { getDefaultConfig, AVAILABLE_MODELS, BUILTIN_MODELS, BUILTIN_MODEL_IDS, hasValidConfig, resolveAiEndpoint } from "@/lib/services/ai/config";
 import { resetLLM } from "@/lib/services/ai/llm-provider";
 import logger from "@/lib/logger";
 
@@ -23,7 +23,7 @@ export async function GET() {
     // Try to fetch persisted config from DB (AI config stored as a Secret)
     let dbConfig: any = null;
     try {
-      const stored = await prisma.secret.findFirst({ where: { name: "ai_config" } });
+      const stored = await prisma.orm.public.Secret.where({ name: "ai_config" }).first();
       if (stored) {
         dbConfig = stored.metadata as any;
       }
@@ -33,7 +33,7 @@ export async function GET() {
     let customModels: { id: string; name: string; description?: string; contextLength?: number }[] = [];
     let hiddenModelIds: string[] = [];
     try {
-      const customModelsRecord = await prisma.secret.findFirst({ where: { name: "ai_custom_models" } });
+      const customModelsRecord = await prisma.orm.public.Secret.where({ name: "ai_custom_models" }).first();
       const raw = (customModelsRecord?.metadata as any) || {};
       if (Array.isArray(raw.models)) customModels = raw.models;
       if (Array.isArray(raw.hidden)) hiddenModelIds = raw.hidden;
@@ -49,9 +49,17 @@ export async function GET() {
       return true;
     });
 
+    const endpoint = resolveAiEndpoint();
+    const keyMasked = endpoint.apiKey
+      ? `${endpoint.apiKey.slice(0, 4)}…${endpoint.apiKey.slice(-4)}`
+      : null;
+
     return NextResponse.json({
       configured: isConfigured,
       hasApiKey: envConfig.apiKey.length > 0,
+      aiProvider: endpoint.provider,
+      aiBaseUrl: endpoint.baseUrl,
+      aiKeyMasked: keyMasked,
       model: dbConfig?.model || envConfig.model,
       temperature: dbConfig?.temperature ?? envConfig.temperature,
       maxTokens: dbConfig?.maxTokens ?? envConfig.maxTokens,
@@ -88,7 +96,7 @@ export async function POST(req: NextRequest) {
       // Check custom models in DB
       let isCustom = false;
       try {
-        const customModelsRecord = await prisma.secret.findFirst({ where: { name: "ai_custom_models" } });
+        const customModelsRecord = await prisma.orm.public.Secret.where({ name: "ai_custom_models" }).first();
         if (customModelsRecord?.metadata && Array.isArray((customModelsRecord.metadata as any).models)) {
           isCustom = (customModelsRecord.metadata as any).models.some((m: any) => m.id === body.model);
         }
@@ -124,7 +132,7 @@ export async function POST(req: NextRequest) {
 
     // Persist in DB via Secret model
     const envConfig = getDefaultConfig();
-    const existing = await prisma.secret.findFirst({ where: { name: "ai_config" } });
+    const existing = await prisma.orm.public.Secret.where({ name: "ai_config" }).first();
 
     const mergedConfig = {
       ...(envConfig as any),
@@ -132,22 +140,17 @@ export async function POST(req: NextRequest) {
     };
 
     if (existing) {
-      await prisma.secret.update({
-        where: { id: existing.id },
-        data: {
-          metadata: mergedConfig,
-          updatedAt: new Date(),
-        },
+      await prisma.orm.public.Secret.where({ id: existing.id }).update({
+        metadata: mergedConfig,
+        updatedAt: new Date(),
       });
     } else {
-      await prisma.secret.create({
-        data: {
-          name: "ai_config",
-          type: "api_key",
-          value: "stored_in_env",
-          hint: "AI model configuration",
-          metadata: mergedConfig,
-        },
+      await prisma.orm.public.Secret.create({
+        name: "ai_config",
+        type: "api_key",
+        value: "stored_in_env",
+        hint: "AI model configuration",
+        metadata: mergedConfig,
       });
     }
 
@@ -196,7 +199,7 @@ export async function DELETE(req: NextRequest) {
 
     const isCatalog = AVAILABLE_MODELS.some((m) => m.id === modelId);
 
-    const existing = await prisma.secret.findFirst({ where: { name: "ai_custom_models" } });
+    const existing = await prisma.orm.public.Secret.where({ name: "ai_custom_models" }).first();
     const raw = (existing?.metadata as any) || {};
     const models: any[] = Array.isArray(raw.models) ? raw.models : [];
     const hidden: string[] = Array.isArray(raw.hidden) ? raw.hidden : [];
@@ -213,28 +216,23 @@ export async function DELETE(req: NextRequest) {
     const metadata = { models: nextModels, hidden: nextHidden };
 
     if (existing) {
-      await prisma.secret.update({
-        where: { id: existing.id },
-        data: { metadata, updatedAt: new Date() },
-      });
+      await prisma.orm.public.Secret.where({ id: existing.id }).update({ metadata, updatedAt: new Date() });
     } else if (isCatalog) {
-      await prisma.secret.create({
-        data: {
-          name: "ai_custom_models",
-          type: "api_key",
-          value: "custom_models_storage",
-          hint: "User-added OpenRouter models",
-          metadata,
-        },
+      await prisma.orm.public.Secret.create({
+        name: "ai_custom_models",
+        type: "api_key",
+        value: "custom_models_storage",
+        hint: "User-added OpenRouter models",
+        metadata,
       });
     }
 
     // If the active model was the one removed/hidden, fall back to default
-    const aiConfig = await prisma.secret.findFirst({ where: { name: "ai_config" } });
+    const aiConfig = await prisma.orm.public.Secret.where({ name: "ai_config" }).first();
     if (aiConfig?.metadata && (aiConfig.metadata as any).model === modelId) {
-      await prisma.secret.update({
-        where: { id: aiConfig.id },
-        data: { metadata: { ...(aiConfig.metadata as any), model: "openrouter/free" }, updatedAt: new Date() },
+      await prisma.orm.public.Secret.where({ id: aiConfig.id }).update({
+        metadata: { ...(aiConfig.metadata as any), model: "openrouter/free" },
+        updatedAt: new Date(),
       });
       resetLLM();
     }

@@ -5,7 +5,7 @@
  * Computes estimated dividend income based on user holdings.
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { isDbUnavailableError } from "@/lib/db-utils";
 import { getSqliteFallback } from "@/lib/sqlite";
@@ -204,34 +204,26 @@ async function fetchDividends(
   endDate: Date,
   limit?: number
 ): Promise<DividendEvent[]> {
-  const where = {
-    actionType: "DIVIDEND",
-    exDate: {
-      gte: startDate,
-      lte: endDate,
-    },
-  };
-
   try {
-    const records = await prisma.corporateAction.findMany({
-      where,
-      orderBy: { exDate: "asc" },
-      take: limit,
-      select: {
-        id: true,
-        symbol: true,
-        companyName: true,
-        exDate: true,
-        recordDate: true,
-        dividendPerShare: true,
-        dividendYield: true,
-        faceValue: true,
-        ratio: true,
-        actionType: true,
-        source: true,
-        isin: true,
-      },
-    });
+    const baseQuery = db8.orm.public.CorporateAction.where({ actionType: "DIVIDEND" })
+      .where((c) => c.exDate.gte(startDate))
+      .where((c) => c.exDate.lte(endDate))
+      .orderBy((c) => c.exDate.asc())
+      .select(
+        "id",
+        "symbol",
+        "companyName",
+        "exDate",
+        "recordDate",
+        "dividendPerShare",
+        "dividendYield",
+        "faceValue",
+        "ratio",
+        "actionType",
+        "source",
+        "isin",
+      );
+    const records = await (limit !== undefined ? baseQuery.limit(limit) : baseQuery).all();
 
     return records.map((r) => ({
       id: r.id,
@@ -317,15 +309,13 @@ async function enrichWithPrices(dividends: DividendEvent[]): Promise<DividendEve
   let priceMap = new Map<string, number | null>();
 
   try {
-    type PriceRow = { ticker: string; close: number };
-    const priceRows = await prisma.$queryRaw<PriceRow[]>`
-      SELECT DISTINCT ON (ticker) ticker, close::float8 as close
-      FROM daily_prices
-      WHERE ticker = ANY(${uniqueSymbols})
-      ORDER BY ticker, "tradeDate" DESC
-    `;
+    const priceRows = await db8.orm.public.DailyPrice.where((d) => d.ticker.in(uniqueSymbols))
+      .orderBy([(d) => d.ticker.asc(), (d) => d.tradeDate.desc()])
+      .distinctOn("ticker")
+      .select("ticker", "close")
+      .all();
     for (const row of priceRows) {
-      priceMap.set(row.ticker, row.close);
+      priceMap.set(row.ticker, Number(row.close));
     }
   } catch (error) {
     logger.warn({ msg: "Failed to fetch prices for dividend enrichment", error: error instanceof Error ? error.message : String(error) });
@@ -350,14 +340,9 @@ async function enrichWithPrices(dividends: DividendEvent[]): Promise<DividendEve
  */
 async function getUserSymbolHolding(userId: number): Promise<Map<string, number>> {
   try {
-    const portfolios = await prisma.portfolio.findMany({
-      where: { userId },
-      include: {
-        transactions: {
-          select: { ticker: true, side: true, quantity: true },
-        },
-      },
-    });
+    const portfolios = await db8.orm.public.Portfolio.where({ userId })
+      .include("transactions", (tx) => tx.select("ticker", "side", "quantity"))
+      .all();
 
     const holdingMap = new Map<string, number>();
 

@@ -8,6 +8,7 @@
 
 import {
   isDbUnavailableError,
+  isBenignUniqueConflict,
   PlanLimitOpenError,
   isPlanLimitHoldError,
   isPlanLimitBreakerOpen,
@@ -114,6 +115,61 @@ describe("isDbUnavailableError", () => {
 
   it("recognizes the PlanLimitOpenError fail-fast rejection", () => {
     expect(isDbUnavailableError(new PlanLimitOpenError())).toBe(true);
+  });
+});
+
+describe("Prisma-8 plain-object error shapes (no early instanceof Error)", () => {
+  // HIGH finding: early `instanceof Error` returned false/"other" before the
+  // Prisma-8 `DRIVER.*` / `SqlQueryError` checks. These are non-Error objects.
+  it("recognizes plain-object DRIVER.* as DB unavailable / connection", () => {
+    const err = { code: "DRIVER.CONNECTION_FAILED" };
+    expect(isDbUnavailableError(err)).toBe(true);
+    expect(classifyDbError(err)).toBe("connection");
+    expect(isPlanLimitHoldError(err)).toBe(false);
+  });
+
+  it("recognizes plain-object SqlQueryError sqlState 57014 (query canceled) as unavailable / timeout", () => {
+    const err = { kind: "sql_query", sqlState: "57014" };
+    expect(isDbUnavailableError(err)).toBe(true);
+    expect(classifyDbError(err)).toBe("timeout");
+    expect(isBenignUniqueConflict(err)).toBe(false);
+  });
+
+  it("recognizes plain-object SqlQueryError sqlState 23505 (unique violation) as benign, not outage", () => {
+    const err = { kind: "sql_query", sqlState: "23505" };
+    expect(isBenignUniqueConflict(err)).toBe(true);
+    expect(isDbUnavailableError(err)).toBe(false);
+    expect(classifyDbError(err)).toBe("other");
+    expect(isPlanLimitHoldError(err)).toBe(false);
+  });
+
+  it("recognizes plain-object P6003 plan-limit hold", () => {
+    const err = { code: "P6003", message: "There is a hold on your account. Reason: planLimitReached." };
+    expect(isDbUnavailableError(err)).toBe(true);
+    expect(isPlanLimitHoldError(err)).toBe(true);
+    expect(classifyDbError(err)).toBe("plan_limit");
+  });
+
+  it("recognizes plain-object P2002 unique constraint as benign, not outage", () => {
+    const err = { code: "P2002", message: "Unique constraint failed" };
+    expect(isBenignUniqueConflict(err)).toBe(true);
+    expect(isDbUnavailableError(err)).toBe(false);
+    expect(classifyDbError(err)).toBe("other");
+    expect(isPlanLimitHoldError(err)).toBe(false);
+  });
+
+  it("does not classify plain-object 42P01 undefined table as DB outage", () => {
+    const err = { kind: "sql_query", sqlState: "42P01" };
+    expect(isDbUnavailableError(err)).toBe(false);
+    expect(classifyDbError(err)).toBe("other");
+    expect(isBenignUniqueConflict(err)).toBe(false);
+  });
+
+  it("does not classify plain-object P2021 table-missing as DB outage", () => {
+    const err = { code: "P2021", message: "The table `public.intelligence_cache` does not exist in the current database." };
+    expect(isDbUnavailableError(err)).toBe(false);
+    expect(classifyDbError(err)).toBe("other");
+    expect(isBenignUniqueConflict(err)).toBe(false);
   });
 });
 

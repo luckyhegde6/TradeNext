@@ -48,7 +48,7 @@ export async function GET(
         screenerCount: h.screenerCount,
         analysisMode: h.analysisMode ?? null,
       })),
-      statusHistory: trackerWithHistory.statusHistory?.map((sh) => ({
+      statusHistory: trackerWithHistory.statusHistory?.map((sh: { previousStatus: string; newStatus: string; triggerSource: string; createdAt: Date }) => ({
         previousStatus: sh.previousStatus,
         newStatus: sh.newStatus,
         triggerSource: sh.triggerSource,

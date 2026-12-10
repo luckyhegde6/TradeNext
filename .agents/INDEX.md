@@ -74,6 +74,7 @@
 | Playwright e2e / debug | `.agents/docs/playwright-e2e.md`, `.agents/docs/playwright-debug.md` |
 | Backtest history prod gap plan | `.agents/docs/plan-backtest-history-prod-gap.md` |
 | **RefSite reference (screenshots + data contracts + design tokens + UI behavior)** | `.agents/docs/refsite-reference/README.md`, `.agents/docs/refsite-reference/screenshots/` |
+| **Operational workflow diagrams (flow, gates, fallback, command locations)** | `.agents/docs/workflows-visual.md` |
 
 ## 6. Skills, Agents & Commands
 
@@ -89,6 +90,17 @@
 | `/command` templates | `.agents/commands/` |
 | Wiring | `.opencode/opencode.json` |
 | Architecture deep-dive | `ARCHITECTURE.md`, `docs/architecture.html` |
+
+## 6a. Operational Workflows (`.agents/workflows/`)
+
+| Topic | File |
+|-------|------|
+| Investigate → RCA → fix → verify → document → ship | `.agents/workflows/bugfix/BUGFIX_WORKFLOW.md` |
+| Prisma-8 migration cutover (baseline → parity → rehearse → user-only cutover → rollback gate) | `.agents/workflows/prisma8-migration/PRISMA8_CUTOVER_WORKFLOW.md` |
+| Netlify 250 MB function-size check (reproduce → measure → reduce → re-verify) | `.agents/workflows/netlify-function-size/FUNCTION_SIZE_WORKFLOW.md` |
+| Playwright headed e2e (start → reproduce → verify → capture → clean up) | `.agents/workflows/playwright-headed-e2e/HEADED_E2E_WORKFLOW.md` |
+| CI failing-check triage (observe → map → reproduce → fix → re-run → document) | `.agents/workflows/ci-triage/CI_FAILING_CHECK_TRIAGE_WORKFLOW.md` |
+| ECC agent orchestration (read → decompose → dispatch → monitor → verify → hand off) | `.agents/workflows/ecc-orchestration/ECC_ORCHESTRATION_WORKFLOW.md` |
 
 ## 7. Root-Level Reference Docs (`@File.md` convention)
 

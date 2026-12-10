@@ -1,5 +1,7 @@
 // quick script (one-off)
-import { PrismaClient } from '@prisma/client';
-const db = new PrismaClient();
-await db.$executeRaw`CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;`;
-await db.$executeRaw`SELECT create_hypertable('daily_prices', 'trade_date', if_not_exists => TRUE);`;
+import { closeDb } from './close-db';
+import { dynamicRawQuery } from '../lib/db-raw';
+
+await dynamicRawQuery(`CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;`);
+await dynamicRawQuery(`SELECT create_hypertable('daily_prices', 'trade_date', if_not_exists => TRUE);`);
+await closeDb();

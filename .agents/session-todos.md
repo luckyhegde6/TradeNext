@@ -1,3 +1,136 @@
+## Current (2026-12-10 — Prisma-8 `User` + production migration verification learnings; v3.64.9 draft; docs-only)
+
+### Done
+- [x] Append `.agents/docs/prisma-8-prod-migration.md` §12 + §13; preserve existing §1–§11 + safe checklist + pre-existing working tree; append, never rewrite.
+- [x] Add `AGENTS.md` compact `v3.64.9 (draft)` docs-only row `2026-12-10`, link `.agents/docs/prisma-8-prod-migration.md` §12, no source version change.
+- [x] `.agents/CHANGELOG.md` `v3.64.9` docs-only + `.agents/changelog/versions-v3.64.md` `v3.64.9`.
+- [x] `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md` `### 194`, `.agents/session-todos.md`, `TODO.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`.
+- [x] Session `.agents/sessions/2026-12-10-a954e60c/decisions.md` + `flow.md`.
+- [x] **Lesson 194:** earlier pasted `ENOTFOUND base`; currently reproduced `GET /api/users` `500 ENOTFOUND base`; latest restarted production `SqlConnectionError`; CLI checks aren't Netlify; matching contract + `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`, `npx prisma db verify`, `npx prisma db migrate --show`, `migration log`,`migration status`, `db sign`,`db migrate`, matching + no pending doesn't prove runtime; `migration log`,`migration status`. `migration log` no applied can mean `npx prisma db sign`, not `npx prisma db migrate`. `User`, `public."User"`.
+- [x] **Currently production checkpoint:** `tradenext6`, `https://tradenext6.netlify.app`, `main`, `a954e60`, `state=ready`, no build error; `GET /api/users?paginate=true&page=1&limit=1` `500 ENOTFOUND base`; `GET /api/users` no query `400 Invalid query parameters`; `GET /api/admin/users` unauthenticated `401`. No recovered `SqlConnectionError`, SQLite, leader, admin, recommendations, login.
+- [x] No placeholder content.
+
+### Verification pending
+- [ ] `node scripts/dev-checks/check-doc-sizes.mjs`.
+- [ ] `git diff --check`.
+- [ ] `git diff`.
+- [ ] `git status`.
+- [ ] secrets + placeholder scan.
+- [ ] actual outputs + blockers + unverified.
+
+## Current (2026-12-09 — Prisma-8 daily-price flush + retry-safe cache; feature/issue-138-sheets-reconciliation; no production cutover)
+
+### Done (implementation + verification supplied)
+- [x] **Root cause:** `flushDailyPricesToDb` called removed Prisma-7 `(prisma as any).$executeRawUnsafe`; on Prisma-8 every `CHUNK=200` chunk failed before DB. Unconditional `state.prices.clear()` at flush end + day reset discarded failed + concurrently re-cached records.
+- [x] **Fix:** `dynamicRawExecute` (`lib/db-raw.ts`) on `getPrisma8Pool` + `pool.query(sql, values)`, `$n`, separate bound params; `rowCount ?? 0`; errors propagate; pool required; no new package. `priceCache` uses it. Generated `INSERT INTO daily_prices ... ON CONFLICT (ticker,"tradeDate") DO UPDATE SET ...`, `CHUNK`, `written += chunk.length`, `errors += chunk.length`, API return + `written` semantics unchanged. Per chunk after resolve, remove only `state.prices.get(rec.ticker) === rec`; failed + replacement records retained; no `state.prices.clear()`.
+- [x] **Regression:** `lib/__tests__/db-raw.test.ts` + `lib/__tests__/priceCache.test.ts`. Targeted **15/15**; full Jest **142/142; 2101 passed /4 skipped**; `npx tsc --noEmit` clean; `npm run lint` no errors (pre-existing warnings). Quickbuild currently running; result pending orchestrator. No real DB insert/update verification; no schema/API/package/env/prod; no auto git.
+- [x] **Docs v3.64.8:** AGENTS.md + `.agents/CHANGELOG.md` + `.agents/changelog/versions-v3.64.md` + Primer.md + agent-memory.md + Lessons.md + HANDOFF.md + session-todos; stale `$executeRawUnsafe` in `versions-v3.64` remaining-list corrected. No Swagger/OpenAPI; `.agents/handoffs/active/latest.md` left to orchestrator.
+- [x] **Doc checks:** `git diff --check` passed (Git CRLF warnings only); `node scripts/dev-checks/check-doc-sizes.mjs` OK (155.0 KB / 256 KB); `git status --short` reviewed; no junk created; ignored root `dev-server.log` removed; no `.agents/session`; no `.ecc/memory`.
+
+### Blocked / carry-forward
+- [ ] **Production `SqlConnectionError` (not fixed; production DB not checked):** pasted 2026-12-09 logs across two instances: `Failed to connect to upstream database...`, `SQLite: failed to sync <table>`, `SQLite sync complete totalRows=0`, `Leader lock claim failed`, `Intelligence cache restore failed`, `SQLite mirror snapshot restored`, `SQLite backup initialized`, `Daily price flush timer started`. Check Prisma pooler reachability + `max_connections`, pool saturation, plan limits, instance churn, DB `SqlConnectionError`. `SqlConnectionError` / `totalRows=0` / `Daily price flush` don't prove `daily_prices` cause until DB reads recover. Page/DB-wide outage can't be fixed by `$executeRawUnsafe` replacement.
+- [ ] **Not Spec40:** `.agents/specs/40-sqlite-sync-startup-amplification.md` per-instance restore/upload + leader churn + possible `state.prices.clear` concern; only raw call + cache retention in `priceCache` changed. Conditional snapshot upload `lib/sqlite.ts:2501-2504` not fixed.
+- [ ] **Not changed:** separate SSL warning recommends `sslmode=verify-full` vs `uselibpqcompat=true&sslmode=require`. No secrets.
+
+## Current (2026-12-07 — Prisma 8 cutover + durable serverless worker/cron; no production cutover)
+
+### Done (2026-12-07 second slice)
+- [x] Production diagnosis (read-only, approved): system tasks reaped unclaimed; last perf check 2026-11-30; last swing job 2026-09-07; telegram outbound sparse; `google_sheets_config` empty.
+- [x] Restored `worker-dispatch` (scheduled 5-min) + `worker-runner-background` (13-min bounded) + `lib/services/worker/netlify-runner.ts` (Prisma 8) + 10 tests; `WORKER_DISPATCH_SECRET` in Netlify env; function 608→38 MB; all 4 functions < 250 MB.
+- [x] Swing auto-generation (`isSwingAutoDue` + `autoGenerateSwingAnalysis`) on the daemon tick + 5 tests.
+- [x] Verified: tsc clean · Jest **140/140 (2081 pass / 4 skip)** · lint 0 errors / 90 warnings.
+
+### Follow-up (user/deploy)
+- [ ] Deploy to Netlify (user-only) and confirm the scheduled function runs + tasks are claimed.
+- [ ] Configure Google Sheets in the admin console (sheet ID + enabled) before sync can work.
+- [ ] Confirm Telegram subscription for the daily broadcast.
+
+## Previous (2026-12-07 — Prisma 8 cutover complete locally; no production cutover)
+
+### Done (this cutover; local only)
+- [x] Removed the Prisma 7 runtime entirely: `lib/prisma.ts` exports one Prisma 8 client (`prisma`/`db`/default = `db8`); `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation` uninstalled.
+- [x] Ported every call site to `db8.orm.public.<Model>` (API routes, server components, services, sqlite mirror/push sinks, scripts, seed) across 6 parallel streams; `.cjs` helpers → `.ts`; `scripts/close-db.ts`; Prisma-7 Jest mock/externals/studio/seed-config removed; `npm run seed` added.
+- [x] Verified locally (Docker PG16.16): `db verify` pass · `migration status` up to date · seed completes · `tsc` clean · Jest **139/139 (2066 pass / 4 skip)** · lint **0 errors / 89 warnings** · quickbuild **198/198**.
+
+### Carried forward
+- [ ] Production migration rehearsal/cutover (separate explicit approval; backup + rollback; no `prisma db migrate` on Netlify).
+- [ ] Full parity audit (OTel spans, cache middleware, error remap, `null→HOLD` mapping, `runInChunks`).
+- [ ] Playwright suite + Netlify preview re-run after this cutover.
+
+## Previous (2026-12-06 — doc-writer reconciliation; Prisma 8 hybrid state; no production; not tested)
+
+### Done (this doc-writer pass; docs-only; no code change; no test run)
+- [x] Doc-writer verification corrections: `@prisma/extension-accelerate` `^3.0.1`; `prisma@^8.0.0-rc.34`; `contract` not `prisma7Schema`; `db8.orm.public`, `db8.raw`, `db8.close()`; `P2021`/`P2025` not remapped in `lib/db-utils.ts`/`lib/db-guard.ts`; `P2002`+`23505` benign no rewrite; `lib/prisma.ts` exports corrected; `getMigrationUrl` actual `DIRECT_URL || getDatabaseUrl()`. No code; no API/OpenAPI; no schema/package/env/prod; not tested.
+- [x] Reconciled Prisma 8 documentation to actual repo state (evidence: `package.json`, `prisma.config.ts`, `lib/prisma.ts`, `lib/db-guard.ts`, `prisma/contract.prisma`, `prisma/generated/`, `prisma/migrations/`, `.agents/docs/prisma-8-upgrade.md` 2026-12-06 update, `.agents/docs/prisma-8-call-site-migration.md`).
+- [x] Honest state: **hybrid, not pure Prisma 8.** Prisma 8 CLI `prisma@8.0.0-rc.34` + `@prisma/orm-postgres@8.0.0-rc.24`; Prisma 7 `@prisma/client@7.10.1` + `@prisma/adapter-pg@7.10.1` + `@prisma/extension-accelerate@3.0.1` + `@prisma/instrumentation@7.10.1` retained. `prisma.config.ts` `definePrismaConfig` + `@prisma/orm-postgres/config` `ormConfig`, `contract: 'prisma/contract.prisma'`, `output: 'prisma/generated'`, `migrations.dir: 'prisma/migrations'`. Native PSL `prisma/contract.prisma`; emitted `prisma/generated/contract.json` + `contract.d.ts`; local-only `prisma/migrations/app/20261205T1927_baseline` + `prisma/migrations/app/refs/db.json` + `prisma/migrations/snapshots/9377d9db…6d16`. `npm run build` = `npx prisma contract emit && npx prisma db migrate && …`; `postinstall` = `npx prisma contract emit`; no `prisma generate`; no `prisma migrate deploy`. `lib/prisma.ts` exports default `prisma`/`db` (Prisma 7, transitional) + `prisma8`/`db8` (Prisma 8 core; `contractFromJson`; `createDbGuardMiddleware`; `SqlMiddleware`; shared `lib/db-guard.ts`); Prisma 7 `$extends({query:{$allOperations}})` preserved; Prisma 8 no Accelerate (`ACCELERATE_CACHE_TTL` pass-through; `@prisma/orm-extension-middleware-cache` noted, parity not claimed). `lib/otel.ts` still `@prisma/instrumentation@7.10.1`. `lib/services/syncedDataService.ts` pilot migrated to `db8` (per 2026-12-06 update; not re-run here); remaining domains pending. **Not tested in this pass.** No production, no schema/package/env change, no `prisma db migrate`, no `prisma contract emit`, no `prisma db verify`, no `db sign`, no `migration check`, no `.env*`, no Prisma-Remote. Claims about `contract emit`/`db sign`/`migration check`/`db verify`/`tsc`/Jest/eslint in `.agents/docs/prisma-8-upgrade.md` are **not re-verified here**; not tested.
+- [x] Memory reconciliation (unified-memory): `.agents`, `.agents/session-todos.md`, `.agents/handoffs`, `.agents/sessions`, `agent-memory.md`, `Lessons.md`, `.agents/master-todo.md`; existing `memory` MCP; **no ECC Memory Vault** (`.ecc/memory` not created); no secrets; no auto git. Appended unique `## Stream` to `.agents/master-todo.md`; no shared-file parallel.
+- [x] Corrected stale contradictions: `.agents/docs/prisma-8-upgrade.md` header + baseline package/config/migration/build rows + 2026-12-06 update (no longer says planning-only + no `@prisma/orm-postgres` + `prisma generate`); `.agents/master-todo.md` `## Prisma-8 read-only findings` superseded (append-only reconciliation); `HANDOFF.md` branch/TS/Prisma-8 state; session-todos 2026-12-02 section retained but superseded by this 2026-12-06 entry. Stale Prisma 7 `prisma generate`/`migrate deploy` references in unrelated historical `.agents` docs NOT swept (out of scope); historical `.agents/master-todo.md` streams NOT rewritten (append-only).
+
+### Carried forward (unchanged; still gated; not done here)
+- [ ] **Complete Option A runtime migration:** migrate remaining `prisma.<model>` call sites to `db8.orm…`; remove Prisma 7 packages (`@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation`); retain no dual runtime; **not done**. (`lib/prisma.ts` currently dual.)
+- [ ] **Preserve `lib/prisma.ts` behavior** (`$allOperations`, ops, IST day, `createMany=1`, write budget, `P6003`/`hold on your account`/`planLimitReached`, timeout, error classification `P2002`→`23505`, query logging, OTel, URL selection, singleton, `$extends`, `$transaction`, raw, Accelerate cache parity); Prisma-8 parity partial; `lib/db-raw.ts`/`lib/db-guard.ts` not re-verified; **not done**.
+- [ ] **Migration rehearsal on isolated Docker DB** + production cutover **separate explicit approval**; `DATABASE_URL`+`DIRECT_URL` direct non-pooled verified; backup; rollback; ledger; no prod; no `prisma db migrate` Netlify; **not done**.
+- [ ] **SQLite mirror/outbox parity** (`lib/sqlite.ts`, `lib/sqlitePushSinks.ts`, `analysisMode`, `swing_analysis_jobs`, recommendations, intelligence cache, worker/cron); **not done**.
+- [ ] **Full verification** (`npm ci`, `npx prisma contract emit`, `npx tsc --noEmit`, `npm run test`, `npm run lint`, `npm run quickbuild`, Netlify preview, raw/transaction tests, no `prisma generate`, no `prisma migrate deploy`); **not done in this pass**.
+- [ ] No commit/push/merge/production deploy; no schema/package/env change; no `.env*`; no nested; no `experimental.subagent_depth`. **No auto git.**
+
+## Current (2026-12-02 — Decision Engine current math; no provider/Laya; no production)
+
+### Done
+- [x] User selected **current math engine**, not stale Spec 16/17/18 provider-agnostic system-one/Laya plans.
+- [x] `.agents/specs/47-decision-engine-current-math.md` + `.agents/plans/47-decision-engine-current-math.md`.
+- [x] `riskStats` no NaN/Infinity; empty/one/flat/non-positive/no-loss safe; `maxDrawdownPct` clamped.
+- [x] `ema` seed SMA of first `period`, then subsequent closes `k=2/(period+1)`.
+- [x] `runTechnicalAnalysis(closes, bars?)` optional full `OHLCV` for ATR; close-only callers preserved; `analyzeStock` passes NSE bars.
+- [x] Fundamental `marginTrend` no longer invented from F-score object keys; removed unnecessary `getFinancialScore` call.
+- [x] TDD RED→GREEN; targeted Jest **2/2, 12/12**; `npx tsc --noEmit` clean.
+- [x] No provider, no Laya, no `@typesafe-ai/sdk`, no `onnxruntime-node`, no `@huggingface/tokenizers`, no package/env/schema/API/UI/production changes.
+
+### Not done / follow-up
+- [x] `npm run test` **129/129, 1975+4, 0 fail**; `npm run lint` **0 errors / 89 warnings**; `npm run quickbuild` **198/198**; `npx tsc --noEmit` clean; `git diff --check` clean.
+- [ ] No daily/swing/intelligence wiring yet; separate output-contract review.
+- [ ] No admin routes/monitoring/OpenAPI changes.
+- [ ] Spec 16/17/18 remain historical/stale for current implementation; not used for this slice.
+
+## Current (2026-12-02 — branch `feature/prisma-8-upgrade` — Prisma 8 Option A; local only, no production cutover)
+
+### Done
+- [x] Option A selected; corrected pins approved: `prisma@8.0.0-rc.34`, `@prisma/orm-postgres@8.0.0-rc.24`, `@prisma/orm-toolchain@8.0.0-rc.24`, `@prisma/cli-engine@0.10.0`, `temporal-polyfill@1.0.8`.
+- [x] `prisma.config.ts` migrated to `definePrismaConfig`, `@prisma/orm-postgres/config`, `prisma7Schema`, `DIRECT_URL`, `prisma/generated`.
+- [x] `npx prisma contract emit` → `prisma/generated/contract.json` + `contract.d.ts`.
+- [x] `npx prisma db verify --schema-only --db postgresql://postgres:postgres@localhost:5432/tradenext` → Docker DB schema satisfies contract; no prod.
+- [x] `npx tsc --noEmit` clean; `npm run test` **128/128, 1971+4, 0 fail**; `npm run lint` **0 errors / 89 warnings**; `npm run quickbuild` **198/198**; `npm ls` valid.
+- [x] Scripts/CI updated away from removed Prisma 7 commands (`prisma generate`, `prisma migrate deploy`, `prisma migrate dev`, `prisma db seed`) toward `prisma contract emit`, `prisma db migrate`, direct seed; Netlify P1001 no build-time production migration retained.
+- [x] `npm run build` uses `prisma contract emit && prisma db migrate`; not run; no production DB.
+- [x] Plan 44 + rollback recorded in `.agents/plans/44-prisma-8-upgrade.md`.
+
+### Not complete / production cutover blocked
+- [ ] **Complete Option A runtime migration:** replace Prisma 7 `@prisma/client` runtime in `lib/prisma.ts` with `@prisma/orm-postgres`; migrate all `prisma.<model>` call sites to `db.orm...`; remove `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation`; retain no dual runtime.
+- [ ] **Preserve `lib/prisma.ts` behavior:** `$allOperations`, ops counting, IST day, `createMany=1 op`, write budget, plan-limit breaker `P6003`/`hold on your account`/`planLimitReached`, timeout, error classification, P2002, query logging, OTel, URL selection, singleton, `$extends`, `$transaction`, raw SQL, Accelerate cache parity.
+- [ ] **Migration rehearsal on isolated Docker DB:** snapshot/copy, `prisma contract infer` if needed, `contract emit`, `db sign`, `migration plan`, `db migrate`, `db verify --strict`, migration ref/ledger, no schema drift, no production.
+- [ ] **SQLite mirror/outbox parity:** `lib/sqlite.ts`, `lib/sqlitePushSinks.ts`, `analysisMode`, `swing_analysis_jobs`, recommendations, intelligence cache, worker/cron; run full tests + integration smoke.
+- [ ] **Full verification:** `npm ci`, `npx prisma contract emit`, `npx tsc --noEmit`, `npm run test`, `npm run lint`, `npm run quickbuild`, Netlify preview, raw SQL/transaction tests, recommendations/swing/AI intelligence tests, no `npx prisma generate`, no `prisma migrate deploy`.
+- [ ] **Production cutover requires separate explicit approval:** verified `DATABASE_URL`, non-pooled `DIRECT_URL`, reachable DB, `npm ci`, `contract emit`, `db sign`, `migration plan`, `db migrate`, `db verify`, backup/snapshot, rollback, migration ledger, schema freeze, `P1001` no Netlify build migration, no secrets.
+- [ ] **Prisma-Remote production use:** currently no production Prisma-Remote calls; local Docker used. Re-read/list before any remote read-only; ask approval before any remote write.
+- [ ] **Decision Engine next:** only after Prisma 8 Option A complete and green; separate branch; re-review Spec 16/17/18 + plans.
+- [ ] **Rollback:** see Plan 44 Option A; revert code/package lock before merge; restore DB snapshot + migration ledger; never auto-rollback prod; redeploy prior Prisma 7 only if schema-compatible.
+- [ ] No commit/push/merge/production deploy requested.
+
+## Previous (2026-11-30 — branch `fix/ai-analysis-fallback-500` — AI analysis 500 fix; commit + PR requested)
+## Current (2026-12-01 — worker/cron durability hardening v3.62.1 SRE; no schema/pkg/prod; no commit/deploy)
+
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept; atomic `updateMany` gate); `lib/services/leader.ts`, `instrumentation.ts`, `app/api/admin/workers/engine/route.ts`, `worker-engine.ts`. 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered); `STALE_MS` env. 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker); `reapStaleWorkerTasks`. 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic `updateMany` claim + `zod completed|failed` + retry kept; new `workersExecuteRoute.test.ts`. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI; `tasks-cron-workers.md` fix; `v3.62.1`. 
+- [ ] **S2/S3 (needs schema/spec approval):** Spec 42 durable Netlify + fencing + chunking + async runNow + `recordSystemRunOutcome` on `/execute`. 
+- [ ] **S0 (unproven):** live prod DB/env/leader verification. 
+- [x] **Committed `5033ebb`** on `fix/daily-no-hold-picks` (23 files +549/-39); pre-commit passed (tsc clean, tsc-baseline OK, forbidden-patterns OK, swagger OK, logger OK, Jest OK, budget OK; quickbuild gate skipped unless `PRECOMMIT_FULL=1`, e2e skipped); **not pushed, not deployed.** 
+
+## Previous (2026-11-29 — branch `fix/prisma-p1001-netlify-build` — Netlify P1001 build fix + lint cleanup; PR #170)
 ## Current (2026-11-30 — branch `fix/openrouter-integration-audit` — OpenRouter hardening v3.63.0; PR pending)
 
 - [x] OpenRouter MCP added globally per official OpenCode guide; `opencode mcp list` → `needs authentication` (user action: `/mcps` → Authenticate).

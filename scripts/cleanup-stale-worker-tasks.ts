@@ -18,7 +18,8 @@
 //      AI Connection Test row was created twice by a findFirst-then-create race).
 //   4. Logs a summary of WorkerTask statuses after the sweep.
 
-import prisma from "../lib/prisma";
+import { db8 } from "../lib/prisma";
+import { closeDb } from "./close-db";
 
 // The background fn safety net resolves at 14 min and the Netlify cap is 15 min —
 // any "running" task older than 16 min is guaranteed dead (worker container lost).
@@ -30,10 +31,11 @@ const fmt = (d: Date | null | undefined) =>
 
 async function reapStaleWorkerTasks() {
   const cutoff = new Date(Date.now() - STALE_MS);
-  const stale = await prisma.workerTask.findMany({
-    where: { status: "running", startedAt: { lt: cutoff } },
-    orderBy: { createdAt: "asc" },
-  });
+  const stale = await db8.orm.public.WorkerTask
+    .where({ status: "running" })
+    .where((t) => t.startedAt.lt(cutoff))
+    .orderBy((t) => t.createdAt.asc())
+    .all();
 
   console.log(`\n=== WorkerTask stale "running" (started before ${fmt(cutoff)}) ===`);
   if (stale.length === 0) console.log("  (none)");
@@ -43,13 +45,10 @@ async function reapStaleWorkerTasks() {
       `  [${apply ? "APPLY" : "DRY"}] ${t.name} | ${t.taskType} | created ${fmt(t.createdAt)} | started ${fmt(t.startedAt)} | retries ${t.retryCount}/${t.maxRetries}`,
     );
     if (apply) {
-      await prisma.workerTask.update({
-        where: { id: t.id },
-        data: {
-          status: "failed",
-          error: "Stale task reaped (no completion within 20 min; worker likely lost)",
-          completedAt: new Date(),
-        },
+      await db8.orm.public.WorkerTask.where({ id: t.id }).update({
+        status: "failed",
+        error: "Stale task reaped (no completion within 20 min; worker likely lost)",
+        completedAt: new Date(),
       });
     }
   }
@@ -58,28 +57,26 @@ async function reapStaleWorkerTasks() {
 
 async function reapStaleRuns() {
   const cutoff = new Date(Date.now() - STALE_MS);
-  const stale = await prisma.dailyRecommendationRun.findMany({
-    where: { status: "running", createdAt: { lt: cutoff } },
-    orderBy: { createdAt: "asc" },
-    include: { _count: { select: { stocks: true } } },
-  });
+  const stale = await db8.orm.public.DailyRecommendationRun
+    .where({ status: "running" })
+    .where((r) => r.createdAt.lt(cutoff))
+    .orderBy((r) => r.createdAt.asc())
+    .include("stocks", (stocks) => stocks.count())
+    .all();
 
   console.log(`\n=== DailyRecommendationRun stale "running" (created before ${fmt(cutoff)}) ===`);
   if (stale.length === 0) console.log("  (none)");
 
   for (const r of stale) {
     console.log(
-      `  [${apply ? "APPLY" : "DRY"}] run ${r.id.slice(0, 8)} | ${fmt(r.runDate)} | stocks ${r._count.stocks} | aiProcessed ${r.aiProcessed} | aiFailed ${r.aiFailed} | triggeredBy ${r.triggeredBy}`,
+      `  [${apply ? "APPLY" : "DRY"}] run ${r.id.slice(0, 8)} | ${fmt(r.runDate)} | stocks ${r.stocks} | aiProcessed ${r.aiProcessed} | aiFailed ${r.aiFailed} | triggeredBy ${r.triggeredBy}`,
     );
     if (apply) {
-      await prisma.dailyRecommendationRun.update({
-        where: { id: r.id },
-        data: {
-          status: "failed",
-          errorMessage:
-            "Stale run reaped (AI phase did not complete within 20 min; worker likely lost)",
-          completedAt: new Date(),
-        },
+      await db8.orm.public.DailyRecommendationRun.where({ id: r.id }).update({
+        status: "failed",
+        errorMessage:
+          "Stale run reaped (AI phase did not complete within 20 min; worker likely lost)",
+        completedAt: new Date(),
       });
     }
   }
@@ -87,7 +84,7 @@ async function reapStaleRuns() {
 }
 
 async function dedupeCronJobs() {
-  const jobs = await prisma.cronJob.findMany({ orderBy: { createdAt: "asc" } });
+  const jobs = await db8.orm.public.CronJob.orderBy((j) => j.createdAt.asc()).all();
   const byName = new Map<string, typeof jobs>();
   for (const j of jobs) {
     const list = byName.get(j.name) ?? [];
@@ -103,7 +100,7 @@ async function dedupeCronJobs() {
     console.log(`  "${name}" -> ${list.length} rows, keeping id ${keep.id.slice(0, 8)} (${fmt(keep.createdAt)})`);
     for (const d of dupes) {
       console.log(`    [${apply ? "APPLY" : "DRY"}] delete id ${d.id.slice(0, 8)} (${fmt(d.createdAt)})`);
-      if (apply) await prisma.cronJob.delete({ where: { id: d.id } });
+      if (apply) await db8.orm.public.CronJob.where({ id: d.id }).delete();
       removed++;
     }
   }
@@ -112,21 +109,19 @@ async function dedupeCronJobs() {
 }
 
 async function summary() {
-  const byStatus = await prisma.workerTask.groupBy({
-    by: ["status"],
-    _count: { status: true },
-  });
-  const runStatus = await prisma.dailyRecommendationRun.groupBy({
-    by: ["status"],
-    _count: { status: true },
-  });
+  const byStatus = await db8.orm.public.WorkerTask
+    .groupBy("status")
+    .aggregate((a) => ({ n: a.count() }));
+  const runStatus = await db8.orm.public.DailyRecommendationRun
+    .groupBy("status")
+    .aggregate((a) => ({ n: a.count() }));
   console.log("\n=== After-sweep counts ===");
   console.log(
-    "  WorkerTask: " + byStatus.map((s) => `${s.status}=${s._count.status}`).join(", ") || "  (none)",
+    "  WorkerTask: " + byStatus.map((s) => `${s.status}=${s.n}`).join(", ") || "  (none)",
   );
   console.log(
     "  DailyRecommendationRun: " +
-      (runStatus.map((s) => `${s.status}=${s._count.status}`).join(", ") || "(none)"),
+      (runStatus.map((s) => `${s.status}=${s.n}`).join(", ") || "(none)"),
   );
 }
 
@@ -142,11 +137,11 @@ async function main() {
     `\nDone. Would touch: ${wt} worker task(s), ${runs} run(s), ${crons} cron duplicate(s).` +
       (apply ? "" : " Re-run with --apply to write."),
   );
-  await prisma.$disconnect();
+  await closeDb();
 }
 
 main().catch(async (e) => {
   console.error(e);
-  await prisma.$disconnect();
+  await closeDb();
   process.exit(1);
 });

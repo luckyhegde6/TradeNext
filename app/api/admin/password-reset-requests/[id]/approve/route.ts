@@ -36,7 +36,7 @@ export async function POST(
     const email = resetRequest.email.toLowerCase();
 
     // The user must exist — a reset for a missing account is invalid.
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.orm.public.User.first({ email });
     if (!user) {
       await updatePasswordResetRequestStatus(id, 'rejected');
       logger.warn({ msg: "Password reset request rejected: user not found", email, requestId: id });
@@ -60,12 +60,9 @@ export async function POST(
     const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 12);
 
     // Set the new password and force all existing sessions to re-authenticate.
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        password: hashedPassword,
-        isVerified: true,
-      },
+    await prisma.orm.public.User.where({ id: user.id }).update({
+      password: hashedPassword,
+      isVerified: true,
     });
     await invalidateUserTokens(user.id);
 

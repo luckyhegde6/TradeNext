@@ -23,41 +23,20 @@ export async function GET(request: NextRequest) {
         const includeUser = searchParams.get('includeUser') === 'true';
 
         let sessions;
-        
-        // Build include object conditionally
-        const userInclude = includeUser ? {
-            user: {
-                select: {
-                    id: true,
-                    email: true,
-                    name: true,
-                    role: true,
-                },
-            },
-        } : undefined;
-        
+
+        let sessionQuery = prisma.orm.public.UserSession
+            .where((s) => s.isActive.eq(true))
+            .where((s) => s.expiresAt.gt(new Date()));
+
         if (userId) {
-            // Get sessions for a specific user
-            sessions = await prisma.userSession.findMany({
-                where: {
-                    userId: parseInt(userId),
-                    isActive: true,
-                    expiresAt: { gt: new Date() },
-                },
-                orderBy: { lastActiveAt: 'desc' },
-                include: userInclude,
-            });
-        } else {
-            // Get all active sessions
-            sessions = await prisma.userSession.findMany({
-                where: {
-                    isActive: true,
-                    expiresAt: { gt: new Date() },
-                },
-                orderBy: { lastActiveAt: 'desc' },
-                include: userInclude,
-            });
+            sessionQuery = sessionQuery.where({ userId: parseInt(userId) });
         }
+        if (includeUser) {
+            sessionQuery = sessionQuery.include("user", (u) =>
+                u.select("id", "email", "name", "role")
+            );
+        }
+        sessions = await sessionQuery.orderBy((s) => s.lastActiveAt.desc()).all();
 
         // Get stats
         const stats = await getSessionStats();

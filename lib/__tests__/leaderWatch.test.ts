@@ -21,16 +21,17 @@
  * the probe/heartbeat resolve between ticks.
  */
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    workerStatus: {
-      findUnique: jest.fn(),
-      updateMany: jest.fn(),
-      create: jest.fn(),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const first = jest.fn();
+  const create = jest.fn();
+  const updateAndCount = jest.fn();
+  const deleteAndCount = jest.fn();
+  const where = jest.fn();
+  where.mockReturnValue({ where, updateAndCount, deleteAndCount });
+  const WorkerStatus = { first, create, where };
+  const db8 = { orm: { public: { WorkerStatus } } };
+  return { __esModule: true, default: db8, db8 };
+});
 
 jest.mock("@/lib/db-utils", () => ({
   isDbUnavailableError: jest.fn(() => false),
@@ -46,7 +47,6 @@ jest.mock("@/lib/logger", () => ({
   },
 }));
 
-import prisma from "@/lib/prisma";
 import {
   watchLeaderRole,
   getLeaderWatchStatuses,
@@ -60,9 +60,16 @@ import {
 
 const { isDbUnavailableError } = require("@/lib/db-utils") as { isDbUnavailableError: jest.Mock };
 
-const mockFindUnique = prisma.workerStatus.findUnique as jest.Mock;
-const mockUpdateMany = prisma.workerStatus.updateMany as jest.Mock;
-const mockCreate = prisma.workerStatus.create as jest.Mock;
+const prisma = require("@/lib/prisma").db8.orm.public.WorkerStatus as {
+  first: jest.Mock;
+  create: jest.Mock;
+  where: jest.Mock;
+};
+const mockFindUnique = prisma.first;
+const mockUpdateMany = (
+  prisma.where() as unknown as { updateAndCount: jest.Mock }
+).updateAndCount;
+const mockCreate = prisma.create;
 
 const ourRow = {
   workerId: "leader-worker",
@@ -83,6 +90,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     jest.useFakeTimers();
     isDbUnavailableError.mockReturnValue(false);
     mockFindUnique.mockReset();
+    mockFindUnique.mockResolvedValue(null);
     mockUpdateMany.mockReset();
     mockCreate.mockReset();
     // Fresh per-test watchdog registry (globalThis-backed, like readTier).
@@ -121,7 +129,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     mockFindUnique
       .mockResolvedValueOnce(null) // probe: no row → claim
       .mockResolvedValueOnce(ourRow); // post-claim check: real claim (ours)
-    mockUpdateMany.mockResolvedValueOnce({ count: 1 }); // stale-claim hit
+    mockUpdateMany.mockResolvedValueOnce(1); // stale-claim hit
 
     const onAcquired = jest.fn();
     const onLost = jest.fn();
@@ -174,7 +182,7 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     mockFindUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(ourRow);
-    mockUpdateMany.mockResolvedValue({ count: 1 }); // claim + every renewal
+    mockUpdateMany.mockResolvedValue(1); // claim + every renewal
 
     const onAcquired = jest.fn();
     const onLost = jest.fn();
@@ -246,11 +254,53 @@ describe("watchLeaderRole — watchdog self-heal loop (v3.33.0)", () => {
     expect(getLeaderWatchStatuses().worker.lastLostAt).not.toBeNull();
   });
 
+  it("C: fail-closed (failOpen:false) — DB-unavailable does NOT promote to local leader", async () => {
+    isDbUnavailableError.mockReturnValue(true); // claim throws; DB down
+    mockFindUnique.mockRejectedValue(new Error("Plan limit hold"));
+    mockUpdateMany.mockRejectedValue(new Error("Plan limit hold"));
+
+    const onAcquired = jest.fn();
+    const onLost = jest.fn();
+    const stop = watchLeaderRole("worker", { onAcquired, onLost }, { failOpen: false });
+
+    await jest.advanceTimersByTimeAsync(1);
+    await jest.advanceTimersByTimeAsync(LEADER_CLAIM_FAST_MS);
+
+    // stays standby; no leadership on a DB-down instance; no fabricated claim.
+    expect(onAcquired).not.toHaveBeenCalled();
+    expect(getLeaderWatchStatuses().worker.phase).toBe("standby");
+    expect(getLeaderWatchStatuses().worker.claimAttempts).toBeGreaterThanOrEqual(1);
+    stop();
+  });
+
+  it("C: fail-closed (failOpen:false) — DB-down renewal does NOT keep leadership", async () => {
+    mockFindUnique
+      .mockResolvedValueOnce(null) // probe → claim
+      .mockResolvedValueOnce(ourRow); // post-claim check
+    mockUpdateMany
+      .mockResolvedValueOnce({ count: 1 }) // real claim
+      .mockRejectedValueOnce(new Error("Connection terminated due to connection timeout")); // renewal throws
+    isDbUnavailableError.mockReturnValue(true);
+
+    const onAcquired = jest.fn();
+    const onLost = jest.fn();
+    const stop = watchLeaderRole("worker", { onAcquired, onLost }, { failOpen: false });
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(onAcquired).toHaveBeenCalledTimes(1); // acquired via a REAL DB claim first
+
+    await jest.advanceTimersByTimeAsync(LEADER_HEARTBEAT_MS);
+    // renewal can't prove ownership → lost → standby (fail-closed), not kept.
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(getLeaderWatchStatuses().worker.phase).toBe("standby");
+    stop();
+  });
+
   it("stop() clears both the probe timer and the heartbeat — no further DB calls", async () => {
     mockFindUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(ourRow);
-    mockUpdateMany.mockResolvedValueOnce({ count: 1 });
+    mockUpdateMany.mockResolvedValueOnce(1);
 
     const onAcquired = jest.fn();
     const onLost = jest.fn();

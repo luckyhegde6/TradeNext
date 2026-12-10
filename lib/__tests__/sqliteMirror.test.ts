@@ -14,34 +14,65 @@
  * @jest-environment node
  */
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    dailyRecommendationRun: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
-    dailyRecommendationStock: { findMany: jest.fn().mockResolvedValue([]) },
-    corporateAction: { findMany: jest.fn().mockResolvedValue([]) },
-    chartinkScreener: { findMany: jest.fn().mockResolvedValue([]) },
-    workerStatus: { findMany: jest.fn().mockResolvedValue([]) },
-    serverLog: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    auditLog: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    aPIRequestLog: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    cronJob: { findMany: jest.fn().mockResolvedValue([]) },
-    workerTask: { findMany: jest.fn().mockResolvedValue([]) },
-    symbol: { upsert: jest.fn().mockResolvedValue({ id: "s1", symbol: "RELIANCE" }) },
-    dailyPrice: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
-    chartinkScreenerResult: {
-      createMany: jest.fn().mockResolvedValue({ count: 0 }),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+jest.mock("@/lib/prisma", () => {
+  const collection = (initial: Record<string, unknown> = {}): Record<string, any> => {
+    const c: Record<string, any> = {};
+    for (const k of ["where", "orderBy", "limit", "offset", "select", "include", "groupBy"]) {
+      c[k] = jest.fn(() => c);
+    }
+    c.all = jest.fn().mockResolvedValue([]);
+    c.first = jest.fn().mockResolvedValue(null);
+    c.create = jest.fn().mockResolvedValue({});
+    c.createAll = jest.fn().mockResolvedValue([]);
+    c.createAndCount = jest.fn().mockResolvedValue(0);
+    c.update = jest.fn().mockResolvedValue(null);
+    c.updateAll = jest.fn().mockResolvedValue(0);
+    c.upsert = jest.fn().mockResolvedValue({});
+    c.delete = jest.fn().mockResolvedValue(null);
+    c.deleteAll = jest.fn().mockResolvedValue(0);
+    c.aggregate = jest.fn().mockResolvedValue({});
+    return Object.assign(c, initial);
+  };
+  const models = {
+    DailyRecommendationRun: collection(),
+    DailyRecommendationStock: collection(),
+    CorporateAction: collection(),
+    ChartinkScreener: collection(),
+    WorkerStatus: collection(),
+    ServerLog: collection(),
+    AuditLog: collection(),
+    APIRequestLog: collection(),
+    CronJob: collection(),
+    RecommendationTracker: collection(),
+    WorkerTask: collection(),
+    Symbol: collection(),
+    DailyPrice: collection(),
+    ChartinkScreenerResult: collection(),
+  };
+  const mockPool = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+  const client = {
+    orm: { public: models },
+    raw: {
+      sql: jest.fn(() => ({
+        returnsRow: () => ({ build: () => ({}) }),
+        affectedCount: () => ({ build: () => ({}) }),
+      })),
     },
-    $executeRawUnsafe: jest.fn().mockResolvedValue(undefined),
-  },
-  dbOpsCounter: { reads: 42, writes: 8, _day: "2026-09-13" },
-  getIstDayKey: () => "2026-09-13",
-  dbErrorCounts: {
-    _day: "2026-09-13",
-    counts: { plan_limit: 0, timeout: 0, accelerate_proxy: 0, connection: 0, write_budget: 0, other: 0 },
-  },
-}));
+    query: jest.fn(() => ({ toArray: async () => [] })),
+  };
+  return {
+    __esModule: true,
+    default: client,
+    db8: client,
+    getPrisma8Pool: () => mockPool,
+    dbOpsCounter: { reads: 42, writes: 8, _day: "2026-09-13" },
+    getIstDayKey: () => "2026-09-13",
+    dbErrorCounts: {
+      _day: "2026-09-13",
+      counts: { plan_limit: 0, timeout: 0, accelerate_proxy: 0, connection: 0, write_budget: 0, other: 0 },
+    },
+  };
+});
 
 jest.mock("@/lib/services/leader", () => ({
   __esModule: true,

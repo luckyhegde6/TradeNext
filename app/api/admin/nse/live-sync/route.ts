@@ -180,21 +180,16 @@ async function hydrateCorporateActionsToDb(actions: any[]): Promise<number> {
     // Step 1: Insert all new records in batches (skip duplicates)
     for (let i = 0; i < insertData.length; i += BATCH_SIZE) {
       const batch = insertData.slice(i, i + BATCH_SIZE);
-      const result = await prisma.corporateAction.createMany({
-        data: batch,
-        skipDuplicates: true,
-      });
-      hydrated += result.count;
+      const result = await prisma.orm.public.CorporateAction.createAll(batch, { onConflict: "skip" });
+      hydrated += result.length;
     }
 
     // Step 2: Update existing records in batches (only changed fields)
     const uniqueSymbols = [...new Set(insertData.map(a => a.symbol))];
-    const existingRecords = await prisma.corporateAction.findMany({
-      where: {
-        symbol: { in: uniqueSymbols },
-      },
-      select: { symbol: true, actionType: true, exDate: true },
-    });
+    const existingRecords = await prisma.orm.public.CorporateAction
+      .where((r) => r.symbol.in(uniqueSymbols))
+      .select("symbol", "actionType", "exDate")
+      .all();
     const existingSet = new Set(existingRecords.map(r => `${r.symbol}|${r.actionType}|${r.exDate?.toISOString()}`));
 
     const toUpdate = insertData.filter(a => {
@@ -204,28 +199,25 @@ async function hydrateCorporateActionsToDb(actions: any[]): Promise<number> {
 
     for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
       const batch = toUpdate.slice(i, i + BATCH_SIZE);
-      await prisma.$transaction(
-        batch.map(a =>
-          prisma.corporateAction.updateMany({
-            where: {
-              symbol: a.symbol,
-              actionType: a.actionType,
-              exDate: a.exDate,
-            },
-            data: {
-              companyName: a.companyName,
-              series: a.series,
-              subject: a.subject,
-              recordDate: a.recordDate,
-              faceValue: a.faceValue,
-              ratio: a.ratio,
-              dividendPerShare: a.dividendPerShare,
-              dividendYield: a.dividendYield,
-              source: 'nse',
-            },
-          })
-        )
-      );
+      await prisma.transaction(async (tx) => {
+        for (const a of batch) {
+          await tx.orm.public.CorporateAction.where({
+            symbol: a.symbol,
+            actionType: a.actionType,
+            exDate: a.exDate,
+          }).updateAll({
+            companyName: a.companyName,
+            series: a.series,
+            subject: a.subject,
+            recordDate: a.recordDate,
+            faceValue: a.faceValue,
+            ratio: a.ratio,
+            dividendPerShare: a.dividendPerShare,
+            dividendYield: a.dividendYield,
+            source: 'nse',
+          });
+        }
+      });
     }
   } catch (error) {
     logger.error({ msg: 'Error batch hydrating corporate actions', error });
@@ -272,12 +264,10 @@ async function hydrateAnnouncementsToDb(announcements: any[]): Promise<number> {
   try {
     // createMany with skipDuplicates - requires a unique constraint on (symbol, broadcastDateTime)
     // If no unique constraint, fall back to individual findFirst+create with batched reads
-    const existingRecords = await prisma.corporateAnnouncement.findMany({
-      where: {
-        symbol: { in: insertData.map(a => a.symbol) },
-      },
-      select: { symbol: true, broadcastDateTime: true },
-    });
+    const existingRecords = await prisma.orm.public.CorporateAnnouncement
+      .where((r) => r.symbol.in(insertData.map(a => a.symbol)))
+      .select("symbol", "broadcastDateTime")
+      .all();
     const existingSet = new Set(
       existingRecords.map(r => `${r.symbol}|${r.broadcastDateTime?.toISOString()}`)
     );
@@ -289,11 +279,8 @@ async function hydrateAnnouncementsToDb(announcements: any[]): Promise<number> {
 
     for (let i = 0; i < newRecords.length; i += BATCH_SIZE) {
       const batch = newRecords.slice(i, i + BATCH_SIZE);
-      const result = await prisma.corporateAnnouncement.createMany({
-        data: batch,
-        skipDuplicates: true,
-      });
-      hydrated += result.count;
+      const result = await prisma.orm.public.CorporateAnnouncement.createAll(batch, { onConflict: "skip" });
+      hydrated += result.length;
     }
   } catch (error) {
     logger.error({ msg: 'Error batch hydrating announcements', error });
@@ -352,37 +339,31 @@ async function hydrateDealsToDb(deals: any[]): Promise<{ blockDeals: number; bul
   try {
     // Process block deals
     if (blockDealsData.length > 0) {
-      const existingBlock = await prisma.blockDeal.findMany({
-        where: { symbol: { in: blockDealsData.map(d => d.symbol) } },
-        select: { symbol: true, date: true },
-      });
+      const existingBlock = await prisma.orm.public.BlockDeal
+        .where((r) => r.symbol.in(blockDealsData.map(d => d.symbol)))
+        .select("symbol", "date")
+        .all();
       const blockExistingSet = new Set(existingBlock.map(r => `${r.symbol}|${r.date?.toISOString()}`));
       const newBlockDeals = blockDealsData.filter(d => !blockExistingSet.has(`${d.symbol}|${d.date.toISOString()}`));
 
       for (let i = 0; i < newBlockDeals.length; i += BATCH_SIZE) {
-        const result = await prisma.blockDeal.createMany({
-          data: newBlockDeals.slice(i, i + BATCH_SIZE),
-          skipDuplicates: true,
-        });
-        blockDealsCount += result.count;
+        const result = await prisma.orm.public.BlockDeal.createAll(newBlockDeals.slice(i, i + BATCH_SIZE), { onConflict: "skip" });
+        blockDealsCount += result.length;
       }
     }
 
     // Process bulk deals
     if (bulkDealsData.length > 0) {
-      const existingBulk = await prisma.bulkDeal.findMany({
-        where: { symbol: { in: bulkDealsData.map(d => d.symbol) } },
-        select: { symbol: true, date: true },
-      });
+      const existingBulk = await prisma.orm.public.BulkDeal
+        .where((r) => r.symbol.in(bulkDealsData.map(d => d.symbol)))
+        .select("symbol", "date")
+        .all();
       const bulkExistingSet = new Set(existingBulk.map(r => `${r.symbol}|${r.date?.toISOString()}`));
       const newBulkDeals = bulkDealsData.filter(d => !bulkExistingSet.has(`${d.symbol}|${d.date.toISOString()}`));
 
       for (let i = 0; i < newBulkDeals.length; i += BATCH_SIZE) {
-        const result = await prisma.bulkDeal.createMany({
-          data: newBulkDeals.slice(i, i + BATCH_SIZE),
-          skipDuplicates: true,
-        });
-        bulkDealsCount += result.count;
+        const result = await prisma.orm.public.BulkDeal.createAll(newBulkDeals.slice(i, i + BATCH_SIZE), { onConflict: "skip" });
+        bulkDealsCount += result.length;
       }
     }
   } catch (error) {

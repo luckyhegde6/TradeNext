@@ -7,7 +7,7 @@
 [![Playwright Report](https://img.shields.io/badge/Playwright-Report-blue?logo=playwright&logoColor=white)](https://luckyhegde6.github.io/TradeNext/)
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.3.1-black?logo=next.js&logoColor=white)](https://nextjs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0.2-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Prisma](https://img.shields.io/badge/Prisma-7.10.1-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io)
 [![PostgreSQL/TimescaleDB](https://img.shields.io/badge/PostgreSQL%20·%20TimescaleDB-316192?logo=postgresql&logoColor=white)](https://www.timescale.com)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.2.4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
@@ -97,7 +97,7 @@ Visit **http://localhost:3000**.
 | Category | Technology |
 |----------|------------|
 | Framework | Next.js 16 (App Router, Node.js runtime for Prisma/auth) |
-| Language | TypeScript 5.9.3 (strict) |
+| Language | TypeScript 7.0.2 (strict) |
 | Styling | Tailwind CSS 4.x |
 | Database | Prisma 7 + PostgreSQL / TimescaleDB |
 | Backup DB | SQLite (sql.js, in-memory, pure-JS) — DB outage resilience |
@@ -130,7 +130,7 @@ npm run db:up / npm run db:down   # Docker Postgres/TimescaleDB
 npx prisma studio                 # DB browser
 
 # Lint / typecheck
-npm run lint             # ESLint
+npm run lint             # Oxlint (type-aware)
 npx tsc --noEmit         # Typecheck production files
 
 # Dev checks (scripts/dev-checks/)

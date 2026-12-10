@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { evaluateAndDeliver } from "@/lib/alerts/alert-engine";
 
@@ -69,25 +69,23 @@ export async function GET(req: NextRequest) {
     const url = new URL(req.url);
     if (url.pathname.endsWith("/stats")) {
       const [totalRules, activeRules, totalEvents, recentEvents] = await Promise.all([
-        prisma.alertRule.count({ where: { userId } }),
-        prisma.alertRule.count({ where: { userId, isActive: true } }),
-        prisma.alertEvent.count({
-          where: {
-            rule: { userId },
-          },
-        }),
-        prisma.alertEvent.findMany({
-          where: { rule: { userId } },
-          orderBy: { attemptedAt: "desc" },
-          take: 10,
-          include: { rule: { select: { name: true } } },
-        }),
+        db8.orm.public.AlertRule.where({ userId }).aggregate((a) => ({ n: a.count() })),
+        db8.orm.public.AlertRule.where({ userId, isActive: true }).aggregate((a) => ({ n: a.count() })),
+        db8.orm.public.AlertEvent
+          .where((e) => e.rule.some({ userId }))
+          .aggregate((a) => ({ n: a.count() })),
+        db8.orm.public.AlertEvent
+          .where((e) => e.rule.some({ userId }))
+          .orderBy((e) => e.attemptedAt.desc())
+          .limit(10)
+          .include("rule", (rule) => rule.select("name"))
+          .all(),
       ]);
 
       return NextResponse.json({
-        totalRules,
-        activeRules,
-        totalEvents,
+        totalRules: totalRules.n,
+        activeRules: activeRules.n,
+        totalEvents: totalEvents.n,
         recentEvents,
       });
     }

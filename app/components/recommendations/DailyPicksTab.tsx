@@ -98,14 +98,12 @@ export default function DailyPicksTab({
   const [capFilter, setCapFilter] = useState<CapFilter>("all");
   const [highlightCaps, setHighlightCaps] = useState(true);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [showHolds, setShowHolds] = useState(false);
 
-  // ─── Separate actionable (BUY/SELL) from HOLDs ─────────────────────
-  const { actionableStocks, holdStocks } = useMemo(() => {
-    const actionable = stocks.filter((s) => s.aiRecommendation !== "HOLD");
-    const holds = stocks.filter((s) => s.aiRecommendation === "HOLD");
-    return { actionableStocks: actionable, holdStocks: holds };
-  }, [stocks]);
+  // Daily picks are actionable only — HOLDs are never shown here (spec 46).
+  const actionableStocks = useMemo(
+    () => stocks.filter((s) => s.aiRecommendation === "BUY" || s.aiRecommendation === "SELL"),
+    [stocks],
+  );
 
   // ─── Filter + Sort (for actionable stocks) ─────────────────────────
   const processedStocks = useMemo(() => {
@@ -255,9 +253,6 @@ export default function DailyPicksTab({
         <div className="text-xs text-gray-500 mb-4">
           Last updated: {new Date(runDate).toLocaleString("en-IN")} &bull;{" "}
           <span className="text-emerald-400">{actionableStocks.length} Buy/Sell</span>
-          {holdStocks.length > 0 && (
-            <> &bull; <span className="text-gray-400">{holdStocks.length} Hold</span></>
-          )}
           &bull; showing {processedStocks.length} after filters
         </div>
       )}
@@ -437,30 +432,6 @@ export default function DailyPicksTab({
       {!hasMore && processedStocks.length > PAGE_SIZE && (
         <div className="mt-6 text-center text-xs text-gray-500">
           All {processedStocks.length} stocks shown
-        </div>
-      )}
-
-      {/* ── HOLDs Section (collapsible) ───────────────────────────── */}
-      {holdStocks.length > 0 && (
-        <div className="mt-6 border-t border-gray-800 pt-4">
-          <button
-            onClick={() => setShowHolds(!showHolds)}
-            className="flex items-center gap-2 text-sm font-medium text-gray-400 hover:text-gray-300 transition-colors"
-          >
-            <span className={`transition-transform ${showHolds ? "rotate-90" : ""}`}>▶</span>
-            <span>HOLDs ({holdStocks.length})</span>
-            <span className="text-xs text-gray-600">— stored in History &amp; Performance</span>
-          </button>
-
-          {showHolds && (
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {holdStocks.map((stock) => (
-                <div key={stock.symbol} className="relative opacity-75">
-                  <RecommendationCard {...stock} analysisMode={stock.analysisMode ?? null} />
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
     </div>

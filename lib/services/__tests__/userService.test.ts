@@ -1,15 +1,16 @@
 // Mock Prisma before importing the service
-jest.mock('../../prisma', () => ({
-  __esModule: true,
-  default: {
+jest.mock('../../prisma', () => {
+  const { makePrisma8Mock } = require('../../__tests__/helpers/prisma8Mock');
+  const mock = makePrisma8Mock({
     user: {
       findMany: jest.fn(),
       count: jest.fn(),
       findUnique: jest.fn(),
       create: jest.fn(),
     },
-  },
-}));
+  });
+  return { __esModule: true, default: mock, db8: mock };
+});
 
 import { getAllUsers, getPaginatedUsers, getUserById, createUser } from '../userService';
 import prisma from '../../prisma';

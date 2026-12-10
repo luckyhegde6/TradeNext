@@ -28,16 +28,22 @@ jest.mock("@/lib/logger", () => ({
     child: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
   },
 }));
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
+jest.mock("@/lib/prisma", () => {
+  const { makePrisma8Mock } = require("@/lib/__tests__/helpers/prisma8Mock");
+  const mock = makePrisma8Mock({
     $queryRaw: jest.fn(),
     recommendationTracker: { count: jest.fn(), findMany: jest.fn() },
-    marketCache: { findUnique: jest.fn(), upsert: jest.fn() },
-  },
-  withAccelerateCache: jest.fn((_opts: unknown) => (args: unknown) => args),
-}));
+    marketCache: { findUnique: jest.fn(), upsert: jest.fn(), create: jest.fn() },
+  });
+  return {
+    __esModule: true,
+    default: mock,
+    db8: mock,
+    withAccelerateCache: jest.fn((_opts: unknown) => (args: unknown) => args),
+  };
+});
 jest.mock("@/lib/sqlite", () => ({ __esModule: true, getSqliteFallback: jest.fn() }));
+jest.mock("@/lib/db-raw", () => ({ __esModule: true, dynamicRawQuery: jest.fn() }));
 jest.mock("@/lib/cache", () => ({
   __esModule: true,
   default: { get: jest.fn(() => null), set: jest.fn(), del: jest.fn(), keys: jest.fn(() => []) },
@@ -45,15 +51,22 @@ jest.mock("@/lib/cache", () => ({
 }));
 jest.mock("@/lib/audit", () => ({ __esModule: true, createAuditLog: jest.fn() }));
 
-import prisma from "@/lib/prisma";
+// ESM-only ORM helpers cannot be required by Jest's CJS runtime.
+jest.mock("@prisma/orm-postgres/orm-client", () => ({
+  orderByField: jest.fn((_c: unknown, field: string, direction: string) => ({ field, direction })),
+  or: jest.fn((...conditions: unknown[]) => conditions),
+}));
 
-const mockQueryRaw = prisma.$queryRaw as jest.Mock;
+import prisma from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
+
+const mockQueryRaw = dynamicRawQuery as jest.Mock;
 const mockTrackerCount = prisma.recommendationTracker.count as jest.Mock;
 const mockTrackerFindMany = prisma.recommendationTracker.findMany as jest.Mock;
 const mockGetSqliteFallback = getSqliteFallback as jest.Mock;
 const mockCacheSet = recommendationsCache.set as jest.Mock;
 const mockMarketCacheFindUnique = prisma.marketCache.findUnique as jest.Mock;
-const mockMarketCacheUpsert = prisma.marketCache.upsert as jest.Mock;
+const mockMarketCacheCreate = prisma.marketCache.create as jest.Mock;
 
 
 const memCache = require("@/lib/cache").default as {
@@ -416,7 +429,7 @@ describe("Spec 01 — getOrFetchSyncedData (Ideas fallback)", () => {
 
     expect(res).toMatchObject({ data: ideasData, source: "api", changed: true });
     expect(mockMarketCacheFindUnique).toHaveBeenCalledWith({ where: { cacheKey: "test_key" } });
-    expect(mockMarketCacheUpsert).toHaveBeenCalledTimes(1);
+    expect(mockMarketCacheCreate).toHaveBeenCalledTimes(1);
     const sqlite = mockGetSqliteFallback();
     expect(sqlite.getMarketCache).not.toHaveBeenCalled();
     expect(sqlite.upsertMarketCache).not.toHaveBeenCalled();
@@ -432,7 +445,7 @@ describe("Spec 01 — getOrFetchSyncedData (Ideas fallback)", () => {
     });
 
     expect(res).toMatchObject({ data: ideasData, source: "api", changed: false });
-    expect(mockMarketCacheUpsert).not.toHaveBeenCalled(); // DB untouched
+    expect(mockMarketCacheCreate).not.toHaveBeenCalled(); // DB untouched
     const sqlite = mockGetSqliteFallback();
     expect(sqlite.upsertMarketCache).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -460,7 +473,7 @@ describe("Spec 01 — getOrFetchSyncedData (Ideas fallback)", () => {
 
     expect(res).toMatchObject({ data: ideasData, source: "api", changed: false });
     expect(mockMarketCacheFindUnique).not.toHaveBeenCalled();
-    expect(mockMarketCacheUpsert).not.toHaveBeenCalled();
+    expect(mockMarketCacheCreate).not.toHaveBeenCalled();
     const sqlite = mockGetSqliteFallback();
     expect(sqlite.upsertMarketCache).toHaveBeenCalledTimes(1);
   });

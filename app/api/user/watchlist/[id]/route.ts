@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 import { createAuditLog } from "@/lib/audit";
 
@@ -23,14 +23,10 @@ export async function GET(
     const userId = Number(session.user.id);
     const { id } = await params;
 
-    const watchlist = await prisma.watchlist.findFirst({
-      where: { id, userId },
-      include: {
-        items: {
-          orderBy: { addedAt: "desc" },
-        },
-      },
-    });
+    const watchlist = await db8.orm.public.Watchlist
+      .where({ id, userId })
+      .include("items", (items) => items.orderBy((i) => i.addedAt.desc()))
+      .first();
 
     if (!watchlist) {
       return NextResponse.json({ error: "Watchlist not found" }, { status: 404 });
@@ -58,27 +54,23 @@ export async function POST(
     const body = await req.json();
     const { symbol } = watchlistItemSchema.parse(body);
 
-    const watchlist = await prisma.watchlist.findFirst({
-      where: { id: watchlistId, userId },
-    });
+    const watchlist = await db8.orm.public.Watchlist.where({ id: watchlistId, userId }).first();
 
     if (!watchlist) {
       return NextResponse.json({ error: "Watchlist not found" }, { status: 404 });
     }
 
-    const existingItem = await prisma.watchlistItem.findFirst({
-      where: { watchlistId, symbol: symbol.toUpperCase() },
-    });
+    const existingItem = await db8.orm.public.WatchlistItem
+      .where({ watchlistId, symbol: symbol.toUpperCase() })
+      .first();
 
     if (existingItem) {
       return NextResponse.json({ error: "Symbol already in watchlist" }, { status: 400 });
     }
 
-    const item = await prisma.watchlistItem.create({
-      data: {
-        watchlistId,
-        symbol: symbol.toUpperCase(),
-      },
+    const item = await db8.orm.public.WatchlistItem.create({
+      watchlistId,
+      symbol: symbol.toUpperCase(),
     });
 
     await createAuditLog({
@@ -115,22 +107,18 @@ export async function DELETE(
     const itemId = searchParams.get("itemId");
     const symbol = searchParams.get("symbol");
 
-    const watchlist = await prisma.watchlist.findFirst({
-      where: { id: watchlistId, userId },
-    });
+    const watchlist = await db8.orm.public.Watchlist.where({ id: watchlistId, userId }).first();
 
     if (!watchlist) {
       return NextResponse.json({ error: "Watchlist not found" }, { status: 404 });
     }
 
     if (itemId) {
-      await prisma.watchlistItem.delete({
-        where: { id: itemId },
-      });
+      await db8.orm.public.WatchlistItem.where({ id: itemId }).delete();
     } else if (symbol) {
-      await prisma.watchlistItem.deleteMany({
-        where: { watchlistId, symbol: symbol.toUpperCase() },
-      });
+      await db8.orm.public.WatchlistItem
+        .where({ watchlistId, symbol: symbol.toUpperCase() })
+        .deleteAll();
     } else {
       return NextResponse.json({ error: "itemId or symbol is required" }, { status: 400 });
     }

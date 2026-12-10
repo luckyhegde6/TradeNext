@@ -21,19 +21,31 @@ jest.mock("@/lib/logger", () => {
 
 jest.mock("@/lib/db-utils", () => ({
   __esModule: true,
+  ...jest.requireActual("@/lib/db-utils"),
   isDbUnavailableError: jest.fn(() => false),
 }));
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
-    workerStatus: {
-      updateMany: jest.fn(),
-      create: jest.fn(),
-      deleteMany: jest.fn(),
-      findUnique: jest.fn(),
+  const create = jest.fn();
+  const updateAndCount = jest.fn();
+  const deleteAndCount = jest.fn();
+  const first = jest.fn();
+  const where: jest.Mock = jest.fn();
+  const chain: Record<string, unknown> = { updateAndCount, deleteAndCount };
+  where.mockReturnValue(chain);
+  chain.where = where;
+  return {
+    __esModule: true,
+    db8: {
+      orm: {
+        public: {
+          // updateAndCount/deleteAndCount are returned by where(); mirrored here
+          // so the suite can hold stable jest handles.
+          WorkerStatus: { where, create, first, updateAndCount, deleteAndCount },
+        },
+      },
     },
   };
-  return { __esModule: true, default: mock };
 });
 
 // ─── Imports ──────────────────────────────────────────────────────────────
@@ -51,7 +63,13 @@ import {
 } from "@/lib/services/leader";
 
 
-const prisma = require("@/lib/prisma").default as Record<string, any>;
+const workerStatus = require("@/lib/prisma").db8.orm.public.WorkerStatus as {
+  where: jest.Mock;
+  create: jest.Mock;
+  updateAndCount: jest.Mock;
+  deleteAndCount: jest.Mock;
+  first: jest.Mock;
+};
 
 const { isDbUnavailableError } = require("@/lib/db-utils") as { isDbUnavailableError: jest.Mock };
 
@@ -77,36 +95,37 @@ describe("acquireLeaderLock", () => {
   });
 
   it("acquires by claiming an existing stale (expired) lock", async () => {
-    prisma.workerStatus.updateMany.mockResolvedValue({ count: 1 });
-    prisma.workerStatus.create.mockResolvedValue({ id: "x" });
+    workerStatus.updateAndCount.mockResolvedValue(1);
+    workerStatus.create.mockResolvedValue({ id: "x" });
 
     const result = await acquireLeaderLock("worker");
 
     expect(result).toBe(true);
-    expect(prisma.workerStatus.updateMany).toHaveBeenCalledTimes(1);
-    const where = prisma.workerStatus.updateMany.mock.calls[0][0].where;
-    expect(where.workerId).toBe("leader-worker");
-    expect(where.lastHeartbeat.lt).toBeInstanceOf(Date);
+    expect(workerStatus.updateAndCount).toHaveBeenCalledTimes(1);
+    expect(workerStatus.where).toHaveBeenCalledWith({ workerId: "leader-worker" });
+    const rangeField = { lastHeartbeat: { lt: jest.fn((v: Date) => v) } };
+    workerStatus.where.mock.calls[1][0](rangeField);
+    expect(rangeField.lastHeartbeat.lt).toHaveBeenCalledWith(expect.any(Date));
     // We should NOT have fallen through to create once the stale claim hit.
-    expect(prisma.workerStatus.create).not.toHaveBeenCalled();
+    expect(workerStatus.create).not.toHaveBeenCalled();
   });
 
   it("acquires by creating a fresh lock when no stale row exists", async () => {
-    prisma.workerStatus.updateMany.mockResolvedValue({ count: 0 });
-    prisma.workerStatus.create.mockResolvedValue({ id: "new" });
+    workerStatus.updateAndCount.mockResolvedValue(0);
+    workerStatus.create.mockResolvedValue({ id: "new" });
 
     const result = await acquireLeaderLock("cron-daemon");
 
     expect(result).toBe(true);
-    expect(prisma.workerStatus.create).toHaveBeenCalledTimes(1);
-    const data = prisma.workerStatus.create.mock.calls[0][0].data;
+    expect(workerStatus.create).toHaveBeenCalledTimes(1);
+    const data = workerStatus.create.mock.calls[0][0];
     expect(data.workerId).toBe("leader-cron-daemon");
     expect(data.workerName).toBe(LEADER_SELF);
   });
 
   it("stands by when another instance holds a fresh lock (unique conflict P2002)", async () => {
-    prisma.workerStatus.updateMany.mockResolvedValue({ count: 0 });
-    prisma.workerStatus.create.mockRejectedValue({ code: "P2002" });
+    workerStatus.updateAndCount.mockResolvedValue(0);
+    workerStatus.create.mockRejectedValue({ code: "P2002" });
 
     const result = await acquireLeaderLock("sqlite-sync");
 
@@ -114,16 +133,16 @@ describe("acquireLeaderLock", () => {
   });
 
   it("rethrows non-conflict create errors that are not DB-unavailable", async () => {
-    prisma.workerStatus.updateMany.mockResolvedValue({ count: 0 });
+    workerStatus.updateAndCount.mockResolvedValue(0);
     const boom = new Error("validation failed");
-    prisma.workerStatus.create.mockRejectedValue(boom);
+    workerStatus.create.mockRejectedValue(boom);
     isDbUnavailableError.mockReturnValue(false);
 
     await expect(acquireLeaderLock("worker")).rejects.toThrow("validation failed");
   });
 
   it("degrades to local leader when the DB is unavailable (fail-open)", async () => {
-    prisma.workerStatus.updateMany.mockRejectedValue({ code: "P6003" });
+    workerStatus.updateAndCount.mockRejectedValue({ code: "P6003" });
     isDbUnavailableError.mockReturnValue(true);
 
     const result = await acquireLeaderLock("worker");
@@ -132,17 +151,17 @@ describe("acquireLeaderLock", () => {
   });
 
   it("fails closed on DB unavailability when requested by a serverless runner", async () => {
-    prisma.workerStatus.updateMany.mockRejectedValue({ code: "P6003" });
+    workerStatus.updateAndCount.mockRejectedValue({ code: "P6003" });
     isDbUnavailableError.mockReturnValue(true);
 
     const result = await acquireLeaderLock("worker", { failOpen: false });
 
     expect(result).toBe(false);
-    expect(prisma.workerStatus.create).not.toHaveBeenCalled();
+    expect(workerStatus.create).not.toHaveBeenCalled();
   });
 
   it("returns false when a non-DB generic error escapes election", async () => {
-    prisma.workerStatus.updateMany.mockRejectedValue(new Error("boom"));
+    workerStatus.updateAndCount.mockRejectedValue(new Error("boom"));
     isDbUnavailableError.mockReturnValue(false);
 
     const result = await acquireLeaderLock("worker");
@@ -154,7 +173,7 @@ describe("acquireLeaderLock", () => {
 describe("renewLeaderLock", () => {
 
   it("fails closed on DB outage when renewing a serverless lease", async () => {
-    prisma.workerStatus.updateMany.mockRejectedValue({ code: "P6003" });
+    workerStatus.updateAndCount.mockRejectedValue({ code: "P6003" });
     isDbUnavailableError.mockReturnValue(true);
 
     const result = await renewLeaderLock("worker", { failOpen: false });
@@ -164,18 +183,18 @@ describe("renewLeaderLock", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("returns true when it refreshed its own heartbeat", async () => {
-    prisma.workerStatus.updateMany.mockResolvedValue({ count: 1 });
+    workerStatus.updateAndCount.mockResolvedValue(1);
 
     const result = await renewLeaderLock("worker");
 
     expect(result).toBe(true);
-    const where = prisma.workerStatus.updateMany.mock.calls[0][0].where;
+    const where = workerStatus.where.mock.calls[0][0];
     expect(where.workerId).toBe("leader-worker");
     expect(where.workerName).toBe(LEADER_SELF);
   });
 
   it("stands down when the row was taken by someone else (0 matches)", async () => {
-    prisma.workerStatus.updateMany.mockResolvedValue({ count: 0 });
+    workerStatus.updateAndCount.mockResolvedValue(0);
 
     const result = await renewLeaderLock("worker");
 
@@ -183,7 +202,7 @@ describe("renewLeaderLock", () => {
   });
 
   it("keeps local leadership when the DB is down (fail-open)", async () => {
-    prisma.workerStatus.updateMany.mockRejectedValue({ code: "P6003" });
+    workerStatus.updateAndCount.mockRejectedValue({ code: "P6003" });
     isDbUnavailableError.mockReturnValue(true);
 
     const result = await renewLeaderLock("worker");
@@ -196,17 +215,17 @@ describe("releaseLeaderLock", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("clears only the row that belongs to us", async () => {
-    prisma.workerStatus.deleteMany.mockResolvedValue({ count: 1 });
+    workerStatus.deleteAndCount.mockResolvedValue(1);
 
     await releaseLeaderLock("worker");
 
-    const where = prisma.workerStatus.deleteMany.mock.calls[0][0].where;
+    const where = workerStatus.where.mock.calls[0][0];
     expect(where.workerId).toBe("leader-worker");
     expect(where.workerName).toBe(LEADER_SELF);
   });
 
   it("does not throw when the DB is unavailable", async () => {
-    prisma.workerStatus.deleteMany.mockRejectedValue({ code: "P6003" });
+    workerStatus.deleteAndCount.mockRejectedValue({ code: "P6003" });
     isDbUnavailableError.mockReturnValue(true);
 
     await expect(releaseLeaderLock("worker")).resolves.toBeUndefined();
@@ -217,7 +236,7 @@ describe("isLeader", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("is true when the row belongs to us", async () => {
-    prisma.workerStatus.findUnique.mockResolvedValue({ workerId: "leader-worker", workerName: LEADER_SELF });
+    workerStatus.first.mockResolvedValue({ workerId: "leader-worker", workerName: LEADER_SELF });
 
     const result = await isLeader("worker");
 
@@ -225,7 +244,7 @@ describe("isLeader", () => {
   });
 
   it("is false when another instance leads", async () => {
-    prisma.workerStatus.findUnique.mockResolvedValue({ workerId: "leader-worker", workerName: "some-other-host-999" });
+    workerStatus.first.mockResolvedValue({ workerId: "leader-worker", workerName: "some-other-host-999" });
 
     const result = await isLeader("worker");
 
@@ -233,10 +252,28 @@ describe("isLeader", () => {
   });
 
   it("is true on DB-unavailable (degraded local leadership)", async () => {
-    prisma.workerStatus.findUnique.mockRejectedValue({ code: "P6003" });
+    workerStatus.first.mockRejectedValue({ code: "P6003" });
     isDbUnavailableError.mockReturnValue(true);
 
     const result = await isLeader("worker");
+
+    expect(result).toBe(true);
+  });
+
+  it("C: is false on DB-unavailable when failOpen:false (fail-closed worker/cron path)", async () => {
+    workerStatus.first.mockRejectedValue(new Error("Connection terminated due to connection timeout"));
+    isDbUnavailableError.mockReturnValue(true);
+
+    const result = await isLeader("worker", { failOpen: false });
+
+    expect(result).toBe(false);
+  });
+
+  it("C: default remains fail-open for non-worker/cron callers", async () => {
+    workerStatus.first.mockRejectedValue(new Error("Connection terminated due to connection timeout"));
+    isDbUnavailableError.mockReturnValue(true);
+
+    const result = await isLeader("sqlite-sync");
 
     expect(result).toBe(true);
   });
@@ -247,19 +284,19 @@ describe("getLeaderInfo", () => {
 
   it("returns the leader row for diagnostics", async () => {
     const row = { workerId: "leader-cron-daemon", workerName: LEADER_SELF, lastHeartbeat: new Date() };
-    prisma.workerStatus.findUnique.mockResolvedValue(row);
+    workerStatus.first.mockResolvedValue(row);
 
     const info = await getLeaderInfo("cron-daemon");
 
     expect(info).toEqual(row);
-    expect(prisma.workerStatus.findUnique).toHaveBeenCalledWith({ where: { workerId: "leader-cron-daemon" } });
+    expect(workerStatus.first).toHaveBeenCalledWith({ workerId: "leader-cron-daemon" });
   });
 
   it("returns null when there is no leader or the read fails", async () => {
-    prisma.workerStatus.findUnique.mockResolvedValue(null);
+    workerStatus.first.mockResolvedValue(null);
     expect(await getLeaderInfo("sqlite-sync")).toBeNull();
 
-    prisma.workerStatus.findUnique.mockRejectedValue(new Error("x"));
+    workerStatus.first.mockRejectedValue(new Error("x"));
     expect(await getLeaderInfo("sqlite-sync")).toBeNull();
   });
 });

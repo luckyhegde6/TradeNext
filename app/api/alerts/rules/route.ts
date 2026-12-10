@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import { filterGroupSchema } from "@/lib/screener/condition-tree";
@@ -21,15 +21,12 @@ export async function GET(req: NextRequest) {
     const url = new URL(req.url);
     const isActive = url.searchParams.get("isActive");
 
-    const where: any = { userId };
+    let query = db8.orm.public.AlertRule.where({ userId });
     if (isActive !== null) {
-      where.isActive = isActive === "true";
+      query = query.where({ isActive: isActive === "true" });
     }
 
-    const rules = await prisma.alertRule.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-    });
+    const rules = await query.orderBy((r) => r.createdAt.desc()).all();
 
     return NextResponse.json(rules);
   } catch (error) {
@@ -76,18 +73,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rule = await prisma.alertRule.create({
-      data: {
-        userId,
-        name,
-        description,
-        condition: condition as any,
-        channels: channels || [],
-        schedule: schedule || undefined,
-        escalation: escalation || undefined,
-        action: action || undefined,
-        isActive: true,
-      },
+    const rule = await db8.orm.public.AlertRule.create({
+      userId,
+      name,
+      description,
+      condition: condition as any,
+      channels: channels || [],
+      schedule: schedule || undefined,
+      escalation: escalation || undefined,
+      action: action || undefined,
+      isActive: true,
     });
 
     await createAuditLog({

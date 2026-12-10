@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
 import logger from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -30,61 +31,56 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get("search");
     const missingPrice = searchParams.get("missingPrice") === "true";
 
-    // Build where clause
-    const where: any = { actionType: "DIVIDEND" };
+    // Build query
+    let query = prisma.orm.public.CorporateAction.where({ actionType: "DIVIDEND" });
 
     if (year) {
       const y = parseInt(year, 10);
       if (!isNaN(y)) {
-        where.exDate = {
-          gte: new Date(Date.UTC(y, 0, 1)),
-          lte: new Date(Date.UTC(y, 11, 31, 23, 59, 59, 999)),
-        };
+        query = query
+          .where((a) => a.exDate.gte(new Date(Date.UTC(y, 0, 1))))
+          .where((a) => a.exDate.lte(new Date(Date.UTC(y, 11, 31, 23, 59, 59, 999))));
       }
     }
 
     if (search) {
-      where.OR = [
-        { symbol: { contains: search, mode: "insensitive" } },
-        { companyName: { contains: search, mode: "insensitive" } },
-      ];
+      const s = `%${search}%`;
+      query = query.where((a) => or(a.symbol.ilike(s), a.companyName.ilike(s)));
     }
 
     const [total, dividends] = await Promise.all([
-      prisma.corporateAction.count({ where }),
-      prisma.corporateAction.findMany({
-        where,
-        orderBy: { exDate: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-        select: {
-          id: true,
-          symbol: true,
-          companyName: true,
-          exDate: true,
-          recordDate: true,
-          dividendPerShare: true,
-          dividendYield: true,
-          faceValue: true,
-          source: true,
-          isin: true,
-        },
-      }),
+      query.aggregate((a) => ({ n: a.count() })),
+      query
+        .select(
+          "id",
+          "symbol",
+          "companyName",
+          "exDate",
+          "recordDate",
+          "dividendPerShare",
+          "dividendYield",
+          "faceValue",
+          "source",
+          "isin",
+        )
+        .orderBy((a) => a.exDate.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all(),
     ]);
 
     // Get total dividend count and stats
-    const stats = await prisma.corporateAction.groupBy({
-      by: ["actionType"],
-      where: { actionType: "DIVIDEND" },
-      _count: true,
-    });
+    const stats = await prisma.orm.public.CorporateAction
+      .where({ actionType: "DIVIDEND" })
+      .groupBy("actionType")
+      .aggregate((a) => ({ n: a.count() }));
 
     // Get latest sync info
-    const latestRecord = await prisma.corporateAction.findFirst({
-      where: { actionType: "DIVIDEND", source: "nse" },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true, source: true },
-    });
+    const latestRecord = await prisma.orm.public.CorporateAction
+      .where({ actionType: "DIVIDEND", source: "nse" })
+      .select("createdAt", "source")
+      .orderBy((a) => a.createdAt.desc())
+      .first();
 
     const formatted = dividends.map((d) => ({
       id: d.id,
@@ -101,11 +97,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       data: formatted,
-      total,
+      total: total.n,
       page,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(total.n / limit),
       stats: {
-        totalDividends: stats[0]?._count ?? 0,
+        totalDividends: stats[0]?.n ?? 0,
         missingPrice: 0, // computed client-side or in a follow-up query
       },
       lastSyncAt: latestRecord?.createdAt.toISOString() ?? null,
@@ -138,19 +134,17 @@ export async function POST(req: NextRequest) {
 
     const subject = type === "Final" ? `Final Dividend - Rs ${dividendPerShare} Per Share` : `Interim Dividend - Rs ${dividendPerShare} Per Share`;
 
-    const record = await prisma.corporateAction.create({
-      data: {
-        symbol: symbol.toUpperCase(),
-        companyName: companyName || symbol.toUpperCase(),
-        series: "EQ",
-        subject,
-        actionType: "DIVIDEND",
-        exDate: new Date(exDate),
-        recordDate: recordDate ? new Date(recordDate) : null,
-        dividendPerShare: parseFloat(dividendPerShare),
-        faceValue: faceValue || null,
-        source: "admin",
-      },
+    const record = await prisma.orm.public.CorporateAction.create({
+      symbol: symbol.toUpperCase(),
+      companyName: companyName || symbol.toUpperCase(),
+      series: "EQ",
+      subject,
+      actionType: "DIVIDEND",
+      exDate: new Date(exDate),
+      recordDate: recordDate ? new Date(recordDate) : null,
+      dividendPerShare: String(parseFloat(dividendPerShare)),
+      faceValue: faceValue || null,
+      source: "admin",
     });
 
     logger.info({ msg: "Admin created dividend record", symbol, dividendPerShare, exDate });
@@ -185,7 +179,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Missing valid id parameter" }, { status: 400 });
     }
 
-    await prisma.corporateAction.delete({ where: { id } });
+    await prisma.orm.public.CorporateAction.where({ id }).delete();
 
     logger.info({ msg: "Admin deleted dividend record", id });
 

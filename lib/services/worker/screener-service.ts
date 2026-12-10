@@ -1,5 +1,5 @@
 // lib/services/worker/screener-service.ts
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { isDbUnavailableError, isPlanLimitBreakerOpen } from "@/lib/db-utils";
 import { scanStocks } from "@/lib/services/tradingview-service";
@@ -20,9 +20,7 @@ export async function syncDailyScreener(): Promise<{ success: boolean; recordCou
 
     try {
         // 1. Check if sync already exists for today
-        const existingSync = await prisma.dailyScreenerSync.findUnique({
-            where: { syncDate },
-        });
+        const existingSync = await db8.orm.public.DailyScreenerSync.first({ syncDate });
 
         if (existingSync && existingSync.status === "completed") {
             logger.info({ msg: "Screener sync already completed for today", syncDate: syncDate.toISOString() });
@@ -45,23 +43,25 @@ export async function syncDailyScreener(): Promise<{ success: boolean; recordCou
         }
 
         // 3. Store in the database as a daily snapshot (JSONB)
-        const sync = await prisma.dailyScreenerSync.upsert({
-            where: { syncDate },
-            create: {
-                syncDate,
-                data: results as any,
-                recordCount: results.length,
-                status: "completed",
-            },
-            update: {
-                data: results as any,
-                recordCount: results.length,
-                status: "completed",
+        const syncData = {
+            data: results as any,
+            recordCount: results.length,
+            status: "completed",
+        };
+        const existing = await db8.orm.public.DailyScreenerSync.first({ syncDate });
+        if (existing) {
+            await db8.orm.public.DailyScreenerSync.where({ id: existing.id }).update({
+                ...syncData,
                 updatedAt: new Date(),
-            },
-        });
+            });
+        } else {
+            await db8.orm.public.DailyScreenerSync.create({
+                syncDate,
+                ...syncData,
+            });
+        }
 
-        logger.info({ msg: "Daily screener sync completed", recordCount: results.length, syncId: sync.id });
+        logger.info({ msg: "Daily screener sync completed", recordCount: results.length, syncId: existing?.id });
         return { success: true, recordCount: results.length };
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -69,19 +69,20 @@ export async function syncDailyScreener(): Promise<{ success: boolean; recordCou
 
         // Save failed status if possible
         try {
-            await prisma.dailyScreenerSync.upsert({
-                where: { syncDate },
-                create: {
+            const existing = await db8.orm.public.DailyScreenerSync.first({ syncDate });
+            if (existing) {
+                await db8.orm.public.DailyScreenerSync.where({ id: existing.id }).update({
+                    status: "failed",
+                    error: errorMessage,
+                });
+            } else {
+                await db8.orm.public.DailyScreenerSync.create({
                     syncDate,
                     data: [],
                     status: "failed",
                     error: errorMessage,
-                },
-                update: {
-                    status: "failed",
-                    error: errorMessage,
-                }
-            });
+                });
+            }
         } catch (e) {
             logger.error({ msg: "Failed to log screener sync failure to DB", error: e });
         }
@@ -102,9 +103,9 @@ export async function getLatestScreenerData() {
         return null;
     }
     try {
-        return await prisma.dailyScreenerSync.findFirst({
-            orderBy: { syncDate: "desc" },
-        });
+        return await db8.orm.public.DailyScreenerSync
+            .orderBy((r) => r.syncDate.desc())
+            .first();
     } catch (err) {
         if (isDbUnavailableError(err) || (err instanceof Error && err.name === "PlanLimitOpenError")) {
             logger.warn({ msg: "Screener: DB unavailable — degrading to live scan", error: err instanceof Error ? err.message : String(err) });

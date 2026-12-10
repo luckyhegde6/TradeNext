@@ -7,7 +7,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { sendAlertToUser } from "@/lib/services/telegramBotService";
 
@@ -22,10 +22,9 @@ export async function POST() {
     const userId = Number(session.user.id);
 
     // Get user's Telegram subscription
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { telegramChatId: true, telegramVerified: true, name: true },
-    });
+    const user = await db8.orm.public.User
+      .select("telegramChatId", "telegramVerified", "name")
+      .first({ id: userId });
 
     if (!user?.telegramChatId) {
       return NextResponse.json(

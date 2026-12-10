@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 import logger from "@/lib/logger";
 import {
@@ -27,10 +27,9 @@ export async function POST(req: Request) {
 
     // Existing accounts only — no enumeration gameplay: we do NOT reveal
     // whether the email exists, but we only create a request for real users.
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true, email: true },
-    });
+    const existingUser = await db8.orm.public.User
+      .select("id", "email")
+      .first({ email });
 
     if (!existingUser) {
       logger.warn({ msg: "Password reset requested for unknown email", email });

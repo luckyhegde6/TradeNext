@@ -13,34 +13,78 @@ jest.mock("@/lib/logger", () => {
   return { __esModule: true, default: mock, info: mock.info, warn: mock.warn, error: mock.error, debug: mock.debug };
 });
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    chartinkScreener: {
-      upsert: jest.fn(),
-      update: jest.fn(),
-      findMany: jest.fn(),
+jest.mock("@/lib/prisma", () => {
+  const screenerUpsert = jest.fn();
+  const screenerUpdate = jest.fn();
+  const screenerAll = jest.fn();
+  const screenerOrderBy: jest.Mock = jest.fn();
+  const whereScreener: jest.Mock = jest.fn();
+  whereScreener.mockReturnValue({ update: screenerUpdate, orderBy: screenerOrderBy });
+  screenerOrderBy.mockReturnValue({ all: screenerAll });
+
+  const runCreate = jest.fn();
+  const runUpdate = jest.fn();
+  const runAll = jest.fn();
+  const runSelect: jest.Mock = jest.fn();
+  const runLimit: jest.Mock = jest.fn();
+  const runOrderBy: jest.Mock = jest.fn();
+  const whereRun: jest.Mock = jest.fn();
+  whereRun.mockReturnValue({ update: runUpdate, orderBy: runOrderBy });
+  runOrderBy.mockReturnValue({ limit: runLimit });
+  runLimit.mockReturnValue({ select: runSelect });
+  runSelect.mockReturnValue({ all: runAll });
+
+  const resultCreateAll = jest.fn();
+  const resultDeleteAndCount = jest.fn();
+  const resultAll = jest.fn();
+  const resultOrderBy: jest.Mock = jest.fn();
+  const whereResult: jest.Mock = jest.fn();
+  whereResult.mockReturnValue({
+    deleteAndCount: resultDeleteAndCount,
+    where: whereResult,
+    orderBy: resultOrderBy,
+  });
+  resultOrderBy.mockReturnValue({ all: resultAll });
+
+  return {
+    __esModule: true,
+    db8: {
+      orm: {
+        public: {
+          ChartinkScreener: {
+            upsert: screenerUpsert,
+            where: whereScreener,
+            orderBy: screenerOrderBy,
+          },
+          ChartinkScreenerRun: { create: runCreate, where: whereRun },
+          ChartinkScreenerResult: { createAll: resultCreateAll, where: whereResult },
+        },
+      },
     },
-    chartinkScreenerRun: {
-      create: jest.fn(),
-      update: jest.fn(),
-      findMany: jest.fn(),
+    __mocks: {
+      screenerUpsert,
+      screenerUpdate,
+      screenerAll,
+      screenerOrderBy,
+      whereScreener,
+      runCreate,
+      runUpdate,
+      runAll,
+      runSelect,
+      runLimit,
+      runOrderBy,
+      whereRun,
+      resultCreateAll,
+      resultDeleteAndCount,
+      resultAll,
+      resultOrderBy,
+      whereResult,
     },
-    chartinkScreenerResult: {
-      createMany: jest.fn(),
-      deleteMany: jest.fn(),
-      findMany: jest.fn(),
-    },
-  },
-  // Pure helper (matches lib/prisma.ts): injects cacheStrategy at the query
-  // boundary for Accelerate edge-cached reads.
-  withAccelerateCache: (strategy: { ttl: number; swr?: number; tags?: string[] }) => (args: unknown) =>
-    ({ ...(args as object), cacheStrategy: strategy }),
-}));
+  };
+});
 
 // ─── Imports ──────────────────────────────────────────────────────────────
 
-import prisma from "@/lib/prisma";
 import {
   normalizeCapturedRows,
   upsertChartinkScreener,
@@ -58,26 +102,7 @@ import {
   type ChartinkCapturedRow,
 } from "@/lib/services/chartinkScreenerService";
 
-/** Typed shape of the mocked prisma delegates this service touches. */
-interface MockChartinkDb {
-  chartinkScreener: {
-    upsert: jest.Mock;
-    update: jest.Mock;
-    findMany: jest.Mock;
-  };
-  chartinkScreenerRun: {
-    create: jest.Mock;
-    update: jest.Mock;
-    findMany: jest.Mock;
-  };
-  chartinkScreenerResult: {
-    createMany: jest.Mock;
-    deleteMany: jest.Mock;
-    findMany: jest.Mock;
-  };
-}
-
-const mockPrisma = prisma as unknown as MockChartinkDb;
+const mocks = require("@/lib/prisma").__mocks as Record<string, jest.Mock>;
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────
 
@@ -187,8 +212,7 @@ describe("upsertChartinkScreener", () => {
       "Fundamental Scans",
     );
 
-    expect(mockPrisma.chartinkScreener.upsert).toHaveBeenCalledWith({
-      where: { id: templateProfitJump.id },
+    expect(mocks.screenerUpsert).toHaveBeenCalledWith({
       update: {
         name: templateProfitJump.name,
         url: templateProfitJump.url,
@@ -218,7 +242,7 @@ describe("run lifecycle", () => {
   beforeEach(() => jest.clearAllMocks());
 
   test("startChartinkRun creates a running run row", async () => {
-    mockPrisma.chartinkScreenerRun.create.mockResolvedValue({
+    mocks.runCreate.mockResolvedValue({
       id: "run-1",
       status: "running",
       ttlHours: 72,
@@ -227,9 +251,7 @@ describe("run lifecycle", () => {
     const runId = await startChartinkRun();
 
     expect(runId).toBe("run-1");
-    expect(mockPrisma.chartinkScreenerRun.create).toHaveBeenCalledWith({
-      data: { status: "running", ttlHours: 72 },
-    });
+    expect(mocks.runCreate).toHaveBeenCalledWith({ status: "running", ttlHours: 72 });
   });
 
   test("insertChartinkRunResults chunks rows with TTL expiration", async () => {
@@ -244,9 +266,9 @@ describe("run lifecycle", () => {
 
     await insertChartinkRunResults("run-1", "screener-1", rows, 72);
 
-    expect(mockPrisma.chartinkScreenerResult.createMany).toHaveBeenCalledTimes(3); // 600/250 chunks
-    const firstCall = mockPrisma.chartinkScreenerResult.createMany.mock.calls[0][0];
-    const row0 = firstCall.data[0];
+    expect(mocks.resultCreateAll).toHaveBeenCalledTimes(3); // 600/250 chunks
+    const firstCall = mocks.resultCreateAll.mock.calls[0][0];
+    const row0 = firstCall[0];
     expect(row0).toMatchObject({
       runId: "run-1",
       screenerId: "screener-1",
@@ -261,42 +283,41 @@ describe("run lifecycle", () => {
 
   test("insertChartinkRunResults skips empty rows", async () => {
     await insertChartinkRunResults("run-1", "screener-1", []);
-    expect(mockPrisma.chartinkScreenerResult.createMany).not.toHaveBeenCalled();
+    expect(mocks.resultCreateAll).not.toHaveBeenCalled();
   });
 
   test("completeChartinkTemplateRun sets lastRunAt/nextRunAt + resultCount", async () => {
-    mockPrisma.chartinkScreener.update.mockResolvedValue({} as never);
+    mocks.screenerUpdate.mockResolvedValue({} as never);
 
     await completeChartinkTemplateRun("screener-1", 42, 72, { scanlinkId: "scanlink:x" });
 
-    const call = mockPrisma.chartinkScreener.update.mock.calls[0][0];
-    expect(call.where).toEqual({ id: "screener-1" });
-    expect(call.data.resultCount).toBe(42);
-    expect(call.data.lastRunAt).toEqual(expect.any(Date));
+    expect(mocks.whereScreener).toHaveBeenCalledWith({ id: "screener-1" });
+    const call = mocks.screenerUpdate.mock.calls.find((c) => c[0].resultCount === 42)?.[0];
+    expect(call).toBeDefined();
+    expect(call.lastRunAt).toEqual(expect.any(Date));
     // nextRunAt = lastRunAt + 72h
-    const ttlMs =
-      call.data.nextRunAt.getTime() - call.data.lastRunAt.getTime();
+    const ttlMs = call.nextRunAt.getTime() - call.lastRunAt.getTime();
     expect(ttlMs).toBe(72 * 60 * 60 * 1000);
   });
 
   test("failChartinkRun marks run failed with error", async () => {
     await failChartinkRun("run-1", "boom");
-    expect(mockPrisma.chartinkScreenerRun.update).toHaveBeenCalledWith({
-      where: { id: "run-1" },
-      data: { status: "failed", error: "boom", finishedAt: expect.any(Date) },
+    expect(mocks.whereRun).toHaveBeenCalledWith({ id: "run-1" });
+    expect(mocks.runUpdate).toHaveBeenCalledWith({
+      status: "failed",
+      error: "boom",
+      finishedAt: expect.any(Date),
     });
   });
 
   test("completeChartinkRun marks run completed with totals", async () => {
     await completeChartinkRun("run-1", 3, 425);
-    expect(mockPrisma.chartinkScreenerRun.update).toHaveBeenCalledWith({
-      where: { id: "run-1" },
-      data: {
-        status: "completed",
-        finishedAt: expect.any(Date),
-        screenersRun: 3,
-        rowsInserted: 425,
-      },
+    expect(mocks.whereRun).toHaveBeenCalledWith({ id: "run-1" });
+    expect(mocks.runUpdate).toHaveBeenCalledWith({
+      status: "completed",
+      finishedAt: expect.any(Date),
+      screenersRun: 3,
+      rowsInserted: 425,
     });
   });
 });
@@ -305,20 +326,25 @@ describe("clear + prune (TTL maintenance)", () => {
   beforeEach(() => jest.clearAllMocks());
 
   test("clearChartinkResults deletes every result row (full-run clean)", async () => {
-    mockPrisma.chartinkScreenerResult.deleteMany.mockResolvedValue({ count: 900 } as never);
+    mocks.resultDeleteAndCount.mockResolvedValue(900 as never);
     const count = await clearChartinkResults();
     expect(count).toBe(900);
-    expect(mockPrisma.chartinkScreenerResult.deleteMany).toHaveBeenCalledWith({});
+    expect(mocks.resultDeleteAndCount).toHaveBeenCalledTimes(1);
+    const filter = mocks.whereResult.mock.calls[0][0];
+    const proxy = { id: { isNotNull: jest.fn() } };
+    filter(proxy);
+    expect(proxy.id.isNotNull).toHaveBeenCalled();
   });
 
   test("pruneExpiredChartinkResults deletes rows past expiresAt", async () => {
-    mockPrisma.chartinkScreenerResult.deleteMany.mockResolvedValue({ count: 3 } as never);
+    mocks.resultDeleteAndCount.mockResolvedValue(3 as never);
     const now = new Date("2026-08-11T12:00:00Z");
     const count = await pruneExpiredChartinkResults(now);
     expect(count).toBe(3);
-    expect(mockPrisma.chartinkScreenerResult.deleteMany).toHaveBeenCalledWith({
-      where: { expiresAt: { lt: now } },
-    });
+    const filter = mocks.whereResult.mock.calls[0][0];
+    const proxy = { expiresAt: { lt: jest.fn((v: Date) => v) } };
+    filter(proxy);
+    expect(proxy.expiresAt.lt).toHaveBeenCalledWith(now);
   });
 });
 
@@ -347,7 +373,7 @@ describe("getChartinkScreeners (read flags)", () => {
   });
 
   test("screener never run is stale", async () => {
-    mockPrisma.chartinkScreener.findMany.mockResolvedValue([
+    mocks.screenerAll.mockResolvedValue([
       def({ lastRunAt: null, nextRunAt: null, resultCount: 0 }),
     ] as never);
 
@@ -359,7 +385,7 @@ describe("getChartinkScreeners (read flags)", () => {
 
   test("screener with future nextRunAt is fresh", async () => {
     const farFuture = new Date(Date.now() + 36 * 60 * 60 * 1000);
-    mockPrisma.chartinkScreener.findMany.mockResolvedValue([
+    mocks.screenerAll.mockResolvedValue([
       def({ nextRunAt: farFuture }),
     ] as never);
 
@@ -369,7 +395,7 @@ describe("getChartinkScreeners (read flags)", () => {
 
   test("screener with passed nextRunAt is stale (TTL expired)", async () => {
     const past = new Date(Date.now() - 1000);
-    mockPrisma.chartinkScreener.findMany.mockResolvedValue([
+    mocks.screenerAll.mockResolvedValue([
       def({ nextRunAt: past }),
     ] as never);
 
@@ -378,7 +404,7 @@ describe("getChartinkScreeners (read flags)", () => {
   });
 
   test("catalog-only template (no scanClause) is not fetchable", async () => {
-    mockPrisma.chartinkScreener.findMany.mockResolvedValue([
+    mocks.screenerAll.mockResolvedValue([
       def({ scanClause: null }),
     ] as never);
 
@@ -387,12 +413,14 @@ describe("getChartinkScreeners (read flags)", () => {
   });
 
   test("filters by categoryId when provided", async () => {
-    mockPrisma.chartinkScreener.findMany.mockResolvedValue([] as never);
+    mocks.screenerAll.mockResolvedValue([] as never);
     await getChartinkScreeners({ categoryId: "bearish" });
-    expect(mockPrisma.chartinkScreener.findMany).toHaveBeenCalledWith({
-      where: { categoryId: "bearish" },
-      orderBy: [{ categoryId: "asc" }, { name: "asc" }],
-    });
+    expect(mocks.whereScreener).toHaveBeenCalledWith({ categoryId: "bearish" });
+    const order = mocks.screenerOrderBy.mock.calls[0][0] as Array<(f: unknown) => unknown>;
+    const proxy = { categoryId: { asc: jest.fn() }, name: { asc: jest.fn() } };
+    order.forEach((fn) => fn(proxy));
+    expect(proxy.categoryId.asc).toHaveBeenCalled();
+    expect(proxy.name.asc).toHaveBeenCalled();
   });
 });
 
@@ -400,34 +428,31 @@ describe("getChartinkScreenerResults (TTL reads)", () => {
   beforeEach(() => jest.clearAllMocks());
 
   test("returns empty when the screener has no runs", async () => {
-    mockPrisma.chartinkScreenerRun.findMany.mockResolvedValue([] as never);
+    mocks.runAll.mockResolvedValue([] as never);
     const out = await getChartinkScreenerResults("screener-1");
     expect(out).toEqual([]);
   });
 
   test("filters expired rows unless includeStale", async () => {
-    mockPrisma.chartinkScreenerRun.findMany.mockResolvedValue([
+    mocks.runAll.mockResolvedValue([
       { id: "run-1", ttlHours: 72, startedAt: new Date() },
     ] as never);
-    mockPrisma.chartinkScreenerResult.findMany.mockResolvedValue([
+    mocks.resultAll.mockResolvedValue([
       { symbol: "TIJARIA", name: "x", bsecode: "1", close: 14.5, changePercent: 2, volume: 3, conditionFlag: 1, raw: {}, expiresAt: new Date() },
     ] as never);
 
     await getChartinkScreenerResults("screener-1");
-    expect(mockPrisma.chartinkScreenerResult.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { runId: "run-1", screenerId: "screener-1", expiresAt: { gt: expect.any(Date) } },
-        orderBy: { symbol: "asc" },
-      }),
-    );
+    expect(mocks.whereResult).toHaveBeenCalledWith({ runId: "run-1", screenerId: "screener-1" });
+    const expiryFilter = mocks.whereResult.mock.calls[1][0];
+    const proxy = { expiresAt: { gt: jest.fn((v: Date) => v) } };
+    expiryFilter(proxy);
+    expect(proxy.expiresAt.gt).toHaveBeenCalledWith(expect.any(Date));
+    expect(mocks.resultOrderBy).toHaveBeenCalled();
 
+    mocks.whereResult.mockClear();
     await getChartinkScreenerResults("screener-1", { includeStale: true });
-    expect(mockPrisma.chartinkScreenerResult.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        where: { runId: "run-1", screenerId: "screener-1" },
-        orderBy: { symbol: "asc" },
-      }),
-    );
+    expect(mocks.whereResult).toHaveBeenCalledTimes(1); // no expiry filter
+    expect(mocks.whereResult).toHaveBeenCalledWith({ runId: "run-1", screenerId: "screener-1" });
   });
 });
 
@@ -435,11 +460,11 @@ describe("runFullChartinkSync (full-run clean + re-insert)", () => {
   beforeEach(() => jest.clearAllMocks());
 
   test("cleans the whole table then inserts all captures under one run", async () => {
-    mockPrisma.chartinkScreenerRun.create.mockResolvedValue({ id: "run-1" } as never);
-    mockPrisma.chartinkScreenerResult.deleteMany.mockResolvedValue({ count: 999 } as never);
-    mockPrisma.chartinkScreenerResult.createMany.mockResolvedValue({ count: 2 } as never);
-    mockPrisma.chartinkScreener.update.mockResolvedValue({} as never);
-    mockPrisma.chartinkScreenerRun.update.mockResolvedValue({} as never);
+    mocks.runCreate.mockResolvedValue({ id: "run-1" } as never);
+    mocks.resultDeleteAndCount.mockResolvedValue({ count: 999 } as never);
+    mocks.resultCreateAll.mockResolvedValue({ count: 2 } as never);
+    mocks.screenerUpdate.mockResolvedValue({} as never);
+    mocks.runUpdate.mockResolvedValue({} as never);
 
     const result = await runFullChartinkSync([
       { templateId: "a", rows: capturedRows },
@@ -449,27 +474,27 @@ describe("runFullChartinkSync (full-run clean + re-insert)", () => {
     expect(result).toEqual({ runId: "run-1", screenersRun: 2, rowsInserted: 2 });
 
     // 1. clean
-    expect(mockPrisma.chartinkScreenerResult.deleteMany).toHaveBeenCalledWith({});
+    expect(mocks.resultDeleteAndCount).toHaveBeenCalledWith();
     // 2. per-template inserts under the same run (both templates processed;
     //    "b" had no rows so only "a" inserted)
-    const insertCalls = mockPrisma.chartinkScreenerResult.createMany.mock.calls;
+    const insertCalls = mocks.resultCreateAll.mock.calls;
     expect(insertCalls).toHaveLength(1); // only template "a" had rows
-    expect(insertCalls[0][0].data[0].runId).toBe("run-1");
-    expect(insertCalls[0][0].data).toHaveLength(2);
+    expect(insertCalls[0][0][0].runId).toBe("run-1");
+    expect(insertCalls[0][0]).toHaveLength(2);
     // 3. completed with totals
-    const doneCall = mockPrisma.chartinkScreenerRun.update.mock.calls.find(
-      (c) => c[0].data.status === "completed",
+    const doneCall = mocks.runUpdate.mock.calls.find(
+      (c) => (c[0] as { status?: string })?.status === "completed",
     );
-    expect(doneCall?.[0].data).toMatchObject({
+    expect(doneCall?.[0]).toMatchObject({
       screenersRun: 2,
       rowsInserted: 2,
     });
   });
 
   test("marks run failed when insertion throws", async () => {
-    mockPrisma.chartinkScreenerRun.create.mockResolvedValue({ id: "run-1" } as never);
-    mockPrisma.chartinkScreenerResult.deleteMany.mockResolvedValue({ count: 0 } as never);
-    mockPrisma.chartinkScreenerResult.createMany.mockRejectedValue(
+    mocks.runCreate.mockResolvedValue({ id: "run-1" } as never);
+    mocks.resultDeleteAndCount.mockResolvedValue({ count: 0 } as never);
+    mocks.resultCreateAll.mockRejectedValue(
       new Error("db down"),
     );
 
@@ -477,10 +502,10 @@ describe("runFullChartinkSync (full-run clean + re-insert)", () => {
       runFullChartinkSync([{ templateId: "a", rows: capturedRows }]),
     ).rejects.toThrow("db down");
 
-    const failCall = mockPrisma.chartinkScreenerRun.update.mock.calls.find(
-      (c) => c[0].data.status === "failed",
+    const failCall = mocks.runUpdate.mock.calls.find(
+      (c) => (c[0] as { status?: string })?.status === "failed",
     );
-    expect(failCall?.[0].data).toMatchObject({
+    expect(failCall?.[0]).toMatchObject({
       status: "failed",
       error: "db down",
     });

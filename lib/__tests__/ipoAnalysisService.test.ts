@@ -31,16 +31,13 @@ jest.mock("@/lib/cache", () => {
   };
 });
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    marketCache: {
-      findUnique: jest.fn(),
-      upsert: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const marketCache: Record<string, jest.Mock> = {};
+  for (const m of ["where", "select", "orderBy", "limit"]) marketCache[m] = jest.fn(() => marketCache);
+  for (const m of ["first", "create", "update", "deleteAndCount"]) marketCache[m] = jest.fn();
+  const mock = { orm: { public: { MarketCache: marketCache } } };
+  return { __esModule: true, default: mock, db8: mock };
+});
 
 jest.mock("@/lib/services/ai/config", () => ({
   __esModule: true,
@@ -115,6 +112,8 @@ import { createAuditLog } from "@/lib/audit";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
+const marketCache = prisma.orm.public.MarketCache as unknown as Record<string, jest.Mock>;
+
 const VALID_CONFIG: AIConfig = {
   model: "test-model",
   apiKey: "test-key",
@@ -149,8 +148,8 @@ beforeEach(() => {
   (hasValidConfig as jest.Mock).mockReturnValue(true);
   (getUpcomingIpoIssues as jest.Mock).mockResolvedValue({ data: [SHIPROCKET], source: "cache" });
   (directPrompt as jest.Mock).mockResolvedValue(SAMPLE_CONTENT);
-  (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue(null);
-  (prisma.marketCache.upsert as jest.Mock).mockResolvedValue({ cacheKey: "ipo_analysis_SHIPROCKET" });
+  (marketCache.first as jest.Mock).mockResolvedValue(null);
+  (marketCache.create as jest.Mock).mockResolvedValue({ cacheKey: "ipo_analysis_SHIPROCKET" });
 });
 
 // ─── Pure helpers ─────────────────────────────────────────────────────────
@@ -267,12 +266,12 @@ describe("getIpoAnalysis cache semantics", () => {
     const result = await getIpoAnalysis("SHIPROCKET");
     expect(result.source).toBe("cache");
     expect(directPrompt).not.toHaveBeenCalled();
-    expect(prisma.marketCache.findUnique).not.toHaveBeenCalled();
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled();
+    expect(marketCache.first).not.toHaveBeenCalled();
+    expect(marketCache.create).not.toHaveBeenCalled();
   });
 
   test("serves from a fresh DB row (populates memory) without AI call", async () => {
-    (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue({
+    (marketCache.first as jest.Mock).mockResolvedValue({
       cacheKey: "ipo_analysis_SHIPROCKET",
       dataType: "ipo_analysis",
       data: {
@@ -292,7 +291,7 @@ describe("getIpoAnalysis cache semantics", () => {
     expect(result.source).toBe("cache");
     expect(result.cachedAt).toBeTruthy();
     expect(directPrompt).not.toHaveBeenCalled();
-    expect(prisma.marketCache.upsert).not.toHaveBeenCalled();
+    expect(marketCache.create).not.toHaveBeenCalled();
 
     // Second call short-circuits through memory now.
     const second = await getIpoAnalysis("SHIPROCKET");
@@ -307,12 +306,11 @@ describe("getIpoAnalysis cache semantics", () => {
     expect(result.content).toBe(SAMPLE_CONTENT);
     expect(result.verdict).toContain("SELL 50% AND HOLD 50%");
     expect(result.recommendation).toBe("SELL 50% AND HOLD 50%");
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const upsertArg = (prisma.marketCache.upsert as jest.Mock).mock.calls[0][0];
-    expect(upsertArg.where.cacheKey).toBe("ipo_analysis_SHIPROCKET");
-    expect(upsertArg.create.dataType).toBe("ipo_analysis");
-    expect(upsertArg.create.cacheKey).toBe("ipo_analysis_SHIPROCKET");
-    expect(upsertArg.create.marketStatus).toBe("closed");
+    expect(marketCache.create).toHaveBeenCalledTimes(1);
+    const createArg = (marketCache.create as jest.Mock).mock.calls[0][0];
+    expect(createArg.cacheKey).toBe("ipo_analysis_SHIPROCKET");
+    expect(createArg.dataType).toBe("ipo_analysis");
+    expect(createArg.marketStatus).toBe("closed");
   });
 
   test("a second user's analyze click reuses the persisted row (shares the cache)", async () => {
@@ -322,7 +320,7 @@ describe("getIpoAnalysis cache semantics", () => {
 
     // Simulate a different process (fresh memory) with the DB row present.
     (cache as any).flushAll();
-    (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue({
+    (marketCache.first as jest.Mock).mockResolvedValue({
       cacheKey: "ipo_analysis_SHIPROCKET",
       dataType: "ipo_analysis",
       data: {
@@ -341,11 +339,11 @@ describe("getIpoAnalysis cache semantics", () => {
     const second = await getIpoAnalysis("SHIPROCKET");
     expect(second.source).toBe("cache");
     expect(directPrompt).toHaveBeenCalledTimes(1); // still only one AI call
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1); // only first generation persisted
+    expect(marketCache.create).toHaveBeenCalledTimes(1); // only first generation persisted
   });
 
   test("forceRefresh regenerates even when a fresh row exists", async () => {
-    (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue({
+    (marketCache.first as jest.Mock).mockResolvedValue({
       cacheKey: "ipo_analysis_SHIPROCKET",
       dataType: "ipo_analysis",
       data: { symbol: "SHIPROCKET", companyName: "Shiprocket Logistics Ltd", content: SAMPLE_CONTENT, verdict: "", recommendation: "", generatedAt: new Date().toISOString() },
@@ -385,7 +383,7 @@ describe("getIpoAnalysis cache semantics", () => {
   });
 
   test("serves stale DB row (source 'db') when generation fails", async () => {
-    (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue({
+    (marketCache.first as jest.Mock).mockResolvedValue({
       cacheKey: "ipo_analysis_SHIPROCKET",
       dataType: "ipo_analysis",
       data: {
@@ -449,8 +447,8 @@ describe("getIpoAnalysis cache semantics", () => {
     expect(result.recommendation).toBe("PARTIAL PROFIT BOOKING");
     expect(result.verdict).toContain("Listing premium priced in.");
     // persisted payload carries report
-    const upsertArg = (prisma.marketCache.upsert as jest.Mock).mock.calls[0][0];
-    expect((upsertArg.create.data as any).report).toBeDefined();
+    const createArg = (marketCache.create as jest.Mock).mock.calls[0][0];
+    expect((createArg.data as any).report).toBeDefined();
   });
 
   test("v2: falls back to legacy markdown extractors when the model returns prose (no JSON)", async () => {
@@ -463,7 +461,7 @@ describe("getIpoAnalysis cache semantics", () => {
   });
 
   test("v2: a legacy cached DB row (no report) is served through toAnalysis with report null", async () => {
-    (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue({
+    (marketCache.first as jest.Mock).mockResolvedValue({
       cacheKey: "ipo_analysis_SHIPROCKET",
       dataType: "ipo_analysis",
       data: {
@@ -521,7 +519,7 @@ describe("getIpoAnalysis cache semantics", () => {
     });
 
     test("DB cache hit calls trackAiCall with action ipo_analysis_served", async () => {
-      (prisma.marketCache.findUnique as jest.Mock).mockResolvedValue({
+      (marketCache.first as jest.Mock).mockResolvedValue({
         cacheKey: "ipo_analysis_SHIPROCKET",
         dataType: "ipo_analysis",
         data: {
@@ -565,27 +563,24 @@ describe("getIpoAnalysis cache semantics", () => {
 
   describe("cleanStaleIpoAnalysisRows", () => {
     test("deletes rows older than retention period and returns count", async () => {
-      (prisma.marketCache.deleteMany as jest.Mock).mockResolvedValue({ count: 5 });
+      (marketCache.deleteAndCount as jest.Mock).mockResolvedValue(5);
 
       const deleted = await cleanStaleIpoAnalysisRows(90);
 
       expect(deleted).toBe(5);
-      expect(prisma.marketCache.deleteMany).toHaveBeenCalledWith({
-        where: {
-          dataType: "ipo_analysis",
-          lastSyncedAt: { lt: expect.any(Date) },
-        },
-      });
+      expect(marketCache.where).toHaveBeenNthCalledWith(1, { dataType: "ipo_analysis" });
       // Verify cutoff is ~90 days ago
-      const whereClause = (prisma.marketCache.deleteMany as jest.Mock).mock.calls[0][0];
-      const cutoff = whereClause.where.lastSyncedAt.lt;
+      const predicate = marketCache.where.mock.calls[1][0];
+      const lt = jest.fn(() => "CUTOFF");
+      predicate({ lastSyncedAt: { lt } });
+      const cutoff = lt.mock.calls[0][0];
       const expectedCutoff = new Date();
       expectedCutoff.setDate(expectedCutoff.getDate() - 90);
       expect(Math.abs(cutoff.getTime() - expectedCutoff.getTime())).toBeLessThan(5000);
     });
 
     test("returns 0 on DB error (non-fatal)", async () => {
-      (prisma.marketCache.deleteMany as jest.Mock).mockRejectedValue(new Error("DB down"));
+      (marketCache.deleteAndCount as jest.Mock).mockRejectedValue(new Error("DB down"));
 
       const deleted = await cleanStaleIpoAnalysisRows();
 
@@ -593,7 +588,7 @@ describe("getIpoAnalysis cache semantics", () => {
     });
 
     test("returns 0 when no stale rows exist", async () => {
-      (prisma.marketCache.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
+      (marketCache.deleteAndCount as jest.Mock).mockResolvedValue(0);
 
       const deleted = await cleanStaleIpoAnalysisRows();
 

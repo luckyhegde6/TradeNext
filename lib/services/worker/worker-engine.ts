@@ -1,5 +1,5 @@
 // lib/services/worker/worker-engine.ts
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { executeTask, recordSystemRunOutcome } from "./worker-service";
 import { createTaskLogger, writeLog, resolveLogsDir } from "./worker-logger";
@@ -60,8 +60,28 @@ let lastHeartbeatTaskId: string | undefined;
 // reaped mid-flight because the 5-min liveness timer writes SQLite only, so
 // the Prisma lastHeartbeat went stale and the owner looked dead). The 240-min
 // ceiling is now just a last-resort safety net for a truly wedged task.
-export const STALE_MS = 45 * 60_000;
-export const TASK_TIMEOUT_MS = 240 * 60_000; // hard ceiling on any single task execution (v3.37.0: raised — busy heartbeat keeps the owner alive)
+export const STALE_MS = Number(process.env.STALE_MS) || 45 * 60_000;
+// C (durability hardening): a `pending` task that no live worker claimed within
+// this TTL is auto-failed (honest, no silent pending) — it is NOT auto-retried
+// and does NOT requeue. Pending normally clears in one 30s poll; a stuck
+// `pending` on Netlify serverless usually means no warm instance drained the
+// queue (the durability gap Spec 42 addresses) — auto-failing does not drain
+// it, it only stops it sitting silently. Admin can `retry`/`runNow`. Conservative
+// default 1h; `PENDING_STALE_MS=0` disables the sweep.
+export const PENDING_STALE_MS = process.env.PENDING_STALE_MS === undefined ? 60 * 60_000 : Number(process.env.PENDING_STALE_MS);
+// C (durability hardening): hard ceiling on any single task execution. Already
+// BOUNDED via Promise.race; this just makes the bound configurable. Default is
+// UNCHANGED (240 min) on purpose: recommendations (~25–35 min on prod),
+// historical_price_sync, recommendation_performance, swing, deploy_prep and
+// google_sheets_rescan are NOT yet chunked (Spec 42 §5.5), so lowering this
+// below the longest legit task would break them. NOTE: this timeout rejects the
+// outer Promise and frees the worker + records failure, but it CANNOT abort
+// in-flight Prisma/HTTP — the underlying executeTask() may keep running in the
+// background (the task row is already flipped to failed first). Single-execution
+// safety on serverless still requires a bounded tick + stale reaping (Spec 42);
+// on Netlify the platform itself kills the instance, and stale `running` is
+// reaped → `failed`. Set TASK_TIMEOUT_MS lower only after chunking long tasks.
+export const TASK_TIMEOUT_MS = Number(process.env.TASK_TIMEOUT_MS) || 240 * 60_000;
 export const TASK_HEARTBEAT_MS = 240_000; // v3.37.0: busy heartbeat — keep Prisma worker_status fresh during a long task
 const REAP_INTERVAL_MS = 300_000; // reaper throttled to once per 5 min (v3.30.x: was 1/min; each reap = up to 4 Prisma reads)
 const WORKER_ALIVE_WINDOW_MS = 10 * 60_000; // 10 min — 2x heartbeat cadence (5 min)
@@ -263,10 +283,10 @@ export async function discoverPendingTask(): Promise<any | null> {
         return null;
     }
 
-    const task = await prisma.workerTask.findFirst({
-        where: { status: "pending" },
-        orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
-    });
+    const task = await db8.orm.public.WorkerTask
+        .where({ status: "pending" })
+        .orderBy([(r) => r.priority.desc(), (r) => r.createdAt.asc()])
+        .first();
     if (task && sqlite?.upsertWorkerTask) {
         // Seed the local mirror so subsequent polls discover it via SQLite.
         sqlite.upsertWorkerTask(task);
@@ -402,16 +422,15 @@ export async function pollAndExecute() {
 
     // 2. Claim the task
     // We use updateMany with status: "pending" to ensure atomicity
-    const updateResult = await prisma.workerTask.updateMany({
-        where: { id: task.id, status: "pending" },
-        data: {
+    const updateResult = await db8.orm.public.WorkerTask
+        .where({ id: task.id, status: "pending" })
+        .updateAndCount({
             status: "running",
             assignedTo: WORKER_ID,
             startedAt: new Date(),
-        },
-    });
+        });
 
-    if (updateResult.count === 0) return; // Already picked up by another worker node
+    if (updateResult === 0) return; // Already picked up by another worker node
 
     // Update tracked status (will be written to DB by heartbeat interval)
     lastHeartbeatStatus = "busy";
@@ -452,14 +471,11 @@ export async function pollAndExecute() {
         const result = await Promise.race([executePromise, timeoutPromise]);
 
         // 4. Update task status with final result
-        await prisma.workerTask.update({
-            where: { id: task.id },
-            data: {
-                status: result.success ? "completed" : "failed",
-                completedAt: new Date(),
-                result: (result.result as any) || null,
-                error: result.error || null,
-            },
+        await db8.orm.public.WorkerTask.where({ id: task.id }).update({
+            status: result.success ? "completed" : "failed",
+            completedAt: new Date(),
+            result: (result.result as any) || null,
+            error: result.error || null,
         });
         // Keep the local SQLite mirror in sync so this task disappears from the
         // poll mirror's pending set (non-fatal; Prisma remains authoritative).
@@ -485,13 +501,10 @@ export async function pollAndExecute() {
         // (we can't abort it after the timeout) will then skip: the status is
         // flipped to "failed" below before that continuation finishes.
         await recordSystemRunOutcome(task.id, task.taskType, false);
-        await prisma.workerTask.update({
-            where: { id: task.id },
-            data: {
-                status: "failed",
-                completedAt: new Date(),
-                error: errorMessage,
-            },
+        await db8.orm.public.WorkerTask.where({ id: task.id }).update({
+            status: "failed",
+            completedAt: new Date(),
+            error: errorMessage,
         });
         const sql2 = await getSqliteControl();
         sql2?.upsertWorkerTask?.({
@@ -573,10 +586,10 @@ export async function reapStaleWorkerTasks(staleMs: number = STALE_MS): Promise<
 
     let aliveWorkerIds: Set<string> | null = null;
     try {
-        const aliveWorkers = await prisma.workerStatus.findMany({
-            where: { lastHeartbeat: { gte: new Date(Date.now() - WORKER_ALIVE_WINDOW_MS) } },
-            select: { workerId: true },
-        });
+        const aliveWorkers = await db8.orm.public.WorkerStatus
+            .where((r) => r.lastHeartbeat.gte(new Date(Date.now() - WORKER_ALIVE_WINDOW_MS)))
+            .select("workerId")
+            .all();
         aliveWorkerIds = new Set(aliveWorkers.map((w) => w.workerId));
     } catch (error) {
         logger.warn({
@@ -587,10 +600,11 @@ export async function reapStaleWorkerTasks(staleMs: number = STALE_MS): Promise<
     }
 
     try {
-        const tasks = await prisma.workerTask.findMany({
-            where: { status: "running", startedAt: { lte: cutoff } },
-            select: { id: true, assignedTo: true, taskType: true },
-        });
+        const tasks = await db8.orm.public.WorkerTask
+            .where({ status: "running" })
+            .where((r) => r.startedAt.lte(cutoff))
+            .select("id", "assignedTo", "taskType")
+            .all();
         // Only reap tasks with NO owner or a DEAD owner — a task running on a
         // live worker is a legitimately long-running job (e.g. the AI analysis
         // loop), not a wedged one.
@@ -604,14 +618,13 @@ export async function reapStaleWorkerTasks(staleMs: number = STALE_MS): Promise<
             for (const t of reapable) {
                 await recordSystemRunOutcome(t.id, t.taskType, false);
             }
-            await prisma.workerTask.updateMany({
-                where: { id: { in: reapable.map((t) => t.id) } },
-                data: {
+            await db8.orm.public.WorkerTask
+                .where((r) => r.id.in(reapable.map((t) => t.id)))
+                .updateAndCount({
                     status: "failed",
                     completedAt: new Date(),
                     error: `Reaped by ${WORKER_ID}: task ran past ${Math.round(staleMs / 60000)} min without completing`,
-                },
-            });
+                });
             reapedTasks = reapable.length;
             logger.warn({
                 msg: "Reaped stale worker tasks",
@@ -627,19 +640,18 @@ export async function reapStaleWorkerTasks(staleMs: number = STALE_MS): Promise<
     try {
         // Runs carry no worker id — a running run is legit ONLY while its
         // producing task ("recommendations") is executing on a LIVE worker.
-        const liveProducers = await prisma.workerTask.findMany({
-            where: {
-                status: "running",
-                taskType: { in: RUN_PRODUCING_TASK_TYPES },
-                assignedTo: { in: [...aliveWorkerIds!] },
-            },
-            select: { id: true },
-        });
+        const liveProducers = await db8.orm.public.WorkerTask
+            .where({ status: "running" })
+            .where((r) => r.taskType.in(RUN_PRODUCING_TASK_TYPES))
+            .where((r) => r.assignedTo.in([...aliveWorkerIds!]))
+            .select("id")
+            .all();
 
-        const runs = await prisma.dailyRecommendationRun.findMany({
-            where: { status: "running", createdAt: { lte: cutoff } },
-            select: { id: true },
-        });
+        const runs = await db8.orm.public.DailyRecommendationRun
+            .where({ status: "running" })
+            .where((r) => r.createdAt.lte(cutoff))
+            .select("id")
+            .all();
         if (runs.length > 0) {
             if (liveProducers.length > 0) {
                 logger.debug({
@@ -648,20 +660,52 @@ export async function reapStaleWorkerTasks(staleMs: number = STALE_MS): Promise<
                     liveProducers: liveProducers.length,
                 });
             } else {
-                await prisma.dailyRecommendationRun.updateMany({
-                    where: { id: { in: runs.map((r) => r.id) } },
-                    data: {
+                await db8.orm.public.DailyRecommendationRun
+                    .where((r) => r.id.in(runs.map((run) => run.id)))
+                    .updateAndCount({
                         status: "failed",
                         completedAt: new Date(),
                         errorMessage: `Reaped by ${WORKER_ID}: run past ${Math.round(staleMs / 60000)} min without completing`,
-                    },
-                });
+                    });
                 reapedRuns = runs.length;
                 logger.warn({ msg: "Reaped stale recommendation runs", count: reapedRuns, cutoff: cutoff.toISOString() });
             }
         }
     } catch (error) {
         logger.warn({ msg: "Stale recommendation-run reap failed", error: error instanceof Error ? error.message : String(error) });
+    }
+
+    // C (durability hardening): auto-fail STALE PENDING tasks. A `pending` task
+    // no worker claimed within PENDING_STALE_MS is never going to run; mark it
+    // `failed` instead of leaving it silently pending. NOT requeued; NOT counted
+    // in reapedTasks (that tracks stale `running`); does NOT call
+    // recordSystemRunOutcome (that path requires status "running"). Disabled
+    // with PENDING_STALE_MS=0. Skipped entirely when DB/probe is unavailable
+    // (we already returned early above). Read-then-write: no DB write when
+    // nothing is stale (op-budget-sensitive); re-assert status=pending in the
+    // write so a concurrent claim can't be clobbered.
+    if (PENDING_STALE_MS > 0) {
+        try {
+            const pendingCutoff = new Date(Date.now() - PENDING_STALE_MS);
+            const stalePending = await db8.orm.public.WorkerTask
+                .where({ status: "pending" })
+                .where((r) => r.createdAt.lte(pendingCutoff))
+                .select("id")
+                .all();
+            if (stalePending.length > 0) {
+                const res = await db8.orm.public.WorkerTask
+                    .where((r) => r.id.in(stalePending.map((t) => t.id)))
+                    .where({ status: "pending" })
+                    .updateAndCount({
+                        status: "failed",
+                        completedAt: new Date(),
+                        error: `Reaped by ${WORKER_ID}: pending past ${Math.round(PENDING_STALE_MS / 60000)} min without being claimed`,
+                    });
+                logger.warn({ msg: "Reaped stale pending tasks", count: res, pendingCutoff: pendingCutoff.toISOString() });
+            }
+        } catch (error) {
+            logger.warn({ msg: "Stale pending reap failed", error: error instanceof Error ? error.message : String(error) });
+        }
     }
 
     return { reapedTasks, reapedRuns };
@@ -725,14 +769,12 @@ export async function spawnDueCronJob(job: DueCronJob): Promise<void> {
 
     logger.info({ msg: "Cron job due, spawning task", jobName: job.name, jobId: job.id, taskType: job.taskType });
 
-    const existing = await prisma.workerTask.findFirst({
-        where: {
-            cronJobId: job.id,
-            status: { in: ["pending", "running"] },
-            createdAt: { gte: new Date(Date.now() - DEDUP_WINDOW_MS) },
-        },
-        select: { id: true, name: true },
-    });
+    const existing = await db8.orm.public.WorkerTask
+        .where({ cronJobId: job.id })
+        .where((r) => r.status.in(["pending", "running"]))
+        .where((r) => r.createdAt.gte(new Date(Date.now() - DEDUP_WINDOW_MS)))
+        .select("id", "name")
+        .first();
     if (existing) {
         logger.info({
             msg: "Skipping cron spawn — task already pending/running",
@@ -740,12 +782,9 @@ export async function spawnDueCronJob(job: DueCronJob): Promise<void> {
             jobId: job.id,
             existingTaskId: existing.id,
         });
-        await prisma.cronJob.update({
-            where: { id: job.id },
-            data: {
-                nextRun: calculateNextRun(job.cronExpression, getCronFrom()),
-                updatedAt: new Date()
-            },
+        await db8.orm.public.CronJob.where({ id: job.id }).update({
+            nextRun: calculateNextRun(job.cronExpression, getCronFrom()),
+            updatedAt: new Date()
         });
         return;
     }
@@ -773,12 +812,9 @@ export async function spawnDueCronJob(job: DueCronJob): Promise<void> {
     });
 
     // Calculate and update next run time
-    await prisma.cronJob.update({
-        where: { id: job.id },
-        data: {
-            nextRun: calculateNextRun(job.cronExpression, getCronFrom()),
-            updatedAt: new Date()
-        },
+    await db8.orm.public.CronJob.where({ id: job.id }).update({
+        nextRun: calculateNextRun(job.cronExpression, getCronFrom()),
+        updatedAt: new Date()
     });
 }
 
@@ -816,9 +852,10 @@ export async function catchUpMissedCronJobs(options?: {
         return { recovered: 0, skipped: 0 };
     }
 
-    const dueJobs = await prisma.cronJob.findMany({
-        where: { isActive: true, nextRun: { lte: now } },
-    });
+    const dueJobs = await db8.orm.public.CronJob
+        .where({ isActive: true })
+        .where((r) => r.nextRun.lte(now))
+        .all();
     if (dueJobs.length === 0) return { recovered: 0, skipped: 0 };
 
     let recovered = 0;
@@ -863,7 +900,8 @@ export async function ensureDailyRecommendationRan(
     }
 
     // Leader-only: one instance enqueues so N instances never double-fire.
-    if (!(await isLeader("worker"))) {
+    // C (durability hardening): fail-closed — DB-down is not proof of leadership.
+    if (!(await isLeader("worker", { failOpen: false }))) {
         logger.debug({ msg: "Recommendations catch-up skipped (not leader)" });
         return { enqueued: false, reason: "not-leader" };
     }
@@ -908,13 +946,10 @@ export async function ensureDailyRecommendationRan(
     // separate task (triggeredBy "system"), so this never suppresses it.
     try {
         const utcDayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-        const alreadyCaughtUp = await prisma.workerTask.count({
-            where: {
-                taskType: "recommendations",
-                triggeredBy: "catchup",
-                createdAt: { gte: utcDayStart },
-            },
-        });
+        const alreadyCaughtUp = (await db8.orm.public.WorkerTask
+            .where({ taskType: "recommendations", triggeredBy: "catchup" })
+            .where((r) => r.createdAt.gte(utcDayStart))
+            .aggregate((a) => ({ n: a.count() }))).n;
         if (alreadyCaughtUp > 0) {
             logger.debug({ msg: "Recommendations catch-up skipped (already enqueued today)" });
             return { enqueued: false, reason: "already-enqueued-today" };
@@ -930,14 +965,12 @@ export async function ensureDailyRecommendationRan(
     // In-flight guard: a pending/running recommendations task within the window
     // (mirrors the 90-min spawn dedup) ⇒ the run is already on its way.
     try {
-        const inFlight = await prisma.workerTask.findFirst({
-            where: {
-                taskType: "recommendations",
-                status: { in: ["pending", "running"] },
-                createdAt: { gte: new Date(now.getTime() - DEDUP_WINDOW_MS) },
-            },
-            select: { id: true },
-        });
+        const inFlight = await db8.orm.public.WorkerTask
+            .where({ taskType: "recommendations" })
+            .where((r) => r.status.in(["pending", "running"]))
+            .where((r) => r.createdAt.gte(new Date(now.getTime() - DEDUP_WINDOW_MS)))
+            .select("id")
+            .first();
         if (inFlight) {
             logger.debug({ msg: "Recommendations catch-up skipped (task in flight)", taskId: inFlight.id });
             return { enqueued: false, reason: "in-flight" };
@@ -1032,9 +1065,17 @@ async function pingLiveness(): Promise<void> {
 async function updateHeartbeat(status: "idle" | "busy", currentTaskId?: string) {
     try {
         const mem = process.memoryUsage();
-        await prisma.workerStatus.upsert({
-            where: { workerId: WORKER_ID },
-            create: {
+        const existing = await db8.orm.public.WorkerStatus.where({ workerId: WORKER_ID }).first();
+        if (existing) {
+            await db8.orm.public.WorkerStatus.where({ id: existing.id }).update({
+                status,
+                currentTaskId: currentTaskId || null,
+                lastHeartbeat: new Date(),
+                memoryUsage: mem.heapUsed / 1024 / 1024,
+                cpuUsage: os.loadavg()[0],
+            });
+        } else {
+            await db8.orm.public.WorkerStatus.create({
                 workerId: WORKER_ID,
                 workerName: os.hostname(),
                 status,
@@ -1042,15 +1083,8 @@ async function updateHeartbeat(status: "idle" | "busy", currentTaskId?: string) 
                 lastHeartbeat: new Date(),
                 memoryUsage: mem.heapUsed / 1024 / 1024,
                 cpuUsage: os.loadavg()[0],
-            },
-            update: {
-                status,
-                currentTaskId: currentTaskId || null,
-                lastHeartbeat: new Date(),
-                memoryUsage: mem.heapUsed / 1024 / 1024,
-                cpuUsage: os.loadavg()[0],
-            },
-        });
+            });
+        }
     } catch (error) {
         // Ignore heartbeat errors
     }

@@ -53,12 +53,21 @@ jest.mock("@/lib/logger", () => ({
   },
 }));
 jest.mock("@/lib/prisma", () => ({
+  __esModule: true,
   dbOpsCounter: { reads: 0, writes: 0 },
   isDbWriteBudgetExceeded: jest.fn(() => false),
   WRITE_BUDGET_CONFIG: { writeBudget: 8000, exceeded: false },
   getDbErrorLog: jest.fn(() => []),
   getIstDayKey: jest.fn(() => "2026-09-10"),
   getDbErrorCounts: jest.fn(() => ({ _day: "2026-09-10", counts: {} })),
+  default: {
+    orm: {
+      public: {
+        WorkerTask: { create: jest.fn(), where: jest.fn() },
+        TaskEvent: { create: jest.fn() },
+      },
+    },
+  },
 }));
 jest.mock("@/lib/sqlite", () => ({
   ensureSqliteBackup: jest.fn(async () => null),
@@ -97,9 +106,8 @@ jest.mock("@/lib/services/leader", () => ({
 }));
 jest.mock("@/lib/services/readTier", () => ({ getReadMetrics: jest.fn(() => ({})) }));
 jest.mock("@/lib/cache", () => ({ getCacheMetrics: jest.fn(() => ({})) }));
-// Track 4 (v3.58.x / spec 43 branch): `deploy_prep` runs synchronously in-request
-// but still creates a worker_tasks record. Mock orchestrator unused now; mock
-// breaker/db-utils as needed per test.
+// `deploy_prep` is enqueued as a durable worker task; spawnRegularTask is mocked
+// so the route test pins the 202 queued contract without doing sync work.
 jest.mock("@/lib/services/worker/task-orchestrator", () => ({
   spawnRegularTask: jest.fn(async () => ({ id: "task-deploy-prep-1" })),
 }));
@@ -426,107 +434,42 @@ describe("GET /api/admin/db-health — queryConsumption monthly ledger (v3.34.0)
   });
 });
 
-describe("POST /api/admin/db-health — deploy_prep synchronous in-request with task record (Track 4)", () => {
-  const { isPlanLimitBreakerOpen } = jest.requireMock("@/lib/db-utils") as { isPlanLimitBreakerOpen: jest.Mock };
-  const prismaMock = jest.requireMock("@/lib/prisma") as any;
+describe("POST /api/admin/db-health — deploy_prep queued worker task", () => {
+  const spawnMock = jest.mocked(spawnRegularTask);
 
-  beforeEach(() => {
-    isPlanLimitBreakerOpen.mockReturnValue(false);
-    prismaMock.prisma = prismaMock.prisma || {};
-  });
-
-  it("returns 200 `synchronous` and records/completes a worker task (flush+mirror in-request)", async () => {
-    const sqlite = require("@/lib/sqlite") as any;
-    const prisma = require("@/lib/prisma") as any;
-    prisma.workerTask = {
-      create: jest.fn(async () => ({
-        id: "task-deploy-prep-1",
-        name: "Deploy prep (synchronous in-request)",
-        taskType: "deploy_prep",
-        priority: 10,
-        status: "running",
-        createdAt: new Date(),
-        payload: {},
-        assignedTo: null,
-        cronJobId: null,
-      })),
-      update: jest.fn(async () => ({})),
-    };
-    prisma.taskEvent = { create: jest.fn(async () => ({})) };
-
-    sqlite.flushWriteBehind.mockResolvedValueOnce({ flushed: { audit_log: 1 }, retained: {}, pending: {} });
-    const sqliteApi = {
-      upsertWorkerTask: jest.fn(),
-      syncFromPrisma: jest.fn(async () => {}),
-      persistOpsCounter: jest.fn(),
-      persistDbErrorCounts: jest.fn(),
-      getHealthStatus: jest.fn(() => ({ sqlite: { ready: true } })),
-    };
-    sqlite.getSqliteFallback.mockReturnValue(sqliteApi);
-    sqlite.ensureSqliteBackup.mockResolvedValueOnce(sqliteApi);
-    sqlite.getWriteBehindStats.mockReturnValue({});
-    sqlite.getOutboxPending.mockReturnValue(0);
-    sqlite.hasSyncHistoryTable.mockReturnValue(false);
-    sqlite.getSqliteDerivedCounts.mockReturnValue({});
+  it("returns 202 + taskId without doing sync work in-request", async () => {
+    spawnMock.mockResolvedValueOnce({ id: "task-deploy-prep-1" } as never);
 
     const res = await POST(jsonPost({ action: "deploy_prep" }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(202);
     const body = await res.json();
     expect(body.success).toBe(true);
-    expect(body.synchronous).toBe(true);
-    expect(body.queued).toBe(false);
+    expect(body.queued).toBe(true);
+    expect(body.synchronous).toBe(false);
     expect(body.taskId).toBe("task-deploy-prep-1");
-    expect(body.rowsFlushed).toBe(1);
+    expect(body.message).toContain("Deploy prep queued");
 
-    expect(prisma.workerTask.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ taskType: "deploy_prep", status: "running" }) }),
+    expect(spawnMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Deploy prep (worker)",
+        taskType: "deploy_prep",
+        priority: 10,
+        payload: expect.objectContaining({ reason: "admin_deploy_prep", triggeredBy: "admin" }),
+      }),
     );
-    expect(prisma.workerTask.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: "task-deploy-prep-1" }, data: expect.objectContaining({ status: "completed" }) }),
-    );
-    expect(sqlite.flushWriteBehind).toHaveBeenCalled();
-    expect(sqliteApi.syncFromPrisma).toHaveBeenCalledWith({ force: true, reason: "admin" });
     expect(mockCreateAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "ADMIN_DB_DEPLOY_PREP", responseStatus: 200 }),
+      expect.objectContaining({ action: "ADMIN_DB_DEPLOY_PREP_QUEUED", responseStatus: 202 }),
     );
   });
 
-  it("returns 500 with failure detail when deploy prep cannot complete", async () => {
-    const sqlite = require("@/lib/sqlite") as any;
-    const prisma = require("@/lib/prisma") as any;
-    prisma.workerTask = {
-      create: jest.fn(async () => ({
-        id: "task-deploy-prep-1",
-        name: "Deploy prep (synchronous in-request)",
-        taskType: "deploy_prep",
-        priority: 10,
-        status: "running",
-        createdAt: new Date(),
-        payload: {},
-        assignedTo: null,
-        cronJobId: null,
-      })),
-      update: jest.fn(async () => ({})),
-    };
-    prisma.taskEvent = { create: jest.fn(async () => ({})) };
-
-    sqlite.flushWriteBehind.mockResolvedValueOnce({ flushed: {}, retained: {}, pending: {} });
-    sqlite.getSqliteFallback.mockReturnValue(null);
-    sqlite.ensureSqliteBackup.mockResolvedValueOnce(null);
-    sqlite.getWriteBehindStats.mockReturnValue({});
-    sqlite.getOutboxPending.mockReturnValue(0);
-    sqlite.hasSyncHistoryTable.mockReturnValue(false);
-    sqlite.getSqliteDerivedCounts.mockReturnValue({});
+  it("returns 500 when queueing fails", async () => {
+    spawnMock.mockRejectedValueOnce(new Error("queue unavailable"));
 
     const res = await POST(jsonPost({ action: "deploy_prep" }));
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe("Deploy prep failed");
-    expect(body.detail).toContain("SQLite backup not initialized");
-    expect(body.taskId).toBe("task-deploy-prep-1");
-    expect(mockCreateAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "ADMIN_DB_DEPLOY_PREP", responseStatus: 500 }),
-    );
+    expect(body.error).toBe("Deploy prep failed to queue");
+    expect(body.detail).toContain("queue unavailable");
   });
 });
 

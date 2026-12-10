@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 import { createAuditLog } from "@/lib/audit";
 
@@ -24,15 +24,11 @@ export async function GET() {
 
     const userId = Number(session.user.id);
 
-    const watchlists = await prisma.watchlist.findMany({
-      where: { userId },
-      include: {
-        items: {
-          orderBy: { addedAt: "desc" },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const watchlists = await db8.orm.public.Watchlist
+      .where({ userId })
+      .include("items", (items) => items.orderBy((i) => i.addedAt.desc()))
+      .orderBy((w) => w.createdAt.desc())
+      .all();
 
     return NextResponse.json({ watchlists });
   } catch (error) {
@@ -52,15 +48,12 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { name } = watchlistSchema.parse(body);
 
-    const watchlist = await prisma.watchlist.create({
-      data: {
+    const watchlist = await db8.orm.public.Watchlist
+      .include("items")
+      .create({
         userId,
         name,
-      },
-      include: {
-        items: true,
-      },
-    });
+      });
 
     await createAuditLog({
       userId,
@@ -95,13 +88,10 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "ID is required" }, { status: 400 });
     }
 
-    const watchlist = await prisma.watchlist.update({
-      where: { id, userId },
-      data: { name },
-      include: {
-        items: true,
-      },
-    });
+    const watchlist = await db8.orm.public.Watchlist
+      .where({ id, userId })
+      .include("items")
+      .update({ name });
 
     await createAuditLog({
       userId,
@@ -133,9 +123,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "ID is required" }, { status: 400 });
     }
 
-    await prisma.watchlist.delete({
-      where: { id, userId },
-    });
+    await db8.orm.public.Watchlist.where({ id, userId }).delete();
 
     await createAuditLog({
       userId,

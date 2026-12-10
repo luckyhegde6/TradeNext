@@ -16,18 +16,20 @@ export async function GET() {
     }
 
     const [total, verified, blocked] = await Promise.all([
-      prisma.user.count({
-        where: { telegramChatId: { not: null } },
-      }),
-      prisma.user.count({
-        where: { telegramChatId: { not: null }, telegramVerified: true, isBlocked: false },
-      }),
-      prisma.user.count({
-        where: { telegramChatId: { not: null }, isBlocked: true },
-      }),
+      prisma.orm.public.User
+        .where((u) => u.telegramChatId.isNotNull())
+        .aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.User
+        .where((u) => u.telegramChatId.isNotNull())
+        .where({ telegramVerified: true, isBlocked: false })
+        .aggregate((a) => ({ n: a.count() })),
+      prisma.orm.public.User
+        .where((u) => u.telegramChatId.isNotNull())
+        .where({ isBlocked: true })
+        .aggregate((a) => ({ n: a.count() })),
     ]);
 
-    return NextResponse.json({ total, verified, blocked });
+    return NextResponse.json({ total: total.n, verified: verified.n, blocked: blocked.n });
   } catch (error) {
     console.error("Admin telegram subscribers GET error:", error);
     return NextResponse.json({ error: "Failed to fetch subscriber stats" }, { status: 500 });

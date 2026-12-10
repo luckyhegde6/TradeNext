@@ -57,16 +57,15 @@ export async function GET(request: Request) {
         const offset = (page - 1) * limit;
 
         // Fetch paginated announcements and total count
-        const [announcements, total] = await Promise.all([
-            prisma.corporateAnnouncement.findMany({
-                orderBy: {
-                    broadcastDateTime: 'desc',
-                },
-                skip: offset,
-                take: limit,
-            }),
-            prisma.corporateAnnouncement.count()
+        const [announcements, totalAgg] = await Promise.all([
+            prisma.orm.public.CorporateAnnouncement
+                .orderBy((a) => a.broadcastDateTime.desc())
+                .offset(offset)
+                .limit(limit)
+                .all(),
+            prisma.orm.public.CorporateAnnouncement.aggregate((a) => ({ n: a.count() }))
         ]);
+        const total = totalAgg.n;
 
         const totalPages = Math.ceil(total / limit);
 
@@ -75,10 +74,10 @@ export async function GET(request: Request) {
             // Fetch all for caching in background
             (async () => {
                 try {
-                    const allAnnouncements = await prisma.corporateAnnouncement.findMany({
-                        orderBy: { broadcastDateTime: 'desc' },
-                        take: 200, // Cache up to 200 for performance
-                    });
+                    const allAnnouncements = await prisma.orm.public.CorporateAnnouncement
+                        .orderBy((a) => a.broadcastDateTime.desc())
+                        .limit(200) // Cache up to 200 for performance
+                        .all();
                     cache.set(CACHE_KEY, allAnnouncements, cacheDuration);
                     logger.debug({ msg: 'Announcements cached', count: allAnnouncements.length });
                 } catch (cacheError) {

@@ -1,0 +1,194 @@
+# v3.64.0 (draft) — Prisma-8 + harness final docs sweep
+
+Branch `feature/prisma-8-upgrade`. Spec 44 in progress. **No tested claim. No API/schema/package/env/prod change. No merge/deploy. No auto git. No `.env*`. No secrets.** This draft records a documentation reconciliation; it does **not** assert a completed Prisma-8 migration or full verification. `npx tsc --noEmit`, `npm run test`, `npm run lint`, `npm run quickbuild`, `npx prisma contract emit`, `prisma db verify`, `prisma migration plan`, `prisma db migrate`, Playwright were **not run in this doc pass**.
+
+## Summary
+
+TradeNext remains **hybrid, not pure Prisma 8** on branch `feature/prisma-8-upgrade` (Spec 44 in progress). This draft is a documentation sweep reconciling facts to the actual repo; not a new app version bump in code, not a production cutover.
+
+## ORM / Prisma state (evidence; not tested here)
+
+- **CLI**: `prisma@^8.0.0-rc.34`. **Runtime package**: `@prisma/orm-postgres@^8.0.0-rc.24`. **Prisma 7 retained**: `@prisma/client@^7.10.1`, `@prisma/adapter-pg@^7.10.1`, `@prisma/extension-accelerate@^3.0.1`, `@prisma/instrumentation@^7.10.1`. No package removal; no `prisma generate`; no `prisma migrate deploy`. TypeScript `5.9.3`. Next.js `16`. (Verify `node_modules` before trusting; `package.json` read.)
+- **Contract**: native Prisma-8 PSL `prisma/contract.prisma`; `prisma.config.ts` `definePrismaConfig` + `@prisma/orm-postgres/config` `ormConfig`, `contract: 'prisma/contract.prisma'`, `db.connection=DIRECT_URL || getDatabaseUrl()` (`getDatabaseUrl=USE_REMOTE_DB=true ? DATABASE_REMOTE||ACCELERATE_URL||local : DATABASE_URL||local`; DDL requires direct non-pooled URLs), `migrations.dir='prisma/migrations'`, `output='prisma/generated'`. Prisma-7 `prisma/schema.prisma` retained for Prisma-7 runtime; emitted `prisma/generated/contract.json` + `contract.d.ts`; not hand-edited. **No `prisma generate`.**
+- **Migrations**: legacy Prisma-7 `prisma/migrations/*` `migration.sql` + `migration_lock.toml`; Prisma-8 `prisma/migrations/app/*` (`20261205T1927_baseline`, `refs/db.json`) + `prisma/migrations/snapshots/9377d9db…6d16`. `npm run build` `npx prisma contract emit && npx prisma db migrate && …`; `postinstall` `npx prisma contract emit`. **No `prisma db migrate` on Netlify** (P1001); no `prisma db update` prod; no reset/drop; no `prisma validate`; no `prisma migrate dev`/`migrate deploy`; no `prisma db push` (use `prisma db update` non-prod / `prisma migration plan`+`prisma db migrate`). `prisma studio` → `npx prisma@7.10.1 studio`. Not run by doc-writer; not verified. Production cutover separate explicit approval; `DATABASE_URL`+`DIRECT_URL` direct non-pooled; backup; rollback.
+- **Runtime**: transitional **dual** `lib/prisma.ts`. Default `prisma`/`db` = Prisma 7 `@prisma/client` + `PrismaPg`/`withAccelerate` + `$extends({query:{$allOperations}})`, transitional. `prisma8`/`db8` = Prisma 8 core `@prisma/orm-postgres/runtime` `postgres({contract, pg, middleware, log})` + `contractFromJson<Contract>` from `prisma/generated/contract.json`; `SqlMiddleware`; `globalThis` singleton; Accelerate/`prisma://` rejected for db8; `db8.close()`; caller-owned pg Pool; shared `lib/db-guard.ts`. `db8.orm.public.<Model>`, `db8.transaction`, `db8.query`, `db8.execute`, `db8.raw.sql`, `db8.runtime().connection().query`. `prisma` not mixed with `db8` in one function. **Not pure Prisma 8; no dual-runtime removal; no `$allOperations`-parity full claim; no OTel parity; no Accelerate parity.**
+- **Cross-cutting preserved**: `lib/db-guard.ts` shared `dbOpsCounter`, IST day, `createMany`=1 op, `DB_WRITE_BUDGET`, plan-limit breaker `P6003`/`hold on your account`/`planLimitReached` + `PlanLimitOpenError`, per-query timeout `PRISMA_QUERY_TIMEOUT_MS` (pg `statement_timeout`+`query_timeout`; can't abort in-flight), `isDbUnavailableError`, `classifyDbError`, `recordDbError`, benign unique `P2002`→`23505`, `isBenignUniqueConflict`, `PRISMA_QUERY_LOG`, `observeDbSuccess`, `observeDbError`, `guardPool`, `guardQueryable`, `prisma8UrlRejection`, `resolveDatabaseUrl`, `resolveQueryTimeoutMs`, `shouldRejectWriteOperation`, `tallyDbOperation`, `WRITE_BUDGET_CONFIG`. `lib/db-utils.ts` Prisma-8 dotted `DRIVER.*`/`BUDGET.TIME_EXCEEDED`, `SqlQueryError.sqlState`, `P6003`. **P6003 has no Prisma-8 equivalent; message predicates kept.** P2002 (Prisma 7) + PostgreSQL `23505` (Prisma 8) are both treated as benign unique conflicts via `isBenignUniqueConflict`; **no error rewrite.** `P2021`/`P2025` are **not** remapped in `lib/db-utils.ts`/`lib/db-guard.ts` (`P2021→42P01`, `P2025→null` are not implemented in the shared guard; SQLite/app routes handle specifics where used). **Not full parity; not tested.**
+- **Prisma 8 query/raw**: `db8.orm.public.<Model>.first/where/select/include/orderBy/limit/offset/all/aggregate/create/update/upsert(conflictOn)/delete/deleteAndCount/updateAndCount/createAll`; `where(callback field proxy .gte/.lte/.in)`; `distinctOn`. Raw `db8.query(db8.raw.sql…returnsRow(codec).build())`, `db8.execute(…affectedCount().build())`, `returnsRow`, codec ids `pg/int4@1`,`pg/text@1`, no `$N` binding; dynamic `db8.runtime().connection().query(sql, params)`. No `$queryRawUnsafe`. `lib/db-raw.ts`. **Raw-lane write-budget exemption; no tested claim.**
+- **Types**: `lib/json-types.ts` `JsonValue`, `InputJsonValue`; generated `Models` from `prisma/generated/contract`; `Models.public_<Model>`; `@prisma/orm-postgres/orm-client`; `Prisma.*`→P8 types pending; no `any` added. `lib/services/intelligence/cache.ts` `Prisma.InputJsonValue` removed. 
+- **Decimal→string**: Prisma 8 returns `Decimal` as string; `Number(...)` equivalent; audit `.toNumber()`, Decimal arithmetic, `Decimal.isDecimal`, `new Decimal`. No full audit; not tested.
+- **OTel**: `lib/otel.ts`; `@prisma/instrumentation` removal in `lib/prisma.ts` Prisma-8 path per repo; `@prisma/instrumentation@7.10.1` package retained; **no OTel parity claimed.** Not verified here.
+- **SQLite mirror**: `lib/sqlite.ts` sql.js separate; `_sync_outbox`,`wb_*`,`_backup_meta`,`mirrorBackup`,`enqueueWriteBehind`,`isDbWriteBudgetExceeded`,`runInChunks`; `lib/sqlitePushSinks.ts`; `analysisMode`; **not Prisma 8; unaffected; not re-verified.** 
+- **`lib/sqlite.ts`**: `dbOpsCounter`,`dbErrorCounts`,`getIstDayKey` re-exported; `P2021` tolerance. Not tested.
+- **`lib/db-raw.ts`** NEW; `lib/db-guard.ts` NEW; `lib/json-types.ts` NEW; `lib/db-raw` raw lane; no schema change; no package change. (Evidence: `git status`.) Not tested.
+
+## Partial call-site migration (Phase 3; not full; not tested in this pass)
+
+Per `.agents/docs/prisma-8-call-site-migration.md`, `.agents/master-todo.md` (`## Prisma 7→8 leftover migration board`, `## Stream prisma8-architect`, `## Stream prisma8-runtime`, append-only streams). `prisma.<model>`→`db8.orm.public.<Model>`. Migrated/piloted includes `lib/services/syncedDataService.ts`, `lib/services/intelligence/cache.ts`, `lib/services/accelerateProbe.ts`, `lib/services/dividendCalendarService.ts`, `lib/services/leader.ts`, `lib/services/historicalPriceSyncService.ts`, `lib/services/chartinkScreenerService.ts`, `lib/services/alertService.ts`, `lib/index-service.ts`, `lib/services/intelligence/cache.ts`. Remaining Prisma-7 call sites, raw, `$transaction`, `withAccelerate*`, direct `@prisma/client`, `prisma/seed.ts`, scripts, Jest mocks, `null→HOLD`, `runInChunks`, `createMany`, `upsert`, `backtestDataService`, `market-cache`, `stock-service`, `sqlite`, `sqlitePushSinks`, SQLite mirror, `app/api`, recommendations/swing/AI intelligence, `PrismaPg`, `new PrismaClient`, `next.config.ts`, `next` externals, `prisma:studio`, `prisma@7.10.1`, `prisma generate` stale docs, `P6003/P2002/P2021/P2025/P1001`, `P3005`, `CLI.V7_COMMAND`, `MIGRATION.*`, `CONTRACT.*`, `DRIVER.*`, `BUDGET.TIME_EXCEEDED`, `Decimal`, `JsonValue`, etc. **Not full parity; not pure Prisma 8; not all tests green; not production.**
+
+## Harness / orchestration / memory
+
+- Canonical `.agents/orchestration-loop.md`; `.agents/master-todo.md` append-only `## Stream <id>`, orchestrator serialized, no shared-file parallel, no nested, no `experimental.subagent_depth`, no auto git, no `.env*`, no package/schema/env/prod, no sensitive, closed `provider-blocked|timeout|stalled|error|completed`, timeout before dispatch, max 1 retry transient, no retry `provider-blocked`, Tier A/B, no tested claim unless run. 
+- `unified-memory` reconciliation: `.agents`, `.agents/session-todos`, `.agents/handoffs`, `.agents/sessions`, `agent-memory.md`, `Lessons.md`, `.agents/master-todo.md`, existing `memory` MCP; **no ECC Memory Vault unless existing** (`.ecc/memory` not created); no secrets; no auto git; no nested. 
+- `.agents/rules/opencode-config-integrity.md`; `.opencode/opencode.json` single-writer, no raw control chars, re-`JSON.parse`, duplicate key check, `opencode debug config`, `opencode mcp list`, `opencode debug agents`, `opencode reload`, `question`, no `.opencode/skills`, no `experimental.subagent_depth`, no nested. `.agents/skills` canonical. 
+- `.agents/CHANGELOG.md` + this `.agents/changelog/versions-v3.64.md`. `AGENTS.md` v3.64.0 (draft) + `docs/designDoc/ph44-prisma-8-upgrade-design.md`. `TODO.md`, `Primer.md`, `agent-memory.md`, `Lessons.md`, `.agents/session-todos.md`, `HANDOFF.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`. **Swagger/OpenAPI unchanged** (no API route change). No `.opencode/skills`. No `experimental.subagent_depth`. No auto git. **Not tested.**
+
+## Feature plan
+
+`docs/designDoc/ph44-prisma-8-upgrade-design.md` + `.agents/specs/44-prisma-8-upgrade.md` + `.agents/plans/44-prisma-8-upgrade.md`. 
+
+## Doc-writer verification corrections (not tested)
+
+- Verified actual `package.json`, `prisma.config.ts`, `lib/prisma.ts`, `lib/db-guard.ts`, `lib/db-raw.ts`, `lib/db-utils.ts`, `lib/json-types.ts`. Corrected `@prisma/extension-accelerate` `^3.0.1`; Prisma-8 CLI `prisma@^8.0.0-rc.34`; `contract`, not `prisma7Schema`; `db8.orm.public.<Model>`, `db8.raw`, `db8.close()`; `P2021`/`P2025` not remapped in `lib/db-utils.ts`/`lib/db-guard.ts`; `P2021→42P01`/`P2025→null` not implemented in shared guard; P2002 + PostgreSQL `23505` both benign unique via `isBenignUniqueConflict`, no error rewrite; `lib/prisma.ts` public exports corrected; `getMigrationUrl` actual `DIRECT_URL || getDatabaseUrl()`. No code/API/schema/package/env/prod; no `.env*`; no tested claim.
+## Not done / gated
+
+- Full pure Prisma 8; remove Prisma 7 packages; no production cutover; no `prisma db migrate` on Netlify; no prod DB; no `.env*`; no `DATABASE_URL`/`DIRECT_URL` read; no `prisma db update` prod; no reset/drop; no `prisma contract emit`/`db sign`/`migration plan`/`db migrate`/`db verify` re-run in this doc pass; no tested full matrix; no package change; no schema change; no API/UI change; no commit/push/PR/merge/deploy; no auto git; no `experimental.subagent_depth`. Claims in `.agents/docs/prisma-8-upgrade.md` §11 / `.agents/master-todo.md` streams are not re-verified by this doc-writer pass.
+
+## v3.64.4 (draft) — plug-and-play AI provider (Spec/Plan 48) (2026-12-08)
+
+- **Config:** `AI_PROVIDER` preset (`openrouter` default; `gemini`, `groq`, `cerebras`, `mistral`, `together`, `huggingface`, `ollama`, `custom`), `AI_BASE_URL` override (validated absolute http(s), trailing slash stripped), `AI_API_KEY` falling back to `OPENROUTERKEY`/`OPENROUTER_API_KEY`. `resolveAiProvider/BaseUrl/ApiKey/Endpoint` in `lib/services/ai/config.ts`; unknown provider or invalid URL falls back to OpenRouter with a warning; never throws.
+- **Request shaping:** `lib/services/ai/llm-provider.ts` and `connectionTestService.ts` call the resolved endpoint and send OpenRouter-only fields (`session_id`, `reasoning`, `openrouter:*` server tools, response-healing plugin, `HTTP-Referer`/`X-Title`) only when the provider is `openrouter`. `jsonMode` (standard `response_format`) stays for all providers.
+- **Fallback chain:** `modelChain.ts` keeps the OpenRouter fallback list only for OpenRouter; other providers use the primary model or an explicit `AI_FALLBACK_MODELS` CSV (never an OpenRouter id on another provider).
+- **Admin AI page/API:** shows active provider, endpoint and a masked key.
+- **Tests:** NEW `lib/__tests__/aiProviderEndpoint.test.ts` (presets, override precedence, invalid URL, key precedence, unknown provider, custom, Ollama empty key, chain scoping); `aiConnectionTestService.test.ts` mock updated.
+- **Verified:** `npx tsc --noEmit` clean · Jest **141/141 (2092 pass / 4 skip)** · lint **0 errors / 89 warnings** · quickbuild **198/198**. Default behavior unchanged; env values are user-set (no Netlify env change by the agent).
+
+## v3.64.3 (draft) — durable serverless worker/cron + swing auto-generation (2026-12-07)
+
+Branch `feature/prisma-8-upgrade`. Local build verified; **deploy is user-controlled**.
+
+- **Production diagnosis (read-only, user-approved, via Prisma-Remote MCP):** every system cron row is active but system tasks are reaped with "pending past 60 min without being claimed" (the in-process daemon does not survive Netlify suspension). Last successful performance check 2026-11-30T17:26Z; 1635 active trackers with `lastCheckedAt` ≤ 2026-12-04; last swing job 2026-09-07; outbound telegram: 5 rows ever (newest failed 2026-12-04); `google_sheets_config` has **no row** (sync not configured).
+- **Durable execution restored** (Spec 42 chain, removed in v3.60.0): `netlify/functions/worker-dispatch.mjs` (scheduled `*/5 * * * *`, fixed envelope, sanitized response) → `netlify/functions/worker-runner-background.mts` (POST-only, constant-time bearer `WORKER_DISPATCH_SECRET`, 4 KB cap, strict zod envelope, 13-minute budget) → `lib/services/worker/netlify-runner.ts` runner (Prisma 8 port: shared lease, cron tick, one atomic pending→running claim, conservative per-task-type budget, deferral). `netlify/functions/package.json` restored.
+- **`WORKER_DISPATCH_SECRET`** set in Netlify env (functions scope, secret; generated in place, never printed).
+- **Function size:** `worker-runner-background.zip` was **608 MB** (NFT traced the whole repo via `lib/sqlite.ts` wasm probes and logs dirs). `[functions."worker-runner-background"] included_files = ["!.next/**","!logs/**","!worker_logs/**","!.env","!**/*.map"]` → **38 MB**; all 4 functions < 250 MB.
+- **Swing auto-generation** (user decision: run automatically): `isSwingAutoDue(now, latestJobCreatedAt)` (weekday, ≥16:00 IST, no job created today) + `autoGenerateSwingAnalysis()` (in-flight guard, 30-min retry backoff, calls `getSwingRecommendations({ forceRefresh: true, analyze: true })`), wired into the daemon resync tick; 5 new tests.
+- **Verified:** `npx tsc --noEmit` clean · Jest **140/140 (2081 pass / 4 skip)** · lint **0 errors / 90 warnings** · Netlify functions bundling OK (known Windows-only edge bundling failure remains). Production cutover not done; deploy is user-only.
+
+## v3.64.2 (draft) — full Prisma 8 cutover (2026-12-07)
+
+Branch `feature/prisma-8-upgrade`. Local only. **No production cutover, no deploy.** Prisma 7 packages removed.
+
+- **Single runtime** `lib/prisma.ts`: `prisma` / `db` / default = `db8`; removed `@prisma/client`, `@prisma/adapter-pg`, `@prisma/extension-accelerate`, `@prisma/instrumentation` (11 packages uninstalled, lockfile updated); `withAccelerateCache` stays a pass-through; `getPrisma8Pool()` for dynamic SQL.
+- **All call sites ported** to `db8.orm.public.<Model>` (fluent `where/first/all/create/createAll/update/updateAll/updateAndCount/upsert/delete/deleteAll/aggregate/groupBy/transaction/include/select/orderBy/limit/offset`): app/api routes, server components (`app/contact`, `app/posts/[id]`), lib services, alerts, auth, market-cache, rate-limit, index-service, stock-service, `lib/sqlite.ts` mirror + `lib/sqlitePushSinks.ts`, scripts, `prisma/seed.ts`.
+- **Helpers/scripts**: `scripts/*.cjs` (reset-passwords, add-token-version) converted to `.ts` so they import the shared runtime; `scripts/close-db.ts` calls `db8.close()` then `pool.end()` (caller-owned pool keeps Node alive otherwise).
+- **Removed**: `__mocks__/@prisma/client.js` + its jest mapping, Prisma-7 entries in `next.config.ts` externals, `prisma:studio` script (`prisma@7.10.1 studio`; Prisma 8 CLI has no studio), `prisma.seed` block (Prisma 8 has no `db seed`); added `npm run seed`.
+- **Test mocks** migrated to the P8 surface (`lib/__tests__/helpers/prisma8Mock.ts` + per-suite mocks).
+- **Verified locally (Docker PG16.16)**: contract `b2e1318e…`, `prisma db verify` pass, `prisma migration status` up to date, `npm run seed` completes, `npx tsc --noEmit` clean, Jest **139/139 suites (2066 pass / 4 skip)**, lint **0 errors / 89 warnings**, quickbuild **198/198**.
+- Lessons 188–189. No git auto ops beyond the requested commit.
+- **Follow-up fix:** `prisma/seed.ts` uses `scripts/close-db.ts` (close runtime + end the caller-owned pg pool). Without `pool.end()` the seed printed "Seeding completed!" and then hung until the Playwright CI job's 60-minute timeout (observed in run 47720923979).
+- **Follow-up fix 2:** the guarded pg pool is cached on `globalThis` beside the client (`globalForPrisma.prisma8Pool`). A dev-server hot reload reused the cached client but reset the module-level pool to `null`, so `dynamicRawQuery` threw "Prisma 8 pg pool is not available" (seen in Playwright run 47728781617 on Recommendations pages).
+
+## v3.64.1 (draft) — local Prisma-8 DB verification + runtime fixes (2026-12-06)
+
+Branch `feature/prisma-8-upgrade`. **Local Docker only; not production; no commit/push/PR/deploy.**
+
+- **Local Docker**: `docker-compose.yml` `timescale/timescaledb:latest-pg14` → `latest-pg16` (Prisma-8 RC requires PostgreSQL 15+ capabilities; PG14 provides none → `MIGRATION.DATABASE_CAPABILITIES_NOT_PROVIDED` on `db sign`). Volume wiped (`docker compose down -v`) and recreated clean.
+- **Config**: `prisma.config.ts` `requiredCapabilities: [...postgres16, ...postgresDriver]` (PG15–18 provide identical capability lists; `postgresDriver` adds `conn.interactiveTransactions`).
+- **Contract**: re-emitted; storageHash `b2e1318e62c3a8ec7dc98cad98e93157cbf4c5388aa654d9c3db4a6268d7e98c`, executionHash `6fa2770b…`, profileHash `acce1918…`.
+- **Schema apply**: `prisma db update --db <local>` (clean DB, 85 tables) → `prisma db verify` **pass** (signature + schema) → `db sign` advanced the `db` ref to `b2e1318`.
+- **Migration graph**: old-RC baseline `20261205T1927_baseline` (∅→`9377d9d`) + `snapshots/9377d9d…` recomputed to `b2e1318` under the new hasher → `MIGRATION.CONTRACT_SNAPSHOT_CONTENT_MISMATCH`. Backed up and deleted `prisma/migrations/app` + `snapshots`, regenerated via `prisma migration plan --name baseline-prisma8` → `20261206T1941_baseline_prisma8` (∅→`b2e1318`, 322 ops); `prisma migration status` **✔ Up to date**.
+- **Runtime bug fixed**: `dynamicRawQuery` (`lib/db-raw.ts`) called `db8.runtime().connection().query(sql, params)`; the connection only accepts encoded plans (`'sql' in plan` → throws for a string; a bare `{sql,params}` plan hangs). It now uses the guarded pg pool via new `getPrisma8Pool()` export in `lib/prisma.ts` (`pool.query(sql, values)`: `$n` placeholders, Date/null/BigInt bind natively, guard observes success/error). `lib/__tests__/db-raw.test.ts` updated (3 dynamic tests).
+- **Local DB seeded** (`npx tsx prisma/seed.ts`): admin/demo users + portfolios, symbols, deals, 1960 corporate actions.
+- **Evidence**: 29/29 runtime ops on local Docker PG16.16 (Prisma-8 ORM create/createAll/first/where/orderBy/limit/update/updateAll/upsert/aggregate/filtered aggregate/transaction/raw query/raw execute/dynamic raw/delete/deleteAll + Prisma-7 createMany/findUnique/findMany/update/updateMany/upsert/aggregate/groupBy/`$transaction`/`$queryRaw`/`$executeRaw`/deleteMany); `npx tsc --noEmit` clean; `npm run test` **138/138 suites, 2046 pass, 4 skip**; `npm run lint` **0 errors / 89 warnings**; `npm run quickbuild` **198/198**. Lesson 188.
+- **Correction to v3.64.0 line above**: "dynamic `db8.runtime().connection().query(sql, params)`" is wrong; dynamic SQL runs on the guarded pg pool (`dynamicRawQuery` in `lib/db-raw.ts`).
+
+## v3.64.8 (draft) — Prisma-8 daily-price flush + retry-safe cache (2026-12-09)
+
+Branch `feature/issue-138-sheets-reconciliation`. **No schema / API / package / env / production change. No auto git. No production checks.** Implementation + verification recorded.
+
+### Root cause
+
+- `lib/services/priceCache.ts` `flushDailyPricesToDb` called removed Prisma-7 `(prisma as any).$executeRawUnsafe`. The `as any` hid the type error, but Prisma-8 has no such runtime method; **every chunk failed before DB**. Existing typecheck/build does not prove a removed ORM API exists at runtime.
+- Unconditional `state.prices.clear()` at flush end + day reset discarded failed records and concurrently re-cached replacements. Cache loss was not limited to a rejected chunk.
+- Failed chunks previously retained in the error handler were then removed by the unconditional clear at flush end; no retry cache survived.
+
+### Fix
+
+- `lib/db-raw.ts` NEW `dynamicRawExecute(sql: string, values: readonly unknown[] = []): Promise<number>`.
+  - Existing guarded `getPrisma8Pool()`; **requires pool** (`Prisma 8 pg pool is not available for dynamic raw SQL`).
+  - `pool.query(sql, values as unknown[])`, `$n`, separate bound params; generated values are not interpolated.
+  - Returns `result.rowCount ?? 0`; **query errors propagate**; no new package.
+- `priceCache` uses `await dynamicRawExecute(sql, params)`.
+  - Keep generated `INSERT INTO daily_prices (ticker, "tradeDate", open, high, low, close, volume) VALUES ... ON CONFLICT (ticker,"tradeDate") DO UPDATE SET open=EXCLUDED.open, high=EXCLUDED.high, low=EXCLUDED.low, close=EXCLUDED.close, volume=EXCLUDED.volume`.
+  - `CHUNK=200`; `written += chunk.length`; `errors += chunk.length`; `{ rows: written, errors }` return + `written`/`errors` accounting unchanged. `written` means **chunks accepted by DB**, not `rowCount`; actual PostgreSQL `rowCount` not separately verified.
+  - Per-chunk delete only after `dynamicRawExecute` resolves; `if (state.prices.get(rec.ticker) === rec) state.prices.delete(rec.ticker)`. Failed chunks stay cached; concurrently re-cached replacement `rec` is not removed; no `state.prices.clear()`.
+- Callers unchanged / no contract change: `priceSyncService` (`cacheDailyPrice` source), scheduled `startDailyPriceFlushTimer`, admin `POST /api/admin/db-health` `flush_prices`. `priceCache` previously failed anyway.
+
+### Regression coverage
+
+- `lib/__tests__/db-raw.test.ts`: `dynamicRawExecute` success + separate bound params + `$n`, query failure, `rowCount`, `null`, pool required.
+- NEW `lib/__tests__/priceCache.test.ts`: generated `INSERT` + `ON CONFLICT`, success, retained failed chunk + retry, multi-chunk partial success, concurrent replacement, day reset, failed chunks not cleared. No real PostgreSQL insert/update verification.
+
+### Verification
+
+- Targeted **15/15**.
+- Full Jest **142/142; 2101 passed / 4 skipped**.
+- `npx tsc --noEmit` clean.
+- `npm run lint` success; **pre-existing warnings; no errors**.
+- `npm run quickbuild` **198/198**.
+- Docs-only checks for this pass run separately (`git diff --check`, `node scripts/dev-checks/check-doc-sizes.mjs`, `git status --short`); no code tests re-run.
+
+### Separate production blocker — `SqlConnectionError` (not fixed)
+
+Pasted **2026-12-09 production window**, two instances. Current production log analyzed; **production DB not checked or fixed**.
+
+- `SqlConnectionError` `Failed to connect to upstream database...`.
+- `SQLite: failed to sync <table>`; `SQLite sync complete totalRows=0`.
+- `Leader lock claim failed`; `Intelligence cache restore failed`.
+- `SQLite mirror snapshot restored`; `SQLite backup initialized`.
+- `Daily price flush timer started`; `SqlConnectionError`, `totalRows=0`, `Daily price flush` don't prove `daily_prices` failure cause until DB reads recover.
+- Page/DB-wide outage can't be fixed by replacing `$executeRawUnsafe`.
+- Check Prisma pooler reachability + `max_connections`, pool saturation, plan limits, instance churn, DB `SqlConnectionError`.
+- `.agents/specs/40-sqlite-sync-startup-amplification.md` covers per-instance restore/upload + leader churn + possible `state.prices.clear` concern; only raw call + cache retention in `priceCache` changed, **Spec40 not done**.
+- Conditional snapshot upload at `lib/sqlite.ts:2501-2504`, **not fixed**.
+- Separate SSL warning recommends `sslmode=verify-full` vs `uselibpqcompat=true&sslmode=require`; **not changed**.
+
+### Files
+
+Code/tests (pre-existing implementation, not edited by this doc pass): `lib/db-raw.ts`, `lib/services/priceCache.ts`, `lib/__tests__/db-raw.test.ts`, `lib/__tests__/priceCache.test.ts`. Docs updated: `AGENTS.md`, `.agents/CHANGELOG.md`, this file, `Primer.md`, `agent-memory.md`, `Lessons.md`, `.agents/session-todos.md`, `HANDOFF.md`. **No Swagger/OpenAPI** (no API shape change); `.agents/handoffs/active/latest.md` intentionally untouched (orchestrator appends `## Subagent Status` + `## Handoff Summary`). Stale `$executeRawUnsafe` in the v3.64.0 currently-remaining list corrected. Historical entries not rewritten.
+
+## v3.64.9 (draft) — Prisma-8 `User` + production migration verification learnings (2026-12-10)
+
+- 2026-12-11: worker task list ordered by `createdAt.desc()`; Prisma Cloud single-app build moved to `prisma.config.ts service.build`; `deploy_prep` enqueued as durable worker task (202 + taskId) to eliminate Netlify 502. Canonical detail `.agents/docs/prisma-8-prod-migration.md` §16–§18.
+
+**Learnings + two verified repo fixes.** Initially docs-only + repo memory; later added `app/api/users/route.ts` `searchParams.get(...) ?? undefined` (+ targeted 8/8, full Jest 143/143) and `.github/workflows/prisma-deploy.yml` with `build-command: npx prisma contract emit && npm run quickbuild` + v5 checkout/setup-node after Prisma Cloud run `48421618278` failed at `npx prisma db migrate` `[DRIVER.CONNECTION_FAILED]`. No schema/package/env/prod; no secrets/PII; no auto git; no nested; no `.env*`. Pre-existing working tree preserved. No source version bump.
+
+### Primary doc
+
+`.agents/docs/prisma-8-prod-migration.md` **§12 `User` + production migration verification learnings (2026-12-10)** + **§13 Latest restarted production logs — DB reachability still fails (2026-12-10)**. Existing §1–§11 + safe checklist + previous append history retained.
+
+### Facts recorded
+
+- Prisma-8 `prisma/contract.prisma`, emitted `prisma/generated`, `prisma/migrations`, no `@prisma/client`, no `prisma generate`, `npx prisma contract emit`.
+- `prisma.config.ts` `definePrismaConfig`, `ormConfig`, `postgres16`, `postgresDriver`, `migrations.dir`, output, `getMigrationUrl DIRECT_URL || DATABASE_URL`.
+- `DATABASE_URL`,`DIRECT_URL`, pooled `pooled.db.prisma.io`, direct `db.prisma.io`, `postgres`, `sslmode=verify-full`, production scope. `DATABASE_URL` runtime pooled; `DIRECT_URL` direct non-pooled.
+- Currently selected read-only CLI `npx prisma contract emit`, `npx prisma migration check`, `npx prisma migration list`, `npx prisma migration graph`, `npx prisma migration log`, `npx prisma migration status`, `npx prisma migration show`, `npx prisma db verify`, `npx prisma db migrate --show`. `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`.
+- `migration status` no pending + up to date; `@contract`,`@db`, `@empty`, `@contract`,`@db`, `@db` + `@contract`; `migration log`,`migration status`, `db sign`,`db migrate`. `migration log` no applied can mean `npx prisma db sign`, not `npx prisma db migrate`. `migration check`, `migration list`, `migration graph`. `migration check` `prisma/migrations/app`; `migration status` `prisma/migrations`.
+- `migration log` reads `prisma.ledger`; `migration status` reads `prisma.signatures`. Legacy `_prisma_migrations`. Matching + no pending + `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`, `npx prisma db verify`, `npx prisma db migrate --show` doesn't prove runtime.
+- Migration `20261206T1941_baseline_prisma8`, `∅ → b2e1318`, **322**; `storageHash=b2e1318e62c3a8ec7dc98cad98e93157cbf4c5388aa654d9c3db4a6268d7e98c`; `profileHash=acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310`.
+- `public."User"`; no `users`. Fields `id`, `email`, `name`, `mobile`, `password`, `role`, `isVerified`, `verificationCode`, `verificationExpiry`, `verificationResendCount`, `isBlocked`, `telegramChatId`, `telegramVerified`, `currentSessionId`, `tokenVersion`, `createdAt`, `updatedAt`. Null/default/required + `User_pkey`, `User_email_key`, `User_id_seq`, relations + safe aggregates recorded in §12.
+- Admin + join + approval + reject + `JoinRequest`, `PasswordResetRequest`, `UserSession`, `DEFAULT_PASSWORD`, `bcrypt`, `_count`, verification + telegram + session + profile + `app/api/users`, `app/api/users/profile`, `userService.createUser`.
+- SQLite `user_session`, `server_log`, `wb_server_log`, `_sync_outbox`, `_backup_meta`; `sync_sqlite`, `push_to_prisma`, `deploy_prep`, `syncFromPrisma`, `pushSqliteToPrisma`. No `SqlConnectionError`, SQLite, leader, admin, recommendations, or login recovered.
+- Secrets findings only: `prisma/seed.ts` `DATABASE_URL` prefix logging, join `DEFAULT_PASSWORD` + `defaultPassword`, `lib/prisma` `dbUrlPrefix`. No secret printed.
+
+### Currently production + chronology
+
+**Currently production Netlify** `tradenext6`, `https://tradenext6.netlify.app`, `main`, `a954e60`, `state=ready`, no build error. Production `DATABASE_URL`,`DIRECT_URL`, `sslmode=verify-full`, production scope.
+- `GET /api/users?paginate=true&page=1&limit=1` currently `500 ENOTFOUND base`; `GET /api/users?paginate=true&page=1&limit=1` `500 getaddrinfo ENOTFOUND base`. `GET /api/users` no query `400 Invalid query parameters`. `GET /api/admin/users` unauthenticated `401`. `GET /api/users` query `page`,`limit`,`paginate`.
+- `ENOTFOUND base` observed earlier; actual current value + production scope rechecked but not printed; latest restarted logs in §13 no `ENOTFOUND base`. Older `production DATABASE_URL host base` is chronology, not current assertion.
+- Currently production `SqlConnectionError`. Latest restarted multi-instance logs: `SqlConnectionError`, `Failed to connect`, `Failed to connect to upstream database. Please contact Prisma support if the problem persists.`, per-table `SQLite failed to sync`, `SQLite totalRows=0`, `SQLite mirror snapshot restored`, `SQLite backup initialized`, `SQLite mirror snapshot uploaded`, `Leader lock claim failed`, `Leader watchdogs started`, `Intelligence cache restore failed`, `Daily price flush timer started`, `Degraded mode defaulting to auto`, `Database count query failed`, `Database count timeout`, `Failed to fetch NSE events`, `CallbackRouteError`, `Invalid email or password`.
+- Login `POST /api/auth/callback/credentials`, `GET /api/auth/session`, `GET /api/auth/csrf`, `[cause]`, `[details]`, `provider=credentials`, `SqlConnectionError`, `Failed to connect`, `length`, `name`. Can't infer invalid password because DB query can't run.
+- `P6003`, `P2002`, `P2021`, `CONTRACT.*`, `DRIVER.CONNECTION_FAILED`, `Connection terminated`, `max_connections`, `pg_stat_activity`, pooler reachability, pool saturation, plan limits, instance churn. No pool saturation proven.
+- CLI checks not Netlify production; no `SqlConnectionError`, `SQLite`, `Leader`, admin, recommendations recovered.
+
+### Recent local source checkpoint (not production unless separately verified)
+
+`flushDailyPricesToDb`, `DailyPriceAccumulator`, `CHUNK=200`, removed `(prisma as any).$executeRawUnsafe`, `as any`. `dynamicRawExecute`, `getPrisma8Pool`, `pool.query`, `$n`, bound params, `rowCount ?? 0`. `INSERT INTO daily_prices ... ON CONFLICT (ticker,"tradeDate") DO UPDATE SET ...`. `daily_prices`, `ticker`,`tradeDate`,`open`,`high`,`low`,`close`,`volume`. `written`,`errors`, `written += chunk.length`, `errors += chunk.length`. `written`. Per successful chunk `state.prices.get(rec.ticker) === rec`; failed + concurrently re-cached retained; no `state.prices.clear()`. Callers `priceSyncService`, `cacheDailyPrice`, `startDailyPriceFlushTimer`, `POST /api/admin/db-health`, `flush_prices`. Local checks **15/15** + Jest + tsc + lint + quickbuild; production `SqlConnectionError` separate.
+
+### Safe checklist + verification
+
+Reference §9 + §12 + §13. Conditional `npx prisma migration plan`, `npx prisma db migrate`, `npx prisma db verify`, `npx prisma db sign`. Conditional `npx prisma migration plan --name <snake_slug>`. Forbidden `npx prisma db update`, `npx prisma db push`, `npx prisma migration reset`, `npx prisma migrate reset`, `npx prisma migrate dev`, `npx prisma migrate deploy`, `npx prisma db reset`, `DROP`.
+- `npm run build` `npx prisma contract emit && npx prisma db migrate`. **Netlify** `npx prisma contract emit`, preserve-mirror, `npm run quickbuild`; no `npx prisma db migrate`.
+- `npx tsc`, `npx tsc --noEmit`, `npm run test`, `npm run lint`, `npm run quickbuild`, Playwright; `npm run test`.
+- `node scripts/dev-checks/check-doc-sizes.mjs`, `git diff --check`, `git diff`, `git status`, secrets scan. No `.opencode`. No `.ecc/memory`.
+- **Files:** `.agents/docs/prisma-8-prod-migration.md`, `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md`, `.agents/session-todos.md`, `TODO.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`, `.agents/sessions/2026-12-10-a954e60c/decisions.md`, `.agents/sessions/2026-12-10-a954e60c/flow.md`.
+- **Verification outputs + blockers + unverified:** recorded in handoff after commands run; doc-only; no tested claims beyond run + observed.

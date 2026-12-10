@@ -16,10 +16,13 @@ jest.mock("@/lib/logger", () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: { serverLog: { findMany: jest.fn() } },
-}));
+jest.mock("@/lib/prisma", () => {
+  const serverLog: Record<string, jest.Mock> = {};
+  for (const m of ["where", "orderBy", "limit", "select"]) serverLog[m] = jest.fn(() => serverLog);
+  for (const m of ["all", "first", "deleteAndCount"]) serverLog[m] = jest.fn();
+  const mock = { orm: { public: { ServerLog: serverLog } } };
+  return { __esModule: true, default: mock, db8: mock };
+});
 
 jest.mock("@/lib/sqlite", () => ({
   __esModule: true,
@@ -36,10 +39,10 @@ import {
   trackAiCall,
   clearAiCalls,
 } from "@/lib/services/ai/ai-monitoring";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { getSqliteFallback } from "@/lib/sqlite";
 
-const findManyMock = prisma.serverLog.findMany as jest.Mock;
+const allMock = (db8 as any).orm.public.ServerLog.all as jest.Mock;
 const getSqliteFallbackMock = getSqliteFallback as jest.Mock;
 
 describe("getPersistedAiCalls two-tier merge (AI Monitoring visibility)", () => {
@@ -49,7 +52,7 @@ describe("getPersistedAiCalls two-tier merge (AI Monitoring visibility)", () => 
 
   it("shows info-level success AI calls that only live in the SQLite write-behind queue (never promoted)", async () => {
     // Prisma has ONLY a promoted error-level call.
-    findManyMock.mockResolvedValueOnce([
+    allMock.mockResolvedValueOnce([
       {
         id: "p1",
         source: "ai",
@@ -121,7 +124,7 @@ describe("getPersistedAiCalls two-tier merge (AI Monitoring visibility)", () => 
 
   it("falls back to Prisma-only when SQLite is not initialized (returns [] and no crash)", async () => {
     // Prisma healthy, SQLite unavailable (getSqliteFallback returns null).
-    findManyMock.mockResolvedValueOnce([
+    allMock.mockResolvedValueOnce([
       {
         id: "p1",
         source: "ai",
@@ -145,7 +148,7 @@ describe("getPersistedAiCalls two-tier merge (AI Monitoring visibility)", () => 
   });
 
   it("slices the merged result to `limit` after sorting (limit respected across tiers)", async () => {
-    findManyMock.mockResolvedValueOnce([
+    allMock.mockResolvedValueOnce([
       {
         id: "p1",
         source: "ai",
@@ -206,7 +209,7 @@ describe("getAiCallsMerged memory-buffer timeframe filter (v3.38.1)", () => {
     // the memory-only path so source is deterministic. clearAllMocks keeps
     // implementations, so ALSO neutralise the sqlite fallback mock the first
     // describe installed (mockReturnValue persists across describe blocks).
-    findManyMock.mockResolvedValue([]);
+    allMock.mockResolvedValue([]);
     getSqliteFallbackMock.mockReturnValue(null);
   });
 

@@ -1,5 +1,5 @@
 // lib/services/recommendationCronService.ts
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { calculateNextRun } from "@/lib/cron-parser";
 import { getCronFrom } from "@/lib/services/timeCorrection";
@@ -118,26 +118,32 @@ export interface RecordCronRunOptions {
  */
 export async function recordCronRun(jobName: string, success: boolean, options?: RecordCronRunOptions): Promise<RecordCronRunResult> {
   try {
-    const job = await prisma.cronJob.findFirst({ where: { name: jobName } });
+    const job = await db8.orm.public.CronJob.where({ name: jobName }).first();
     if (!job) {
       logger.warn({ msg: "recordCronRun: cron job not found (no-op)", jobName });
       return { found: false };
     }
 
-    const data: Record<string, unknown> = {
-      lastRun: new Date(),
-      successCount: success ? { increment: 1 } : undefined,
-      failureCount: success ? undefined : { increment: 1 },
-    };
-    if (!options?.skipSpawnCounted) {
-      data.runCount = { increment: 1 };
-      data.nextRun = calculateNextRun(job.cronExpression, getCronFrom());
-    }
-
-    const updated = await prisma.cronJob.update({
-      where: { id: job.id },
-      data: data as never,
+    // Atomic increments: lock the row, then write the new counters.
+    const updated = await db8.transaction(async (tx) => {
+      const current = await tx.orm.public.CronJob.where({ id: job.id }).forUpdate().first();
+      if (!current) return null;
+      const data: Record<string, unknown> = {
+        lastRun: new Date(),
+        successCount: current.successCount + (success ? 1 : 0),
+        failureCount: current.failureCount + (success ? 0 : 1),
+      };
+      if (!options?.skipSpawnCounted) {
+        data.runCount = current.runCount + 1;
+        data.nextRun = calculateNextRun(job.cronExpression, getCronFrom());
+      }
+      return await tx.orm.public.CronJob.where({ id: job.id }).update(data as never);
     });
+
+    if (!updated) {
+      logger.warn({ msg: "recordCronRun: cron job not found (no-op)", jobName });
+      return { found: false };
+    }
 
     logger.info({
       msg: "Recorded cron job run",
@@ -216,9 +222,7 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
 
   for (const def of definitions) {
     try {
-      const existing = await prisma.cronJob.findFirst({
-        where: { name: def.name },
-      });
+      const existing = await db8.orm.public.CronJob.where({ name: def.name }).first();
 
       // Compute the next future occurrence. Only used when the existing
       // nextRun is null or already in the future — overdue jobs (nextRun in
@@ -263,7 +267,7 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
         const existingNextRun = existing.nextRun;
         const nextRunIsOverdue =
           existingNextRun instanceof Date && existingNextRun.getTime() <= Date.now();
-        const data: Parameters<typeof prisma.cronJob.update>[0]["data"] = {};
+        const data: Record<string, unknown> = {};
         if (!nextRunIsOverdue) {
           data.nextRun = nextRun;
         }
@@ -277,7 +281,7 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
 
         // Only update if there's something to change
         if (changed || Object.keys(data).length > 0) {
-          await prisma.cronJob.update({ where: { id: existing.id }, data });
+          await db8.orm.public.CronJob.where({ id: existing.id }).update(data as never);
         }
         logger.info({
           msg: changed ? "Self-healed recommendation cron job" : "Recomputed recommendation cron job nextRun",
@@ -286,16 +290,14 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
           changed,
         });
       } else {
-        await prisma.cronJob.create({
-          data: {
-            name: def.name,
-            description: def.description,
-            taskType: def.taskType,
-            cronExpression: def.cronExpression,
-            isActive: true,
-            nextRun,
-            config: defConfig as never,
-          },
+        await db8.orm.public.CronJob.create({
+          name: def.name,
+          description: def.description,
+          taskType: def.taskType,
+          cronExpression: def.cronExpression,
+          isActive: true,
+          nextRun,
+          config: defConfig as never,
         });
         logger.info({ msg: "Created system recommendation cron job", name: def.name, nextRun });
       }
@@ -313,11 +315,11 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
   // EARLIEST row per system name and delete the rest. Scoped strictly to the
   // five system names — user-created crons are never touched.
   const systemNames = definitions.map((d) => d.name);
-  const systemCrons = await prisma.cronJob.findMany({
-    where: { name: { in: systemNames } },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, createdAt: true },
-  });
+  const systemCrons = await db8.orm.public.CronJob
+    .where((r) => r.name.in(systemNames))
+    .select("id", "name", "createdAt")
+    .orderBy((r) => r.createdAt.asc())
+    .all();
 
   const seen = new Set<string>();
   const duplicateIds: string[] = [];
@@ -330,9 +332,7 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
   }
 
   if (duplicateIds.length > 0) {
-    await prisma.cronJob.deleteMany({
-      where: { id: { in: duplicateIds } },
-    });
+    await db8.orm.public.CronJob.where((r) => r.id.in(duplicateIds)).deleteAndCount();
     logger.warn({
       msg: "Removed duplicate system cron jobs",
       count: duplicateIds.length,

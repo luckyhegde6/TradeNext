@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -25,21 +25,20 @@ export async function GET(req: Request) {
     const status = searchParams.get('status');
     const today = searchParams.get('today');
 
-    const where: any = { userId };
-    
-    if (status) where.status = status;
-    
+    let query = db8.orm.public.UserAlert.where({ userId });
+
+    if (status) query = query.where({ status });
+
     if (today === 'true') {
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
-      where.createdAt = { gte: startOfDay };
+      query = query.where((a) => a.createdAt.gte(startOfDay));
     }
 
-    const alerts = await prisma.userAlert.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: today === 'true' ? 5 : 50,
-    });
+    const alerts = await query
+      .orderBy((a) => a.createdAt.desc())
+      .limit(today === 'true' ? 5 : 50)
+      .all();
 
     return NextResponse.json(alerts);
   } catch (error) {
@@ -59,15 +58,13 @@ export async function POST(req: Request) {
     const body = await req.json();
     const validatedData = alertSchema.parse(body);
 
-    const alert = await prisma.userAlert.create({
-      data: {
-        userId,
-        symbol: validatedData.symbol?.toUpperCase(),
-        alertType: validatedData.alertType,
-        title: validatedData.title,
-        message: validatedData.message,
-        targetPrice: validatedData.targetPrice,
-      },
+    const alert = await db8.orm.public.UserAlert.create({
+      userId,
+      symbol: validatedData.symbol?.toUpperCase(),
+      alertType: validatedData.alertType,
+      title: validatedData.title,
+      message: validatedData.message,
+      targetPrice: validatedData.targetPrice !== undefined ? String(validatedData.targetPrice) : undefined,
     });
 
     return NextResponse.json(alert, { status: 201 });
@@ -103,13 +100,10 @@ export async function PUT(req: Request) {
       }
     }
     if (currentPrice !== undefined) {
-      updateData.currentPrice = currentPrice;
+      updateData.currentPrice = String(currentPrice);
     }
 
-    const alert = await prisma.userAlert.update({
-      where: { id },
-      data: updateData,
-    });
+    const alert = await db8.orm.public.UserAlert.where({ id }).update(updateData);
 
     return NextResponse.json(alert);
   } catch (error) {
@@ -133,9 +127,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "ID is required" }, { status: 400 });
     }
 
-    await prisma.userAlert.delete({
-      where: { id, userId },
-    });
+    await db8.orm.public.UserAlert.where({ id, userId }).delete();
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -96,31 +96,32 @@ export async function GET(req: Request) {
       return NextResponse.json({ task });
     }
 
-    const where: Record<string, unknown> = {};
-    if (status) where.status = status;
-    if (taskType) where.taskType = taskType;
-    if (taskCategory) where.taskCategory = taskCategory;
+    let query = prisma.orm.public.WorkerTask;
+    if (status) query = query.where({ status });
+    if (taskType) query = query.where({ taskType });
+    if (taskCategory) query = query.where({ taskCategory });
 
-    const tasks = await prisma.workerTask.findMany({
-      where,
-      orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-      take: limit,
-    });
+    const tasks = await query
+      .orderBy((t) => t.createdAt.desc())
+      .limit(limit)
+      .all();
 
     // Get stats from orchestrator
     const taskStats = await getTaskStats();
 
     // Get queue stats by category
-    const statsByCategory = await prisma.workerTask.groupBy({
-      by: ["taskCategory", "status"],
-      _count: true,
-    });
+    const statsByCategory = (
+      await prisma.orm.public.WorkerTask
+        .groupBy("taskCategory", "status")
+        .aggregate((a) => ({ n: a.count() }))
+    ).map((g) => ({ taskCategory: g.taskCategory, status: g.status, _count: g.n }));
 
     // Get overall stats
-    const stats = await prisma.workerTask.groupBy({
-      by: ["status"],
-      _count: true,
-    });
+    const stats = (
+      await prisma.orm.public.WorkerTask
+        .groupBy("status")
+        .aggregate((a) => ({ n: a.count() }))
+    ).map((g) => ({ status: g.status, _count: g.n }));
 
     return NextResponse.json({ tasks, stats, statsByCategory, taskStats });
   } catch (error) {
@@ -228,10 +229,10 @@ export async function PUT(req: Request) {
       updateData.completedAt = new Date();
     }
 
-    const task = await prisma.workerTask.update({
-      where: { id },
-      data: updateData,
-    });
+    const task = await prisma.orm.public.WorkerTask.where({ id }).update(updateData);
+    if (!task) {
+      return NextResponse.json({ error: "Failed to update worker task" }, { status: 500 });
+    }
 
     logger.info({ msg: "Worker task updated", taskId: task.id, status: task.status });
     return NextResponse.json(task);
@@ -255,7 +256,7 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: "Missing task ID" }, { status: 400 });
     }
 
-    await prisma.workerTask.delete({ where: { id } });
+    await prisma.orm.public.WorkerTask.where({ id }).delete();
 
     logger.info({ msg: "Worker task deleted", taskId: id });
     return NextResponse.json({ success: true });
@@ -277,9 +278,7 @@ export async function PATCH(req: Request) {
     const { action, taskId } = taskActionSchema.parse(body);
 
     // Get the task
-    const task = await prisma.workerTask.findUnique({
-      where: { id: taskId },
-    });
+    const task = await prisma.orm.public.WorkerTask.first({ id: taskId });
 
     if (!task) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -295,9 +294,8 @@ export async function PATCH(req: Request) {
         }
 
         // Update status to pending
-        await prisma.workerTask.update({
-          where: { id: taskId },
-          data: { status: "pending", startedAt: null, completedAt: null, error: null },
+        await prisma.orm.public.WorkerTask.where({ id: taskId }).update({
+          status: "pending", startedAt: null, completedAt: null, error: null,
         });
 
         // Execute the task
@@ -323,12 +321,9 @@ export async function PATCH(req: Request) {
         }
 
         // Update status to cancelled
-        await prisma.workerTask.update({
-          where: { id: taskId },
-          data: { 
-            status: "cancelled", 
-            completedAt: new Date(),
-          },
+        await prisma.orm.public.WorkerTask.where({ id: taskId }).update({
+          status: "cancelled",
+          completedAt: new Date(),
         });
 
         logger.info({ msg: "Worker task cancelled by admin", taskId });
@@ -349,9 +344,8 @@ export async function PATCH(req: Request) {
         }
 
         // Update status to pending
-        await prisma.workerTask.update({
-          where: { id: taskId },
-          data: { status: "pending", startedAt: null, completedAt: null, error: null },
+        await prisma.orm.public.WorkerTask.where({ id: taskId }).update({
+          status: "pending", startedAt: null, completedAt: null, error: null,
         });
 
         // Execute the task
@@ -369,7 +363,7 @@ export async function PATCH(req: Request) {
       }
 
       case "delete": {
-        await prisma.workerTask.delete({ where: { id: taskId } });
+        await prisma.orm.public.WorkerTask.where({ id: taskId }).delete();
         logger.info({ msg: "Worker task deleted by admin", taskId });
         return NextResponse.json({ success: true, action: "delete", taskId });
       }

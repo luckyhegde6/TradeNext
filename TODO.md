@@ -2,8 +2,45 @@
 
 > **Reference:** See `.agents/PRD.md` for detailed product requirements and `.agents/TODO.md` for implementation checklist
 
+## Prisma-8 transitional runtime + shared DB guard (v3.64.0 draft; Spec 44; hybrid not pure Prisma 8; no prod; not tested)
+- [x] Doc-writer verification corrections: actual pins + code checked; `@prisma/extension-accelerate` `^3.0.1`; `prisma@^8.0.0-rc.34`; `contract`, not `prisma7Schema`; `db8.orm.public`, `db8.raw`, `db8.close()`; `P2021`/`P2025` not remapped in `lib/db-utils.ts`/`lib/db-guard.ts`; `P2002`+`23505` benign no rewrite; `lib/prisma.ts` exports corrected; `getMigrationUrl` actual `DIRECT_URL || getDatabaseUrl()`. No code; no API/OpenAPI; no schema/package/env/prod; not tested.
+- [x] Native `prisma/contract.prisma`; `prisma.config.ts` `definePrismaConfig`/`ormConfig`; `contract emit`→`prisma/generated`; no `prisma generate`/`migrate deploy`/`db push`/`validate`. Prisma CLI `^8.0.0-rc.34`, `@prisma/orm-postgres` `^8.0.0-rc.24`, Prisma-7 `@prisma/client`/`@prisma/adapter-pg`/`@prisma/instrumentation` `^7.10.1` + `@prisma/extension-accelerate` `^3.0.1` retained. No schema/package/env/prod change.
+- [x] Dual runtime `prisma`/`db` + `prisma8`/`db8`; shared `lib/db-guard.ts`; raw `lib/db-raw.ts`; `lib/json-types.ts`; `lib/db-utils.ts` Prisma-7+8 shapes; `P2002→23505`; `Decimal→string`; `lib/sqlite.ts` unaffected; no `prisma db migrate` Netlify. **Not tested.**
+- [x] Partial call-site migration (Phase 3); **not pure Prisma 8; not production-cutover.** Docs: `docs/designDoc/ph44-prisma-8-upgrade-design.md`, `.agents/docs/prisma-8-upgrade.md`, `.agents/docs/prisma-8-call-site-migration.md`, `.agents/specs/44-prisma-8-upgrade.md`, `.agents/plans/44-prisma-8-upgrade.md`, `.agents/changelog/versions-v3.64.md`.
+- [x] Complete Option A: all `prisma.<model>` call sites → `db8.orm.public.<Model>`, raw via `lib/db-raw`, `$transaction` → `db8.transaction`, seeds/scripts/mocks ported, Prisma-7 packages removed, single runtime. Verified locally 2026-12-07 (v3.64.2): tsc clean · Jest 139/139 · lint 0 errors · quickbuild 198/198 · seed OK · `db verify` pass.
+- [ ] Full parity audit (OTel spans, cache middleware, error remap, `null→HOLD` API mapping, `runInChunks`); partially covered by `lib/db-guard.ts` + tests, **not fully audited.**
+- [ ] Migration rehearsal non-prod + production cutover **separate explicit approval**; `DATABASE_URL`+`DIRECT_URL` direct non-pooled; backup; rollback; no `prisma db migrate` Netlify; no `prisma db update` prod; **not done.**
+- [ ] Full verification (`npm ci`, `prisma contract emit`, `tsc`, `npm run test`, `npm run lint`, `npm run quickbuild`, `db verify`, Playwright, Netlify preview); **local tsc/test/lint/quickbuild/db verify done 2026-12-07; Playwright + Netlify preview not re-run.**
+
+## ECC contribution-review wiring (v3.63.1; docs/skills only; not tested)
+- [x] Wire `ecc-contribution-review` + `skill-host-compat` + `writing-skills` + `ecc-conventions` + `gh-helper` + `cloudflare-security-audit` + `verification-loop` on `gh-helper`. No `.opencode/skills`; no nested; no `experimental.subagent_depth`; no package/schema/env/prod; no auto `gh`. `.agents/agents/gh-helper.md`, `.opencode/opencode.json`, `.agents/AGENT-SKILL-MATRIX.md`, `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.63.md`. No commit.
+
+## Worker/cron durability (v3.62.1, SRE; no schema/pkg/prod; no commit/deploy)
+- [x] C1 fail-closed leadership worker/cron (`failOpen:false`, default kept, atomic `updateMany` gate). 
+- [x] C2 `TASK_TIMEOUT_MS` env (default unchanged 240min; bounded; cannot abort in-flight; stale `running` reaping; NOT lowered). 
+- [x] C3 `PENDING_STALE_MS` stale-`pending`→`failed` (1h,`0` off,not requeue,no ledger,live-worker). 
+- [x] C4 `pollAndExecute` bounded confirmed. 
+- [x] `GET/PUT /api/admin/workers/execute` admin auth + atomic claim + `zod completed|failed` + retry kept. 
+- [x] `GET /api/admin/workers/status` `take` cap. 
+- [x] S1 docs + OpenAPI. 
+- [ ] **S2/S3:** Spec 42 durable Netlify scheduled+background + **fencing schema** + **chunking** (`recommendations`,`historical_price_sync`,`recommendation_performance`,swing,`deploy_prep`,`google_sheets_rescan`) + async `runNow` + `recordSystemRunOutcome` on `/execute` + reduce admin-poll/leader ops — needs explicit schema/spec approval + can't verify prod. 
+- [ ] **S0:** live prod DB hold/op-budget + `DATABASE_URL`/`DIRECT_URL` pooling + `SELECT 1` + `registeredJobs=5` + no leader flapping + confirm `tradenext6`→`TradeNext/Tradenext` + concrete `$BASE`+admin. 
+
 ## Quick Reference
 
+### Prisma-8 `User` + production migration learnings + two verified repo fixes (v3.64.9 draft; 2026-12-10)
+- [x] Append `.agents/docs/prisma-8-prod-migration.md` §12 + §13; preserve existing; no source/schema/package/env/prod; no secrets/PII; no auto git.
+- [x] Update `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md`, `.agents/session-todos.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`, session `.agents/sessions/2026-12-10-a954e60c`.
+- [x] **Facts:** `public."User"`, Prisma-8 contract/config, `DATABASE_URL`,`DIRECT_URL`, `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`, `npx prisma db verify`, `npx prisma db migrate --show`, `db sign`,`db migrate`, `migration check`, `migration list`, `migration graph`, `migration log`, `migration status`, `migration show`.
+- [x] **Production blocker:** earlier reproduced `GET /api/users?paginate=true&page=1&limit=1` `500 ENOTFOUND base`; latest reproduced `500 Failed to connect to upstream database`; `GET /api/users` no query `400 Invalid query parameters`; `GET /api/admin/users` unauthenticated `401`; production `SqlConnectionError`; latest restarted logs no `ENOTFOUND base`; no recovered `SqlConnectionError`, SQLite, leader, admin, recommendations, login.
+- [x] **Verified repo fixes (not deployed):** `app/api/users/route.ts` `?? undefined` + targeted **8/8**, full Jest **143/143 (2109 pass /4 skip)**, tsc clean, lint no errors, quickbuild **198/198**; `.github/workflows/prisma-deploy.yml` `build-command: npx prisma contract emit && npm run quickbuild` + pinned v5 checkout/setup-node after Prisma Cloud run `48421618278` failed at `npx prisma db migrate` `[DRIVER.CONNECTION_FAILED]`.
+- [x] **Production DB connectivity restored (approved env change):** Netlify `DATABASE_URL`,`DIRECT_URL` set as write-only secrets; runtime `DATABASE_URL` set to direct `db.prisma.io` URL; final redeploy `6b1ad01399e1f020ccd93889` ready. Login + `/api/users` 200 + admin pages 200; fresh 60s Netlify logs zero DB/SQLite/leader errors. No values printed; no production schema migration/backup; local source/workflow fixes still uncommitted.
+- [x] **Deploy prep HTTP 502 fix:** `POST /api/admin/db-health` now enqueues `deploy_prep` as a durable worker task and returns **202 + taskId**; worker `executeDeployPrep` owns flush + bounded mirror sync. `dbHealthRoute` suite **21/21**, full Jest **144/144**, tsc clean, lint no errors, quickbuild **198/198**.
+
+### Daily Recommendations — no HOLD (spec/plan 46, 2026-11-30)
+- [x] AI HOLD / invalid verdict is converted to a directional prediction target with `analysisMode="Prediction Targets"` (`lib/services/ai/recommendation-agent.ts`); prompt now requires BUY/SELL only.
+- [x] Today's Picks shows only BUY/SELL cards; HOLD section + Hold summary card removed. New agent + component tests, headed Playwright mock (0 HOLD mentions). PR #174 (explanatory notice) closed as superseded.
+- [ ] Mirror→Prisma outbox lag and API `null→HOLD` mapping remain tracked separately — not part of this behavior change.
 ### UI/UX audit — 2026-11-30 (headed Playwright, admin user, Chromium — AI Agents + AI Monitoring)
 - [x] `/admin/ai` renders config when warm (API key Connected, Model Settings, model library) — first-load skeleton only while dev server compiles.
 - [x] **CRITICAL — AI Monitoring was unusable:** `app/admin/utils/ai-monitoring/page.tsx` fetched `/api/admin/decision/monitoring` (stats+traces), removed with the Decision Engine (v3.45+). Both calls 404 → `Promise.all` rejected → no stats/tabs; error banner dumped the raw 404 HTML document. Fixed: dead decision fetches/types/tab/Clear button removed; error text now sanitized (JSON `error`/`message` or `HTTP nnn` only); auto-refresh no longer flashes skeletons. Re-verified headed: stats + Breakdown/Recent Calls render, 0 console errors, 0 HTTP 4xx.
@@ -483,8 +520,9 @@ All implementations must follow:
 # Setup
 npm install
 npm run db:up
-npx prisma migrate dev
-npx prisma db seed
+npx prisma contract emit
+npx prisma db migrate
+npm run seed
 
 # Development
 npm run dev

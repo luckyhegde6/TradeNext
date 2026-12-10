@@ -1,4 +1,5 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 
 export interface PredictionOutcome {
@@ -45,20 +46,18 @@ export async function recordPrediction(data: {
   modelUsed?: string;
   runId?: string;
 }): Promise<string> {
-  const record = await prisma.agentPerformanceLog.create({
-    data: {
-      agentType: data.agentType,
-      symbol: data.symbol,
-      prediction: data.prediction,
-      confidence: data.confidence,
-      entryPrice: data.entryPrice,
-      targetPrice: data.targetPrice ?? null,
-      stopLoss: data.stopLoss ?? null,
-      outcome: "pending",
-      promptVersion: data.promptVersion ?? null,
-      modelUsed: data.modelUsed ?? null,
-      runId: data.runId ?? null,
-    },
+  const record = await db8.orm.public.AgentPerformanceLog.create({
+    agentType: data.agentType,
+    symbol: data.symbol,
+    prediction: data.prediction,
+    confidence: data.confidence,
+    entryPrice: data.entryPrice,
+    targetPrice: data.targetPrice ?? null,
+    stopLoss: data.stopLoss ?? null,
+    outcome: "pending",
+    promptVersion: data.promptVersion ?? null,
+    modelUsed: data.modelUsed ?? null,
+    runId: data.runId ?? null,
   });
 
   logger.info({
@@ -86,14 +85,12 @@ export async function checkPredictions(): Promise<PredictionOutcome[]> {
     const cutoffDate = new Date(now);
     cutoffDate.setDate(cutoffDate.getDate() - daysAgo);
 
-    const pendingPredictions = await prisma.agentPerformanceLog.findMany({
-      where: {
-        outcome: "pending",
-        createdAt: { lte: cutoffDate },
-        symbol: { not: null },
-      },
-      orderBy: { createdAt: "asc" },
-    });
+    const pendingPredictions = await db8.orm.public.AgentPerformanceLog
+      .where({ outcome: "pending" })
+      .where((r) => r.createdAt.lte(cutoffDate))
+      .where((r) => r.symbol.isNotNull())
+      .orderBy((r) => r.createdAt.asc())
+      .all();
 
     if (pendingPredictions.length === 0) continue;
 
@@ -119,15 +116,12 @@ export async function checkPredictions(): Promise<PredictionOutcome[]> {
           ((currentPrice - pred.entryPrice) / pred.entryPrice) * 100;
         const outcome = classifyOutcome(returnPercent);
 
-        await prisma.agentPerformanceLog.update({
-          where: { id: pred.id },
-          data: {
-            currentPrice,
-            returnPercent: Math.round(returnPercent * 100) / 100,
-            outcome,
-            checkInterval: interval,
-            checkedAt: now,
-          },
+        await db8.orm.public.AgentPerformanceLog.where({ id: pred.id }).update({
+          currentPrice,
+          returnPercent: Math.round(returnPercent * 100) / 100,
+          outcome,
+          checkInterval: interval,
+          checkedAt: now,
         });
 
         results.push({
@@ -189,9 +183,10 @@ function classifyOutcome(
  * Get the latest closing price for a symbol from daily_prices.
  */
 async function getLatestPrice(symbol: string): Promise<number | null> {
-  const result = await prisma.$queryRaw<
-    Array<{ close: number | null }>
-  >`SELECT close FROM daily_prices WHERE ticker = ${symbol} ORDER BY "tradeDate" DESC LIMIT 1`;
+  const result = await dynamicRawQuery<{ close: number | null }>(
+    'SELECT close FROM daily_prices WHERE ticker = $1 ORDER BY "tradeDate" DESC LIMIT 1',
+    [symbol],
+  );
 
   if (result.length === 0 || result[0].close === null) return null;
   return Number(result[0].close);
@@ -201,17 +196,12 @@ async function getLatestPrice(symbol: string): Promise<number | null> {
  * Calculate overall accuracy across all outcome-checked predictions.
  */
 async function calculateOverallAccuracy(): Promise<number | null> {
-  const stats = await prisma.agentPerformanceLog.groupBy({
-    by: ["outcome"],
-    where: {
-      outcome: { in: ["win", "loss", "breakeven"] },
-    },
-    _count: { id: true },
-  });
+  const stats = await db8.orm.public.AgentPerformanceLog
+    .where((r) => r.outcome.in(["win", "loss", "breakeven"]))
+    .groupBy("outcome")
+    .aggregate((a) => ({ n: a.count() }));
 
-  const counts = Object.fromEntries(
-    stats.map((s) => [s.outcome, s._count.id])
-  );
+  const counts = Object.fromEntries(stats.map((s) => [s.outcome, s.n]));
 
   const completed =
     (counts["win"] ?? 0) + (counts["loss"] ?? 0) + (counts["breakeven"] ?? 0);
@@ -234,21 +224,17 @@ export async function calculateAccuracy(
   pending: number;
   accuracy: number;
 }> {
-  const where: Record<string, unknown> = { agentType };
+  let query = db8.orm.public.AgentPerformanceLog.where({ agentType });
   if (days) {
     const since = new Date();
     since.setDate(since.getDate() - days);
-    where.createdAt = { gte: since };
+    query = query.where((r) => r.createdAt.gte(since));
   }
 
-  const stats = await prisma.agentPerformanceLog.groupBy({
-    by: ["outcome"],
-    where,
-    _count: { id: true },
-  });
+  const stats = await query.groupBy("outcome").aggregate((a) => ({ n: a.count() }));
 
   const counts = Object.fromEntries(
-    stats.map((s) => [s.outcome ?? "pending", s._count.id])
+    stats.map((s) => [s.outcome ?? "pending", s.n])
   );
 
   const wins = counts["win"] ?? 0;
@@ -285,18 +271,14 @@ export async function getAccuracyTrend(
   const since = new Date();
   since.setDate(since.getDate() - (days ?? 90));
 
-  const records = await prisma.agentPerformanceLog.findMany({
-    where: {
-      agentType,
-      outcome: { in: ["win", "loss", "breakeven"] },
-      checkedAt: { not: null, gte: since },
-    },
-    select: {
-      checkedAt: true,
-      outcome: true,
-    },
-    orderBy: { checkedAt: "asc" },
-  });
+  const records = await db8.orm.public.AgentPerformanceLog
+    .where({ agentType })
+    .where((r) => r.outcome.in(["win", "loss", "breakeven"]))
+    .where((r) => r.checkedAt.isNotNull())
+    .where((r) => r.checkedAt.gte(since))
+    .select("checkedAt", "outcome")
+    .orderBy((r) => r.checkedAt.asc())
+    .all();
 
   const byDay = new Map<
     string,
@@ -339,15 +321,12 @@ export async function shouldAdjustPrompt(
     }
   }
 
-  const recentLosses = await prisma.agentPerformanceLog.findMany({
-    where: {
-      agentType,
-      outcome: "loss",
-    },
-    orderBy: { checkedAt: "desc" },
-    take: CONSECUTIVE_LOSS_THRESHOLD,
-    select: { checkedAt: true },
-  });
+  const recentLosses = await db8.orm.public.AgentPerformanceLog
+    .where({ agentType, outcome: "loss" })
+    .select("checkedAt")
+    .orderBy((r) => r.checkedAt.desc())
+    .limit(CONSECUTIVE_LOSS_THRESHOLD)
+    .all();
 
   if (recentLosses.length >= CONSECUTIVE_LOSS_THRESHOLD) {
     const allRecent = recentLosses.every((r) => {
@@ -366,14 +345,12 @@ export async function shouldAdjustPrompt(
     }
   }
 
-  const lastAdjustment = await prisma.agentPerformanceLog.findFirst({
-    where: {
-      agentType,
-      promptVersion: { not: null },
-    },
-    orderBy: { updatedAt: "desc" },
-    select: { updatedAt: true },
-  });
+  const lastAdjustment = await db8.orm.public.AgentPerformanceLog
+    .where({ agentType })
+    .where((r) => r.promptVersion.isNotNull())
+    .select("updatedAt")
+    .orderBy((r) => r.updatedAt.desc())
+    .first();
 
   if (lastAdjustment) {
     const cooldownMs =

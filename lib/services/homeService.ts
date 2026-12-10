@@ -1,16 +1,12 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 
 export async function getRecentPosts(limit: number = 3) {
     try {
-        const posts = await prisma.post.findMany({
-            take: limit,
-            orderBy: { createdAt: "desc" },
-            include: {
-                author: {
-                    select: { name: true },
-                },
-            },
-        });
+        const posts = await db8.orm.public.Post
+            .include("author", (a) => a.select("name"))
+            .orderBy((p) => p.createdAt.desc())
+            .limit(limit)
+            .all();
         return posts;
     } catch {
         return [];

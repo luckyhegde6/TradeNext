@@ -29,8 +29,8 @@ echo ""
 echo "🗄  Running Prisma migrations inside tradenext container..."
 docker-compose run --rm tradenext sh -c "
   npm ci --no-audit --no-fund &&
-  npx prisma generate &&
-  npx prisma migrate dev --name add_indexname_to_announcements
+  npx prisma contract emit &&
+  npx prisma db migrate
 "
 
 # Step 3 – Enable Timescale
@@ -59,7 +59,7 @@ echo "💾 Trigger ingestion:"
 echo "curl -X POST http://localhost:3000/api/ingest/run -H \"Content-Type: application/json\" -d '{\"csvPath\":\"./api/sample_nse.csv\"}'"
 echo ""
 echo "🧭 Prisma Studio:"
-echo "docker-compose run --rm tradenext sh -c \"npm ci --no-audit --no-fund && npx prisma studio\""
+echo "docker-compose run --rm tradenext sh -c \"npm ci --no-audit --no-fund && npx prisma@7.10.1 studio\""
 echo ""
 echo "🐚 Enter container shell:"
 echo "docker-compose exec tradenext sh"

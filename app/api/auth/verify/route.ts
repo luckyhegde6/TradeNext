@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 
 export async function POST(req: Request) {
     try {
@@ -9,9 +9,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Email and code are required" }, { status: 400 });
         }
 
-        const user = await prisma.user.findUnique({
-            where: { email },
-        });
+        const user = await db8.orm.public.User.first({ email });
 
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -29,13 +27,10 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Verification code expired" }, { status: 400 });
         }
 
-        await prisma.user.update({
-            where: { email },
-            data: {
-                isVerified: true,
-                verificationCode: null,
-                verificationExpiry: null,
-            },
+        await db8.orm.public.User.where({ email }).update({
+            isVerified: true,
+            verificationCode: null,
+            verificationExpiry: null,
         });
 
         return NextResponse.json({ message: "Email verified successfully" });

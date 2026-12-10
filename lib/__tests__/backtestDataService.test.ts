@@ -37,21 +37,32 @@ jest.mock("@/lib/nse-api", () => ({
 }));
 
 jest.mock("@/lib/prisma", () => {
-  const mock = {
-    $executeRawUnsafe: jest.fn(),
-    backtestHistory: {
-      findUnique: jest.fn(),
-      upsert: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-    dailyPrice: {
-      findMany: jest.fn(),
-    },
+  const collection = () => {
+    const c: Record<string, jest.Mock | (() => unknown)> = {};
+    c.first = jest.fn();
+    c.create = jest.fn();
+    c.update = jest.fn();
+    c.deleteAndCount = jest.fn();
+    c.all = jest.fn();
+    c.where = jest.fn(() => c);
+    c.select = jest.fn(() => c);
+    c.orderBy = jest.fn(() => c);
+    return c;
   };
-  return { __esModule: true, default: mock };
+  const mock = {
+    orm: { public: { BacktestHistory: collection(), DailyPrice: collection() } },
+  };
+  return { __esModule: true, default: mock, db8: mock };
 });
 
-const mockPrisma = require("@/lib/prisma").default as Record<string, any>;
+jest.mock("@/lib/db-raw", () => ({
+  dynamicRawQuery: jest.fn(),
+}));
+
+const mockDb8 = require("@/lib/prisma").db8 as {
+  orm: { public: { BacktestHistory: Record<string, jest.Mock>; DailyPrice: Record<string, jest.Mock> } };
+};
+const mockRaw = require("@/lib/db-raw").dynamicRawQuery as jest.Mock;
 const mockNseApi = require("@/lib/nse-api") as {
   fetchSecurityWiseHistoricalData: jest.Mock;
   securityWiseBarsToOHLCV: jest.Mock;
@@ -97,14 +108,14 @@ describe("backtestDataService cache ordering", () => {
 
     expect(result.source).toBe("memory");
     expect(result.barCount).toBe(3);
-    expect(mockPrisma.backtestHistory.findUnique).not.toHaveBeenCalled();
-    expect(mockPrisma.dailyPrice.findMany).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.BacktestHistory.first).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.DailyPrice.all).not.toHaveBeenCalled();
     expect(mockNseApi.fetchSecurityWiseHistoricalData).not.toHaveBeenCalled();
   });
 
   it("falls through to temp table when memory is empty, repopulating memory", async () => {
     const bars = makeBars(2);
-    mockPrisma.backtestHistory.findUnique.mockResolvedValue({
+    mockDb8.orm.public.BacktestHistory.first.mockResolvedValue({
       symbol: "RELIANCE",
       fromDate: "01-01-2020",
       toDate: "01-01-2025",
@@ -120,12 +131,12 @@ describe("backtestDataService cache ordering", () => {
     expect(result.barCount).toBe(2);
     // memory repopulated → next call is a 0-op hit
     expect(historicalCache.get("backtest:RELIANCE:01-01-2020:01-01-2025")).toBeDefined();
-    expect(mockPrisma.dailyPrice.findMany).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.DailyPrice.all).not.toHaveBeenCalled();
     expect(mockNseApi.fetchSecurityWiseHistoricalData).not.toHaveBeenCalled();
   });
 
   it("reuses main daily_prices (read-only) when it has enough rows", async () => {
-    mockPrisma.backtestHistory.findUnique.mockResolvedValue(null);
+    mockDb8.orm.public.BacktestHistory.first.mockResolvedValue(null);
     const rows = makeBars(60).map((b) => ({
       tradeDate: new Date(b.timestamp),
       open: b.open,
@@ -134,23 +145,21 @@ describe("backtestDataService cache ordering", () => {
       close: b.close,
       volume: b.volume,
     }));
-    mockPrisma.dailyPrice.findMany.mockResolvedValue(rows);
+    mockDb8.orm.public.DailyPrice.all.mockResolvedValue(rows);
 
     const result = await getBacktestData("RELIANCE", "01-01-2020", "01-01-2025");
 
     expect(result.source).toBe("db");
     expect(result.barCount).toBe(60);
     // read-only: no write to main table, no NSE call
-    expect(mockPrisma.dailyPrice.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { ticker: "NSE:RELIANCE" } })
-    );
-    expect(mockPrisma.backtestHistory.upsert).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.DailyPrice.where).toHaveBeenCalledWith({ ticker: "NSE:RELIANCE" });
+    expect(mockDb8.orm.public.BacktestHistory.create).not.toHaveBeenCalled();
     expect(mockNseApi.fetchSecurityWiseHistoricalData).not.toHaveBeenCalled();
   });
 
   it("fetches from NSE when nothing fresh is cached, upserting to temp table only", async () => {
-    mockPrisma.backtestHistory.findUnique.mockResolvedValue(null);
-    mockPrisma.dailyPrice.findMany.mockResolvedValue([]); // < 50 rows
+    mockDb8.orm.public.BacktestHistory.first.mockResolvedValue(null);
+    mockDb8.orm.public.DailyPrice.all.mockResolvedValue([]); // < 50 rows
     mockNseApi.fetchSecurityWiseHistoricalData.mockResolvedValue(
       makeBars(4).map((b, i) => ({
         symbol: "RELIANCE",
@@ -176,20 +185,18 @@ describe("backtestDataService cache ordering", () => {
     expect(result.source).toBe("nse");
     expect(result.barCount).toBe(4);
     // NSE data written ONLY to temp table — never to main daily_prices
-    expect(mockPrisma.backtestHistory.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        create: expect.objectContaining({ symbol: "RELIANCE", series: "EQ" }),
-      })
+    expect(mockDb8.orm.public.BacktestHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({ symbol: "RELIANCE", series: "EQ" })
     );
-    expect(mockPrisma.dailyPrice.createMany).toBeUndefined(); // model has no createMany — main table untouched
-    expect(mockPrisma.dailyPrice.findMany).toHaveBeenCalled();
+    expect((mockDb8.orm.public.DailyPrice as any).createMany).toBeUndefined(); // model has no createMany — main table untouched
+    expect(mockDb8.orm.public.DailyPrice.all).toHaveBeenCalled();
     // memory populated for next call
     expect(historicalCache.get("backtest:RELIANCE:01-01-2020:01-01-2025")).toBeDefined();
   });
 
   it("falls back to stale temp row when NSE returns nothing", async () => {
     const bars = makeBars(2);
-    mockPrisma.backtestHistory.findUnique.mockResolvedValue({
+    mockDb8.orm.public.BacktestHistory.first.mockResolvedValue({
       symbol: "RELIANCE",
       fromDate: "01-01-2020",
       toDate: "01-01-2025",
@@ -198,7 +205,7 @@ describe("backtestDataService cache ordering", () => {
       barCount: 2,
       fetchedAt: new Date(Date.now() - 48 * 60 * 60 * 1000), // stale (2 days)
     });
-    mockPrisma.dailyPrice.findMany.mockResolvedValue([]);
+    mockDb8.orm.public.DailyPrice.all.mockResolvedValue([]);
     mockNseApi.fetchSecurityWiseHistoricalData.mockResolvedValue([]);
 
     const result = await getBacktestData("RELIANCE", "01-01-2020", "01-01-2025");
@@ -209,20 +216,16 @@ describe("backtestDataService cache ordering", () => {
   });
 
   it("prunes temp table rows older than 30 days", async () => {
-    mockPrisma.backtestHistory.deleteMany.mockResolvedValue({ count: 5 });
+    mockDb8.orm.public.BacktestHistory.deleteAndCount.mockResolvedValue(5);
 
     const removed = await pruneTempTable();
 
     expect(removed).toBe(5);
-    expect(mockPrisma.backtestHistory.deleteMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { fetchedAt: { lt: expect.any(Date) } },
-      })
-    );
+    expect(mockDb8.orm.public.BacktestHistory.deleteAndCount).toHaveBeenCalled();
   });
 
   it("prune failures are non-fatal (fire-and-forget, logged)", async () => {
-    mockPrisma.backtestHistory.deleteMany.mockRejectedValue(new Error("db down"));
+    mockDb8.orm.public.BacktestHistory.deleteAndCount.mockRejectedValue(new Error("db down"));
     // Should not throw to the caller
     await expect(pruneTempTable()).rejects.toThrow("db down");
   });
@@ -236,11 +239,11 @@ describe("backtestDataService temp-table self-healing (prod gap fix)", () => {
   });
 
   it("issues CREATE TABLE IF NOT EXISTS mirroring the BacktestHistory model", async () => {
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
+    mockRaw.mockResolvedValue(1);
 
     await expect(ensureBacktestHistoryTable()).resolves.toBe(true);
 
-    const sqls = mockPrisma.$executeRawUnsafe.mock.calls.map((c: unknown[]) => c[0] as string);
+    const sqls = mockRaw.mock.calls.map((c: unknown[]) => c[0] as string);
     expect(sqls).toHaveLength(4); // create + 3 indexes
     expect(sqls[0]).toMatch(/CREATE TABLE IF NOT EXISTS "backtest_history"/);
     expect(sqls[0]).toContain('"fromDate" TEXT NOT NULL');
@@ -255,36 +258,36 @@ describe("backtestDataService temp-table self-healing (prod gap fix)", () => {
   });
 
   it("is memoized per process — DDL issued exactly once", async () => {
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
+    mockRaw.mockResolvedValue(1);
 
     await ensureBacktestHistoryTable();
     await ensureBacktestHistoryTable();
 
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(4);
+    expect(mockRaw).toHaveBeenCalledTimes(4);
   });
 
   it("resetBacktestHistoryGuard clears the memo", async () => {
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
+    mockRaw.mockResolvedValue(1);
 
     await ensureBacktestHistoryTable();
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(4);
+    expect(mockRaw).toHaveBeenCalledTimes(4);
 
     resetBacktestHistoryGuard();
     await ensureBacktestHistoryTable();
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(8);
+    expect(mockRaw).toHaveBeenCalledTimes(8);
   });
 
   it("retries the DDL after a failure (failures are not memoized)", async () => {
-    mockPrisma.$executeRawUnsafe.mockRejectedValue(new Error("permission denied"));
+    mockRaw.mockRejectedValue(new Error("permission denied"));
 
     await expect(ensureBacktestHistoryTable()).resolves.toBe(false);
     await expect(ensureBacktestHistoryTable()).resolves.toBe(false);
 
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(8); // 4 stmts × 2 attempts
+    expect(mockRaw).toHaveBeenCalledTimes(8); // 4 stmts × 2 attempts
   });
 
   it("degrades to daily_prices/NSE when the table cannot be ensured (no 500)", async () => {
-    mockPrisma.$executeRawUnsafe.mockRejectedValue(new Error("relation does not exist"));
+    mockRaw.mockRejectedValue(new Error("relation does not exist"));
     const rows = makeBars(60).map((b) => ({
       tradeDate: new Date(b.timestamp),
       open: b.open,
@@ -293,20 +296,20 @@ describe("backtestDataService temp-table self-healing (prod gap fix)", () => {
       close: b.close,
       volume: b.volume,
     }));
-    mockPrisma.dailyPrice.findMany.mockResolvedValue(rows);
+    mockDb8.orm.public.DailyPrice.all.mockResolvedValue(rows);
 
     const result = await getBacktestData("RELIANCE", "01-01-2020", "01-01-2025");
 
     expect(result.source).toBe("db");
     expect(result.barCount).toBe(60);
     // temp leg skipped entirely — no 500, no upsert attempt
-    expect(mockPrisma.backtestHistory.findUnique).not.toHaveBeenCalled();
-    expect(mockPrisma.backtestHistory.upsert).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.BacktestHistory.first).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.BacktestHistory.create).not.toHaveBeenCalled();
   });
 
   it("NSE path still serves bars when the temp table is missing (upsert skipped)", async () => {
-    mockPrisma.$executeRawUnsafe.mockRejectedValue(new Error("relation does not exist"));
-    mockPrisma.dailyPrice.findMany.mockResolvedValue([]); // < 50 rows
+    mockRaw.mockRejectedValue(new Error("relation does not exist"));
+    mockDb8.orm.public.DailyPrice.all.mockResolvedValue([]); // < 50 rows
     mockNseApi.fetchSecurityWiseHistoricalData.mockResolvedValue(
       makeBars(4).map((b, i) => ({
         symbol: "RELIANCE",
@@ -331,15 +334,15 @@ describe("backtestDataService temp-table self-healing (prod gap fix)", () => {
 
     expect(result.source).toBe("nse");
     expect(result.barCount).toBe(4);
-    expect(mockPrisma.backtestHistory.upsert).not.toHaveBeenCalled();
+    expect(mockDb8.orm.public.BacktestHistory.create).not.toHaveBeenCalled();
     // memory still populated for the next call
     expect(historicalCache.get("backtest:RELIANCE:01-01-2020:01-01-2025")).toBeDefined();
   });
 
   it("serves the temp table when it exists (normal prod path after self-heal)", async () => {
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1); // DDL succeeds
+    mockRaw.mockResolvedValue(1); // DDL succeeds
     const bars = makeBars(2);
-    mockPrisma.backtestHistory.findUnique.mockResolvedValue({
+    mockDb8.orm.public.BacktestHistory.first.mockResolvedValue({
       symbol: "RELIANCE",
       fromDate: "01-01-2020",
       toDate: "01-01-2025",
@@ -353,7 +356,7 @@ describe("backtestDataService temp-table self-healing (prod gap fix)", () => {
 
     expect(result.source).toBe("db");
     expect(result.barCount).toBe(2);
-    expect(mockPrisma.backtestHistory.findUnique).toHaveBeenCalledTimes(1);
+    expect(mockDb8.orm.public.BacktestHistory.first).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -79,6 +79,7 @@ npm run test -- --listTests
 ```
 
 ### Post-Review
+**Post-diff reconciliation (`change-impact`):** reconcile the actual `git diff` + verification evidence with any declared pre-change impact plan; flag scope drift, unauthorized excess, unsynchronized docs (CONTEXT/ADR/CONTRACT/TESTS/REGRESSION/MAP/STATUS/LOG), leftover temp/compatibility/unfinished migration, remaining risk; evidence over assertion.
 Output a structured review:
 
 ```markdown
@@ -103,6 +104,11 @@ Output a structured review:
 ### Suggestions (Nice to Have)
 1. **Component.tsx:88** - Readability: Complex ternary, use helper function
 ```
+
+## Skills
+
+- **Canonical**: `ecc-conventions` (`.agents/skills/ecc-conventions/SKILL.md`) for repo conventions, validation/security/error handling, no test weakening.
+- **Related**: `bug-finder`, `playwright-debug`, `docs-workflow`, `api-design`, `backend-patterns`, `change-impact`.
 
 ## Tools
 

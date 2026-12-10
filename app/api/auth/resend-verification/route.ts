@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
@@ -10,9 +10,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Email is required" }, { status: 400 });
         }
 
-        const user = await prisma.user.findUnique({
-            where: { email },
-        });
+        const user = await db8.orm.public.User.first({ email });
 
         if (!user) {
             return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -30,13 +28,10 @@ export async function POST(req: Request) {
         const verificationCode = crypto.randomInt(100000, 999999).toString();
         const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-        await prisma.user.update({
-            where: { email },
-            data: {
-                verificationCode,
-                verificationExpiry,
-                verificationResendCount: { increment: 1 },
-            },
+        await db8.orm.public.User.where({ email }).update({
+            verificationCode,
+            verificationExpiry,
+            verificationResendCount: user.verificationResendCount + 1,
         });
 
         // Mock Email Sending

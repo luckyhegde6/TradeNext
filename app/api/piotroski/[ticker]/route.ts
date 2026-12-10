@@ -12,17 +12,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ ticker: 
 
   try {
     // latest snapshot
-    const latest = await prisma.fundamental.findFirst({
-      where: { ticker },
-      orderBy: { asOf: 'desc' }
-    });
+    const latest = await prisma.orm.public.Fundamental
+      .where({ ticker })
+      .orderBy((f) => f.asOf.desc())
+      .first();
     if (!latest) return NextResponse.json({ error: 'no fundamentals' }, { status: 404 });
 
     // prior year (closest earlier snapshot, prefer same period_type and asOf ~ 1 year earlier)
-    const prior = await prisma.fundamental.findFirst({
-      where: { ticker, asOf: { lt: latest.asOf } },
-      orderBy: { asOf: 'desc' }
-    });
+    const prior = await prisma.orm.public.Fundamental
+      .where({ ticker })
+      .where((f) => f.asOf.lt(latest.asOf))
+      .orderBy((f) => f.asOf.desc())
+      .first();
 
     // helper to safely read numeric values
     const val = (x: unknown) => (x === null || x === undefined) ? null : Number(x);

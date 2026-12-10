@@ -29,15 +29,11 @@ jest.mock("@/lib/cache", () => ({
   },
 }));
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    marketCache: {
-      findUnique: jest.fn(),
-      upsert: jest.fn(),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const marketCache = { first: jest.fn(), create: jest.fn() };
+  const db8 = { orm: { public: { MarketCache: marketCache } } };
+  return { __esModule: true, default: db8, db8 };
+});
 
 jest.mock("@/lib/nse-client", () => ({
   __esModule: true,
@@ -58,11 +54,9 @@ import {
 
 const { nseFetch } = require("@/lib/nse-client") as { nseFetch: jest.Mock };
 
-const prisma = require("@/lib/prisma").default as {
-  marketCache: {
-    findUnique: jest.Mock;
-    upsert: jest.Mock;
-  };
+const prisma = require("@/lib/prisma").db8.orm.public.MarketCache as {
+  first: jest.Mock;
+  create: jest.Mock;
 };
 
 const nseIpoRow = {
@@ -93,8 +87,8 @@ describe("getUpcomingIpoIssues", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     nseFetch.mockResolvedValue([nseIpoRow, nseIpoRow2]);
-    prisma.marketCache.findUnique.mockResolvedValue(null);
-    prisma.marketCache.upsert.mockResolvedValue({});
+    prisma.first.mockResolvedValue(null);
+    prisma.create.mockResolvedValue({});
   });
 
   it("fetches from NSE, filters valid rows and syncs the DB", async () => {
@@ -109,8 +103,8 @@ describe("getUpcomingIpoIssues", () => {
       source: "api",
       changed: true,
     });
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const { create } = prisma.marketCache.upsert.mock.calls[0][0];
+    expect(prisma.create).toHaveBeenCalledTimes(1);
+    const create = prisma.create.mock.calls[0][0];
     expect(create.cacheKey).toBe("nse_upcoming_ipo_issues");
     expect(create.dataType).toBe("ipo_upcoming");
     expect(create.recordCount).toBe(2);
@@ -140,14 +134,14 @@ describe("getUpcomingIpoIssues", () => {
 
     const res = await getUpcomingIpoIssues();
     expect(res.data).toEqual([]);
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const { create } = prisma.marketCache.upsert.mock.calls[0][0];
+    expect(prisma.create).toHaveBeenCalledTimes(1);
+    const create = prisma.create.mock.calls[0][0];
     expect(create.recordCount).toBe(0);
   });
 
   it("API failure with a persisted DB row falls back to the DB", async () => {
     nseFetch.mockRejectedValue(new Error("NSE down"));
-    prisma.marketCache.findUnique.mockResolvedValue({
+    prisma.first.mockResolvedValue({
       cacheKey: "nse_upcoming_ipo_issues",
       data: [nseIpoRow],
       lastSyncedAt: new Date("2026-08-11T10:00:00.000Z"),
@@ -207,8 +201,8 @@ describe("getIpoIssueDetail", () => {
         ],
       },
     });
-    prisma.marketCache.findUnique.mockResolvedValue(null);
-    prisma.marketCache.upsert.mockResolvedValue({});
+    prisma.first.mockResolvedValue(null);
+    prisma.create.mockResolvedValue({});
   });
 
   it("fetches per-symbol detail, parses bid lot + price band, syncs DB", async () => {
@@ -226,8 +220,8 @@ describe("getIpoIssueDetail", () => {
       priceRange: "Rs. 92 to Rs. 97 per Equity Share",
     });
 
-    expect(prisma.marketCache.upsert).toHaveBeenCalledTimes(1);
-    const { create } = prisma.marketCache.upsert.mock.calls[0][0];
+    expect(prisma.create).toHaveBeenCalledTimes(1);
+    const create = prisma.create.mock.calls[0][0];
     expect(create.cacheKey).toBe("nse_ipo_detail_SHIPROCKET");
     expect(create.dataType).toBe("ipo_detail");
   });
@@ -251,7 +245,7 @@ describe("getIpoIssueDetail", () => {
       issuePeriod: "12 Aug 2026 - 14 Aug 2026",
       registrar: "KFin Technologies",
     };
-    prisma.marketCache.findUnique.mockResolvedValue({
+    prisma.first.mockResolvedValue({
       cacheKey: "nse_ipo_detail_SHIPROCKET",
       data: persisted,
       lastSyncedAt: new Date("2026-08-11T10:00:00.000Z"),
@@ -270,8 +264,8 @@ describe("getIpoIssueDetail", () => {
 describe("getUpcomingIpoIssues — scrip-list enrichment", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.marketCache.findUnique.mockResolvedValue(null);
-    prisma.marketCache.upsert.mockResolvedValue({});
+    prisma.first.mockResolvedValue(null);
+    prisma.create.mockResolvedValue({});
   });
 
   it("tags a listed symbol (present in the scrip constant) as listed: true", async () => {

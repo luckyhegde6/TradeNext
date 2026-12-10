@@ -40,17 +40,20 @@ jest.mock("@/lib/services/ai/config", () => ({
   }),
 }));
 
-jest.mock("@/lib/prisma", () => ({
-  __esModule: true,
-  default: {
-    intelligenceCache: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      upsert: jest.fn().mockResolvedValue({}),
-      delete: jest.fn().mockResolvedValue({}),
-      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
-    },
-  },
-}));
+jest.mock("@/lib/prisma", () => {
+  const first = jest.fn().mockResolvedValue(null);
+  const create = jest.fn().mockResolvedValue({});
+  const update = jest.fn().mockResolvedValue({});
+  const deleteRow = jest.fn().mockResolvedValue({});
+  const aggregate = jest.fn().mockResolvedValue({ n: 0 });
+  const all = jest.fn().mockResolvedValue([]);
+  const where: jest.Mock = jest.fn();
+  where.mockReturnValue({ update, delete: deleteRow, aggregate, all });
+  return {
+    __esModule: true,
+    db8: { orm: { public: { IntelligenceCache: { first, create, where, aggregate } } } },
+  };
+});
 
 const mockDirectPrompt = jest.mocked(directPrompt);
 

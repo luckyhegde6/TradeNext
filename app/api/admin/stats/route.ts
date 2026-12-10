@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import { logHttpRequest } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -26,6 +27,7 @@ export async function GET(req: Request) {
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
         // Parallelize independent queries for better performance
+        const toCount = (p: Promise<{ n: number }>) => p.then((r) => r.n).catch(() => 0);
         const [
             totalUsers,
             adminUsers,
@@ -34,12 +36,12 @@ export async function GET(req: Request) {
             totalPortfolios,
             portfoliosWithTransactions
         ] = await Promise.all([
-            prisma.user.count().catch(() => 0),
-            prisma.user.count({ where: { role: 'admin' } }).catch(() => 0),
-            prisma.user.count({ where: { role: 'user' } }).catch(() => 0),
-            prisma.user.count({ where: { createdAt: { gte: thirtyDaysAgo } } }).catch(() => 0),
-            prisma.portfolio.count().catch(() => 0),
-            prisma.portfolio.count({ where: { transactions: { some: {} } } }).catch(() => 0)
+            toCount(prisma.orm.public.User.aggregate((a) => ({ n: a.count() }))),
+            toCount(prisma.orm.public.User.where({ role: 'admin' }).aggregate((a) => ({ n: a.count() }))),
+            toCount(prisma.orm.public.User.where({ role: 'user' }).aggregate((a) => ({ n: a.count() }))),
+            toCount(prisma.orm.public.User.where((u) => u.createdAt.gte(thirtyDaysAgo)).aggregate((a) => ({ n: a.count() }))),
+            toCount(prisma.orm.public.Portfolio.aggregate((a) => ({ n: a.count() }))),
+            toCount(prisma.orm.public.Portfolio.where((p) => p.transactions.some()).aggregate((a) => ({ n: a.count() })))
         ]);
 
         // DB health check
@@ -48,13 +50,13 @@ export async function GET(req: Request) {
 
         try {
             const dbStartTime = Date.now();
-            await prisma.$queryRaw`SELECT 1`;
+            await dynamicRawQuery("SELECT 1");
             dbResponseTime = Date.now() - dbStartTime;
 
             // Get database connection info
-            const dbInfo = await prisma.$queryRaw<{ version: string }[]>`
+            const dbInfo = await dynamicRawQuery<{ version: string }>(`
                 SELECT version() as version
-            `;
+            `);
             dbVersion = dbInfo[0]?.version || 'Unknown';
         } catch (dbError) {
             console.warn('Database health check failed:', dbError);
@@ -96,18 +98,22 @@ export async function GET(req: Request) {
 
         try {
             // Check for running/pending tasks
-            const runningTasks = await prisma.workerTask.count({
-                where: { status: { in: ['pending', 'running'] } }
-            }).catch(() => 0);
+            const runningTasks = await prisma.orm.public.WorkerTask
+                .where((t) => t.status.in(['pending', 'running']))
+                .aggregate((a) => ({ n: a.count() }))
+                .then((r) => r.n)
+                .catch(() => 0);
 
             if (runningTasks > 0) {
                 workersStatus = 'active';
             }
 
             // Check for active cron jobs
-            const activeCronJobs = await prisma.cronJob.count({
-                where: { isActive: true }
-            }).catch(() => 0);
+            const activeCronJobs = await prisma.orm.public.CronJob
+                .where({ isActive: true })
+                .aggregate((a) => ({ n: a.count() }))
+                .then((r) => r.n)
+                .catch(() => 0);
 
             if (activeCronJobs > 0) {
                 cronStatus = 'active';

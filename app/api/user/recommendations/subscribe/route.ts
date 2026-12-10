@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import { recordTelegramEvent } from "@/lib/services/unifiedEventService";
 import logger from "@/lib/logger";
 
@@ -23,11 +23,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: "chatId required" }, { status: 400 });
       }
 
-      const subscription = await prisma.recommendationAlertSubscription.upsert({
-        where: { userId },
-        update: { chatId, notifyOn: notifyOn || "all", isActive: true },
-        create: { userId, chatId, notifyOn: notifyOn || "all" },
-      });
+      const existing = await db8.orm.public.RecommendationAlertSubscription.first({ userId });
+      const subscription = existing
+        ? await db8.orm.public.RecommendationAlertSubscription
+            .where({ id: existing.id })
+            .update({ chatId, notifyOn: notifyOn || "all", isActive: true })
+        : await db8.orm.public.RecommendationAlertSubscription
+            .create({ userId, chatId, notifyOn: notifyOn || "all" });
 
       await recordTelegramEvent("recommendation_subscribe", "User subscribed to recommendations", userId, { chatId, notifyOn });
 
@@ -35,10 +37,9 @@ export async function POST(request: Request) {
     }
 
     if (action === "unsubscribe") {
-      await prisma.recommendationAlertSubscription.updateMany({
-        where: { userId },
-        data: { isActive: false },
-      });
+      await db8.orm.public.RecommendationAlertSubscription
+        .where({ userId })
+        .updateAll({ isActive: false });
 
       await recordTelegramEvent("recommendation_unsubscribe", "User unsubscribed from recommendations", userId);
 
@@ -61,9 +62,7 @@ export async function GET() {
     }
 
     const userId = Number(session.user.id);
-    const subscription = await prisma.recommendationAlertSubscription.findUnique({
-      where: { userId },
-    });
+    const subscription = await db8.orm.public.RecommendationAlertSubscription.first({ userId });
 
     return NextResponse.json({
       success: true,

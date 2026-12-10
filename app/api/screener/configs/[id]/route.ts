@@ -26,7 +26,7 @@ export async function PUT(
     const body = await request.json();
 
     // Verify ownership
-    const existing = await prisma.scanConfig.findUnique({ where: { id } });
+    const existing = await prisma.orm.public.ScanConfig.first({ id });
     if (!existing) {
       return NextResponse.json({ error: "Config not found" }, { status: 404 });
     }
@@ -42,17 +42,16 @@ export async function PUT(
       }
     }
 
-    const updated = await prisma.scanConfig.update({
-      where: { id },
-      data: {
+    const updated = await prisma.orm.public.ScanConfig
+      .where({ id })
+      .update({
         name: body.name ?? undefined,
         description: body.description ?? undefined,
         filters: body.filterGroup ?? undefined,
         columns: body.columns ?? undefined,
         schedule: body.schedule ?? undefined,
         isPublic: body.isPublic ?? undefined,
-      },
-    });
+      });
 
     logger.info({ msg: "Scan config updated", id, userId: session.user.id });
 
@@ -75,7 +74,7 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    const existing = await prisma.scanConfig.findUnique({ where: { id } });
+    const existing = await prisma.orm.public.ScanConfig.first({ id });
     if (!existing) {
       return NextResponse.json({ error: "Config not found" }, { status: 404 });
     }
@@ -83,7 +82,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    await prisma.scanConfig.delete({ where: { id } });
+    await prisma.orm.public.ScanConfig.where({ id }).delete();
 
     logger.info({ msg: "Scan config deleted", id, userId: session.user.id });
 

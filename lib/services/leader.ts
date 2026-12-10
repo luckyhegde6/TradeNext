@@ -19,9 +19,9 @@
 // so cron/work don't halt entirely — and re-elect on DB recovery.
 
 import os from "os";
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
-import { isDbUnavailableError } from "@/lib/db-utils";
+import { isBenignUniqueConflict, isDbUnavailableError } from "@/lib/db-utils";
 
 export type LeaderRole = "cron-daemon" | "worker" | "sqlite-sync";
 
@@ -56,11 +56,6 @@ interface LeaderRow {
   workerName: string | null;
   lastHeartbeat: Date;
 }
-
-const staleFilter = (role: LeaderRole) => ({
-  workerId: leaderWorkerId(role),
-  lastHeartbeat: { lt: new Date(Date.now() - LEADER_STALENESS_MS) },
-});
 
 function toRow(role: LeaderRole, status: string): {
   workerId: string;
@@ -104,11 +99,13 @@ export async function acquireLeaderLock(
   let createPath = false;
   try {
     // 1) Claim an expired lock if one exists.
-    const claimed = await prisma.workerStatus.updateMany({
-      where: staleFilter(role),
-      data: toRow(role, "leader"),
-    });
-    if (claimed.count > 0) {
+    const ws8 = db8.orm.public.WorkerStatus;
+    const staleBefore = new Date(Date.now() - LEADER_STALENESS_MS);
+    const claimed = await ws8
+      .where({ workerId })
+      .where((w) => w.lastHeartbeat.lt(staleBefore))
+      .updateAndCount(toRow(role, "leader"));
+    if (claimed > 0) {
       logger.info({ msg: "Leader lock acquired (stale claimed)", role, workerId, self: LEADER_SELF });
       return true;
     }
@@ -116,11 +113,11 @@ export async function acquireLeaderLock(
     // 2) No stale row — upsert to own it (fail on unique conflict = someone else leads).
     createPath = true;
     try {
-      await prisma.workerStatus.create({ data: toRow(role, "leader") });
+      await ws8.create(toRow(role, "leader"));
       logger.info({ msg: "Leader lock acquired (created)", role, workerId, self: LEADER_SELF });
       return true;
     } catch (createErr) {
-      if (isUniqueConflict(createErr)) {
+      if (isBenignUniqueConflict(createErr)) {
         logger.info({ msg: "Leader lock held by another instance — standing by", role, workerId });
         return false;
       }
@@ -174,11 +171,11 @@ export async function renewLeaderLock(
 ): Promise<boolean> {
   const workerId = leaderWorkerId(role);
   try {
-    const updated = await prisma.workerStatus.updateMany({
-      where: { workerId, workerName: LEADER_SELF },
-      data: toRow(role, "leader"),
-    });
-    return updated.count > 0;
+    const ws8 = db8.orm.public.WorkerStatus;
+    const updated = await ws8
+      .where({ workerId, workerName: LEADER_SELF })
+      .updateAndCount(toRow(role, "leader"));
+    return updated > 0;
   } catch (error) {
     if (isDbUnavailableError(error)) {
       // A serverless runner cannot prove shared ownership while PostgreSQL is
@@ -238,9 +235,8 @@ export function startLeaderHeartbeat(
 export async function releaseLeaderLock(role: LeaderRole): Promise<void> {
   const workerId = leaderWorkerId(role);
   try {
-    await prisma.workerStatus.deleteMany({
-      where: { workerId, workerName: LEADER_SELF },
-    });
+    const ws8 = db8.orm.public.WorkerStatus;
+    await ws8.where({ workerId, workerName: LEADER_SELF }).deleteAndCount();
     logger.info({ msg: "Leader lock released", role, workerId, self: LEADER_SELF });
   } catch (error) {
     if (!isDbUnavailableError(error)) {
@@ -257,18 +253,22 @@ export async function releaseLeaderLock(role: LeaderRole): Promise<void> {
 /**
  * Is this process currently the leader for `role`? Reads the row; true if it
  * exists AND belongs to us. Used by the SQLite sync gate and helpers.
+ *
+ * C (durability hardening): on a DB-unavailable error, default `failOpen:true`
+ * preserves the existing local-leader degrade for persistent-Node callers, but
+ * `failOpen:false` (used on the worker/cron path) returns NOT-leader so a
+ * serverless instance can never act as leader when it cannot prove shared
+ * ownership. Single-execution is still enforced by the atomic WorkerTask claim.
  */
-export async function isLeader(role: LeaderRole): Promise<boolean> {
+export async function isLeader(role: LeaderRole, options: { failOpen?: boolean } = {}): Promise<boolean> {
   const workerId = leaderWorkerId(role);
   try {
-    const row = await prisma.workerStatus.findUnique({
-      where: { workerId },
-    });
+    const row = await db8.orm.public.WorkerStatus.first({ workerId });
     return row?.workerName === LEADER_SELF;
   } catch (error) {
     if (isDbUnavailableError(error)) {
-      // DB down — we degraded to local leader, so treat ourselves as leader.
-      return true;
+      // DB down — fail-open degrades to local leader; fail-closed does not.
+      return options.failOpen !== false;
     }
     return false;
   }
@@ -278,7 +278,7 @@ export async function isLeader(role: LeaderRole): Promise<boolean> {
 export async function getLeaderInfo(role: LeaderRole): Promise<LeaderRow | null> {
   const workerId = leaderWorkerId(role);
   try {
-    return await prisma.workerStatus.findUnique({ where: { workerId } });
+    return await db8.orm.public.WorkerStatus.first({ workerId });
   } catch {
     return null;
   }
@@ -359,12 +359,16 @@ function newWatchStatus(role: LeaderRole): LeaderWatchStatus {
  *
  * Returns a stop() that clears the probe timer AND stops the heartbeat.
  */
-export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers = {}): () => void {
+export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers = {}, options: { failOpen?: boolean } = {}): () => void {
   const status = (getLeaderWatchStatuses()[role] ??= newWatchStatus(role));
   let phase: "standby" | "leader" = "standby";
   let stopped = false;
   let probeTimer: NodeJS.Timeout | null = null;
   let heartbeatStop: (() => void) | null = null;
+  // C (durability hardening): default fail-open is preserved for existing
+  // callers; worker/cron pass failOpen:false so DB-down never promotes this
+  // instance to leader (no duplicate execution on ephemeral serverless).
+  const failOpen = options.failOpen !== false;
 
   const syncStatus = () => {
     status.phase = phase;
@@ -415,7 +419,7 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
     status.claimAttempts += 1;
     let acquired = false;
     try {
-      acquired = await acquireLeaderLock(role);
+      acquired = await acquireLeaderLock(role, { failOpen });
     } catch (error) {
       logger.error({
         msg: "watchLeaderRole claim failed — staying standby",
@@ -449,7 +453,7 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
       self: LEADER_SELF,
     });
     handlers.onAcquired?.(role);
-    heartbeatStop = startLeaderHeartbeat(role, onLost);
+    heartbeatStop = startLeaderHeartbeat(role, onLost, { failOpen });
   };
 
   // Kick off the loop immediately (same timing as the old boot-time acquire).
@@ -467,14 +471,4 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
     }
     syncStatus();
   };
-}
-
-// Prisma unique-violation guard (code P2002).
-function isUniqueConflict(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "P2002"
-  );
 }

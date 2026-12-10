@@ -33,15 +33,15 @@ export async function GET() {
 
     const status = getCronDaemonStatus();
     const [heartbeat, leaderRow] = await Promise.all([
-      prisma.workerStatus
-        .findUnique({ where: { workerId: DAEMON_ID } })
+      prisma.orm.public.WorkerStatus
+        .first({ workerId: DAEMON_ID })
         .catch(() => null),
       // v3.37.0 (issue #119 Fix 5): the in-process daemon ALSO refreshes the
       // shared leader-cron-daemon row (watchLeaderRole heartbeats it every
       // LEADER_HEARTBEAT_MS), so even in a split module graph the leader row
       // proves the scheduler is alive on SOME instance of this server.
-      prisma.workerStatus
-        .findUnique({ where: { workerId: leaderWorkerId("cron-daemon") } })
+      prisma.orm.public.WorkerStatus
+        .first({ workerId: leaderWorkerId("cron-daemon") })
         .catch(() => null),
     ]);
     const lastHeartbeatAt =

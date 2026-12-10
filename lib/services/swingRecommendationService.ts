@@ -28,6 +28,7 @@
 
 import { randomUUID } from "crypto";
 import { getSqliteFallback, getSqlitePriceRange } from "@/lib/sqlite";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { staticCache } from "@/lib/cache";
 import { createAuditLog } from "@/lib/audit";
@@ -67,6 +68,86 @@ const SWING_FEED_CACHE_TTL = 30 * 60; // analyze=false screener-only feed — ch
 // refresh supersede + job creation), so stale targets can never show while a
 // newer feed is analyzing.
 const SWING_DONE_CACHE_TTL = 24 * 60 * 60;
+
+// ─── Auto-generation (user request 2026-12-07) ────────────────────────────
+// The tab used to be manual-refresh-only. One run per trading day is now
+// generated automatically after the market close + EOD price sync window.
+export const SWING_AUTO_HOUR_IST = 16;
+const SWING_AUTO_RETRY_MS = 30 * 60 * 1000;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+let swingAutoInFlight = false;
+let swingAutoLastAttempt = 0;
+
+/**
+ * Pure gate for automatic swing generation: trading day, after the IST window,
+ * and no job created yet today (a pending/done/failed job all count as "ran",
+ * so a failing run cannot hammer the screener every daemon tick).
+ */
+export function isSwingAutoDue(
+  now: Date,
+  latestJobCreatedAt: Date | null,
+): { due: boolean; reason: "due" | "weekend" | "before-window" | "already-ran-today" } {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const day = ist.getUTCDay();
+  if (day === 0 || day === 6) return { due: false, reason: "weekend" };
+  if (ist.getUTCHours() < SWING_AUTO_HOUR_IST) return { due: false, reason: "before-window" };
+  if (latestJobCreatedAt) {
+    const latest = new Date(latestJobCreatedAt.getTime() + IST_OFFSET_MS);
+    const sameDay =
+      latest.getUTCFullYear() === ist.getUTCFullYear() &&
+      latest.getUTCMonth() === ist.getUTCMonth() &&
+      latest.getUTCDate() === ist.getUTCDate();
+    if (sameDay) return { due: false, reason: "already-ran-today" };
+  }
+  return { due: true, reason: "due" };
+}
+
+/**
+ * Generate one swing run for today when the gate allows it. Called by the
+ * in-process cron daemon tick; never throws (the caller logs the outcome).
+ */
+export async function autoGenerateSwingAnalysis(
+  now: Date = new Date(),
+): Promise<{ started: boolean; reason: string }> {
+  if (swingAutoInFlight) return { started: false, reason: "in-flight" };
+  if (Date.now() - swingAutoLastAttempt < SWING_AUTO_RETRY_MS) {
+    return { started: false, reason: "backoff" };
+  }
+
+  let latestCreatedAt: Date | null = null;
+  try {
+    const sqlite = getSqliteFallback();
+    const latest = sqlite?.getSwingAnalysisJobs({ limit: 1, order: "desc" })?.[0];
+    if (latest?.createdAt) {
+      latestCreatedAt = new Date(String(latest.createdAt));
+    } else {
+      const { db8 } = await import("@/lib/prisma");
+      const row = await db8.orm.public.SwingAnalysisJob.orderBy((r) => r.createdAt.desc()).first();
+      latestCreatedAt = row?.createdAt ?? null;
+    }
+  } catch (error) {
+    // Fail-open: an unreadable latest job must not block generation forever.
+    logger.warn({
+      msg: "Swing auto-generation: latest job lookup failed",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  if (latestCreatedAt && Number.isNaN(latestCreatedAt.getTime())) latestCreatedAt = null;
+
+  const gate = isSwingAutoDue(now, latestCreatedAt);
+  if (!gate.due) return { started: false, reason: gate.reason };
+
+  swingAutoLastAttempt = Date.now();
+  swingAutoInFlight = true;
+  try {
+    logger.info({ msg: "Swing auto-generation starting", reason: gate.reason });
+    await getSwingRecommendations({ forceRefresh: true, analyze: true });
+    return { started: true, reason: gate.reason };
+  } finally {
+    swingAutoInFlight = false;
+  }
+}
 
 /**
  * Extra (non-swing-category) templates that belong in the swing feed — e.g. the
@@ -603,18 +684,19 @@ async function fetchRecentCloses(
 
   const bySymbol = new Map<string, number[]>();
   try {
-    const prisma = (await import("@/lib/prisma")).default;
-    const rows = await prisma.$queryRaw<{ ticker: string; close: number }[]>`
-      SELECT ticker, close::float8 AS close
+    const prisma = (await import("@/lib/prisma")).db8;
+    const rows = await dynamicRawQuery<{ ticker: string; close: number }>(
+      `SELECT ticker, close::float8 AS close
       FROM (
         SELECT ticker, close, "tradeDate",
                ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY "tradeDate" DESC) AS rn
         FROM daily_prices
-        WHERE ticker = ANY(${symbols.map((s) => s.toUpperCase())}::text[])
+        WHERE ticker = ANY($1::text[])
       ) t
       WHERE t.rn <= 25
-      ORDER BY t.ticker, t."tradeDate" ASC
-    `;
+      ORDER BY t.ticker, t."tradeDate" ASC`,
+      [symbols.map((s) => s.toUpperCase())],
+    );
 
     for (const row of rows) {
       const list = bySymbol.get(row.ticker) ?? [];
@@ -1456,10 +1538,10 @@ export async function getSwingRecommendations(
     if (!forceRefresh && jobs.length === 0) {
       let prismaRow: Record<string, unknown> | null = null;
       try {
-        const prisma = (await import("@/lib/prisma")).default;
-        prismaRow = (await prisma.swingAnalysisJob.findFirst({
-          orderBy: { createdAt: "desc" },
-        })) as Record<string, unknown> | null;
+        const prisma = (await import("@/lib/prisma")).db8;
+        prismaRow = (await prisma.orm.public.SwingAnalysisJob
+          .orderBy((r) => r.createdAt.desc())
+          .first()) as Record<string, unknown> | null;
       } catch (e) {
         logger.warn({
           msg: "Swing Prisma fallback lookup failed — proceeding with fresh run",

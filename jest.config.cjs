@@ -13,8 +13,13 @@ const customJestConfig = {
     '^@/(.*)$': '<rootDir>/$1',
     // Mock @openrouter/agent ESM-only package to avoid SyntaxError
     '^@openrouter/agent$': '<rootDir>/__mocks__/@openrouter/agent.js',
+    // Prisma 8 runtime is ESM-only; Jest here runs CJS.
+    '^@prisma/orm-postgres/runtime$': '<rootDir>/__mocks__/@prisma/orm-postgres/runtime.js',
+    '^@prisma/orm-postgres/static$': '<rootDir>/__mocks__/@prisma/orm-postgres/static.js',
+    '^@prisma/orm-postgres/relational-core/expression$': '<rootDir>/__mocks__/@prisma/orm-postgres/expression.js',
   },
   testEnvironment: 'jest-environment-jsdom',
+  modulePathIgnorePatterns: ['<rootDir>/.netlify/', '<rootDir>/.next/standalone/'],
   collectCoverageFrom: [
     'app/**/*.{js,jsx,ts,tsx}',
     'lib/**/*.{js,jsx,ts,tsx}',
@@ -30,7 +35,7 @@ const customJestConfig = {
     '<rootDir>/components/**/*.{test,spec}.{js,jsx,ts,tsx}',
   ],
   transformIgnorePatterns: [
-    '/node_modules/(?!(@testing-library|@babel|@openrouter)/)',
+    '/node_modules/(?!(@testing-library|@babel|@openrouter|@prisma)/)',
   ],
   moduleDirectories: ['node_modules', '<rootDir>'],
 }

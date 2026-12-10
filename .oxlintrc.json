@@ -1,0 +1,52 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true
+  },
+  "ignorePatterns": [
+    ".next/**",
+    ".netlify/**",
+    ".context/**",
+    "coverage/**",
+    "e2e-screenshots/**",
+    "logs/**",
+    "playwright-report/**",
+    "test-results/**",
+    "worker_logs/**",
+    "node_modules/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "no-console": "off",
+        "react/display-name": "off",
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "off",
+        "react/static-components": "error",
+        "react/use-memo": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/incompatible-library": "warn",
+        "react/immutability": "warn",
+        "react/globals": "error",
+        "react/refs": "error",
+        "react/set-state-in-effect": "warn",
+        "react/error-boundaries": "error",
+        "react/purity": "warn",
+        "react/set-state-in-render": "error",
+        "react/unsupported-syntax": "warn",
+        "typescript/no-explicit-any": "off"
+      },
+      "plugins": [
+        "react",
+        "typescript"
+      ]
+    }
+  ]
+}

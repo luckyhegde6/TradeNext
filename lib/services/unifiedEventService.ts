@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 export type EventType = 'telegram' | 'ai_agent' | 'screener' | 'system_health' | 'audit';
@@ -30,17 +30,15 @@ export interface EventRecord {
 
 export async function recordEvent(input: CreateEventInput): Promise<string> {
   try {
-    const event = await prisma.unifiedEvent.create({
-      data: {
-        eventType: input.eventType,
-        eventSubtype: input.eventSubtype,
-        source: input.source,
-        userId: input.userId ?? null,
-        symbol: input.symbol ?? null,
-        severity: input.severity || 'info',
-        message: input.message,
-        metadata: (input.metadata || {}) as unknown as Record<string, string>,
-      },
+    const event = await db8.orm.public.UnifiedEvent.create({
+      eventType: input.eventType,
+      eventSubtype: input.eventSubtype,
+      source: input.source,
+      userId: input.userId ?? null,
+      symbol: input.symbol ?? null,
+      severity: input.severity || 'info',
+      message: input.message,
+      metadata: (input.metadata || {}) as unknown as Record<string, string>,
     });
     return event.id;
   } catch (error) {
@@ -61,29 +59,25 @@ export async function queryEvents(options: {
   offset?: number;
 } = {}): Promise<{ events: EventRecord[]; total: number }> {
   try {
-    const where: Record<string, unknown> = {};
-    if (options.eventType) where.eventType = options.eventType;
-    if (options.eventSubtype) where.eventSubtype = options.eventSubtype;
-    if (options.source) where.source = options.source;
-    if (options.userId !== undefined) where.userId = options.userId;
-    if (options.severity) where.severity = options.severity;
-    if (options.startDate || options.endDate) {
-      where.createdAt = {};
-      if (options.startDate) (where.createdAt as Record<string, unknown>).gte = options.startDate;
-      if (options.endDate) (where.createdAt as Record<string, unknown>).lte = options.endDate;
-    }
+    let query = db8.orm.public.UnifiedEvent;
+    if (options.eventType) query = query.where({ eventType: options.eventType });
+    if (options.eventSubtype) query = query.where({ eventSubtype: options.eventSubtype });
+    if (options.source) query = query.where({ source: options.source });
+    if (options.userId !== undefined) query = query.where({ userId: options.userId });
+    if (options.severity) query = query.where({ severity: options.severity });
+    if (options.startDate) query = query.where((r) => r.createdAt.gte(options.startDate!));
+    if (options.endDate) query = query.where((r) => r.createdAt.lte(options.endDate!));
 
     const [events, total] = await Promise.all([
-      prisma.unifiedEvent.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        take: options.limit ?? 50,
-        skip: options.offset ?? 0,
-      }),
-      prisma.unifiedEvent.count({ where }),
+      query
+        .orderBy((r) => r.createdAt.desc())
+        .limit(options.limit ?? 50)
+        .offset(options.offset ?? 0)
+        .all(),
+      query.aggregate((a) => ({ n: a.count() })),
     ]);
 
-    return { events: events as unknown as EventRecord[], total };
+    return { events: events as unknown as EventRecord[], total: total.n };
   } catch (error) {
     logger.error({ msg: "Failed to query unified events", error: error instanceof Error ? error.message : String(error) });
     return { events: [], total: 0 };
@@ -101,18 +95,12 @@ export async function getEventStats(options: {
   bySource: Record<string, number>;
 }> {
   try {
-    const where: Record<string, unknown> = {};
-    if (options.eventType) where.eventType = options.eventType;
-    if (options.startDate || options.endDate) {
-      where.createdAt = {};
-      if (options.startDate) (where.createdAt as Record<string, unknown>).gte = options.startDate;
-      if (options.endDate) (where.createdAt as Record<string, unknown>).lte = options.endDate;
-    }
+    let query = db8.orm.public.UnifiedEvent;
+    if (options.eventType) query = query.where({ eventType: options.eventType });
+    if (options.startDate) query = query.where((r) => r.createdAt.gte(options.startDate!));
+    if (options.endDate) query = query.where((r) => r.createdAt.lte(options.endDate!));
 
-    const events = await prisma.unifiedEvent.findMany({
-      where,
-      select: { eventType: true, severity: true, source: true },
-    });
+    const events = await query.select('eventType', 'severity', 'source').all();
 
     const byType: Record<string, number> = {};
     const bySeverity: Record<Severity, number> = { info: 0, warning: 0, critical: 0 };
@@ -145,13 +133,11 @@ export async function detectAnomalies(options: {
 
   try {
     // Accuracy drop: AI agent success rate < 40%
-    const aiEvents = await prisma.unifiedEvent.findMany({
-      where: {
-        eventType: 'ai_agent',
-        createdAt: { gte: since },
-        eventSubtype: { in: ['success', 'failure'] },
-      },
-    });
+    const aiEvents = await db8.orm.public.UnifiedEvent
+      .where({ eventType: 'ai_agent' })
+      .where((r) => r.createdAt.gte(since))
+      .where((r) => r.eventSubtype.in(['success', 'failure']))
+      .all();
 
     if (aiEvents.length >= 10) {
       const failures = aiEvents.filter((e: { eventSubtype: string }) => e.eventSubtype === 'failure').length;
@@ -167,13 +153,11 @@ export async function detectAnomalies(options: {
     }
 
     // Delivery failures: > 10% of telegram events failed
-    const telegramEvents = await prisma.unifiedEvent.findMany({
-      where: {
-        eventType: 'telegram',
-        createdAt: { gte: since },
-        eventSubtype: { in: ['broadcast', 'command'] },
-      },
-    });
+    const telegramEvents = await db8.orm.public.UnifiedEvent
+      .where({ eventType: 'telegram' })
+      .where((r) => r.createdAt.gte(since))
+      .where((r) => r.eventSubtype.in(['broadcast', 'command']))
+      .all();
 
     if (telegramEvents.length >= 10) {
       const failedDeliveries = telegramEvents.filter((e: { metadata: unknown }) => {
@@ -192,15 +176,12 @@ export async function detectAnomalies(options: {
     }
 
     // Provider outage: 3+ consecutive AI agent failures
-    const recentAiFailures = await prisma.unifiedEvent.findMany({
-      where: {
-        eventType: 'ai_agent',
-        eventSubtype: 'failure',
-        createdAt: { gte: since },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-    });
+    const recentAiFailures = await db8.orm.public.UnifiedEvent
+      .where({ eventType: 'ai_agent', eventSubtype: 'failure' })
+      .where((r) => r.createdAt.gte(since))
+      .orderBy((r) => r.createdAt.desc())
+      .limit(5)
+      .all();
 
     if (recentAiFailures.length >= 3) {
       const threeMinWindow = Date.now() - 3 * 60 * 1000;

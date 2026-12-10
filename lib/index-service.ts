@@ -4,7 +4,7 @@ import { nseFetch } from "@/lib/nse-client";
 import { MARKET_HOLIDAYS } from "@/lib/constants";
 import { isMarketOpen, getRecommendedTTL } from "@/lib/market-hours";
 import logger from "@/lib/logger";
-import type { IndexQuote } from "@prisma/client";
+import type { Models } from "@/prisma/generated/contract";
 
 const INDEX_MAPPING: Record<string, string> = {
     'NIFTY 50': 'NIFTY 50',
@@ -50,9 +50,12 @@ export async function getIndexChartData(indexName: string, timeframe: string = '
 
         let dbCount = 0;
         try {
-            const countPromise = prisma.indexPoint.count({
-                where: { indexName: indexName, time: { gte: startOfDay, lte: endOfDay } }
-            });
+            const countPromise = prisma.orm.public.IndexPoint
+                .where({ indexName: indexName })
+                .where((p) => p.time.gte(startOfDay))
+                .where((p) => p.time.lte(endOfDay))
+                .aggregate((a) => ({ n: a.count() }))
+                .then((r) => r.n);
             const timeoutPromise = new Promise<number>((_, reject) =>
                 setTimeout(() => reject(new Error('Database count timeout')), 3000)
             );
@@ -63,11 +66,13 @@ export async function getIndexChartData(indexName: string, timeframe: string = '
         }
 
         if (dbCount > 10) {
-            const points = await prisma.indexPoint.findMany({
-                where: { indexName: indexName, time: { gte: startOfDay, lte: endOfDay } },
-                orderBy: { time: 'asc' },
-                select: { time: true, close: true }
-            });
+            const points = await prisma.orm.public.IndexPoint
+                .where({ indexName: indexName })
+                .where((p) => p.time.gte(startOfDay))
+                .where((p) => p.time.lte(endOfDay))
+                .select('time', 'close')
+                .orderBy((p) => p.time.asc())
+                .all();
             const grapthData = points.map(p => [p.time.getTime(), Number(p.close)]);
             return { grapthData };
         }
@@ -99,9 +104,9 @@ export async function getIndexChartData(indexName: string, timeframe: string = '
                     const records = grapthData.map((p: any) => ({
                         indexName,
                         time: new Date(p[0]),
-                        close: p[1],
+                        close: String(p[1]),
                     }));
-                    await prisma.indexPoint.createMany({ data: records, skipDuplicates: true });
+                    await prisma.orm.public.IndexPoint.createAll(records, { onConflict: 'skip' });
                 } catch (err) {
                     logger.error("Error hydrating index points:", err);
                 }
@@ -123,12 +128,12 @@ export async function getIndexDetails(indexName: string, enablePolling: boolean 
     let dbQuote = null;
     try {
         // Add timeout to database query to prevent hanging
-        const queryPromise = prisma.indexQuote.findUnique({ where: { indexName } });
+        const queryPromise = prisma.orm.public.IndexQuote.first({ indexName });
         const timeoutPromise = new Promise((_, reject) =>
             setTimeout(() => reject(new Error('Database query timeout')), 5000)
         );
 
-        dbQuote = await Promise.race([queryPromise, timeoutPromise]) as IndexQuote | null;
+        dbQuote = await Promise.race([queryPromise, timeoutPromise]) as Models.public_IndexQuote | null;
         if (dbQuote) {
             const lastUpdate = dbQuote.updatedAt.getTime();
             const now = Date.now();
@@ -205,11 +210,14 @@ export async function getIndexDetails(indexName: string, enablePolling: boolean 
         // Async database hydration
         (async () => {
             try {
-                await prisma.indexQuote.upsert({
-                    where: { indexName },
-                    update: quote,
-                    create: { ...quote, id: undefined }
-                });
+                // shortcut: read-then-write, upgrade once conflictOn types non-PK unique constraints
+                const existingQuote = await prisma.orm.public.IndexQuote.first({ indexName });
+                const quoteRow = { ...quote, timestamp: new Date(quote.timestamp) };
+                if (existingQuote) {
+                    await prisma.orm.public.IndexQuote.where({ id: existingQuote.id }).update(quoteRow);
+                } else {
+                    await prisma.orm.public.IndexQuote.create(quoteRow);
+                }
             } catch (err) {
                 logger.warn({ msg: 'DB upsert error for index details', indexName, error: err });
             }
@@ -322,33 +330,32 @@ export async function getIndexHeatmap(indexName: string) {
                     const value = item.totaltradedvalue || item.tradedValue || item.totalTradedValue || 0;
 
                     // Ensure no decimal errors - USE symbol VARIABLE
-                    await prisma.indexHeatmapItem.upsert({
-                        where: {
-                            indexName_symbol: { indexName, symbol }
-                        },
-                        update: {
-                            lastPrice,
-                            change,
-                            pChange,
-                            volume: volume ? BigInt(Math.floor(Number(volume) * 100000)) : undefined,
-                            value,
-                            high: item.high || item.dayHigh || 0,
-                            low: item.low || item.dayLow || 0,
-                            yearHigh: item.yearHigh,
-                            yearLow: item.yearLow,
-                        },
-                        create: {
+                    // shortcut: read-then-write, upgrade once conflictOn types non-PK unique constraints
+                    const existingItem = await prisma.orm.public.IndexHeatmapItem
+                        .where({ indexName, symbol })
+                        .first();
+                    const itemPayload = {
+                        lastPrice: String(lastPrice),
+                        change: String(change),
+                        pChange: String(pChange),
+                        volume: volume ? BigInt(Math.floor(Number(volume) * 100000)) : undefined,
+                        value: String(value),
+                        high: String(item.high || item.dayHigh || 0),
+                        low: String(item.low || item.dayLow || 0),
+                    };
+                    if (existingItem) {
+                        await prisma.orm.public.IndexHeatmapItem.where({ id: existingItem.id }).update({
+                            ...itemPayload,
+                            yearHigh: item.yearHigh === undefined ? undefined : String(item.yearHigh),
+                            yearLow: item.yearLow === undefined ? undefined : String(item.yearLow),
+                        });
+                    } else {
+                        await prisma.orm.public.IndexHeatmapItem.create({
                             indexName,
                             symbol,
-                            lastPrice,
-                            change,
-                            pChange,
-                            volume: volume ? BigInt(Math.floor(Number(volume) * 100000)) : undefined,
-                            value,
-                            high: item.high || item.dayHigh || 0,
-                            low: item.low || item.dayLow || 0,
-                        }
-                    });
+                            ...itemPayload,
+                        });
+                    }
                 }
             } catch (err) {
                 logger.warn({
@@ -368,9 +375,9 @@ export async function getIndexHeatmap(indexName: string) {
         });
 
         // Fallback to DB - return all items
-        const dbItems = await prisma.indexHeatmapItem.findMany({
-            where: { indexName }
-        });
+        const dbItems = await prisma.orm.public.IndexHeatmapItem
+            .where({ indexName })
+            .all();
 
         return dbItems.map(item => ({
             symbol: item.symbol,
@@ -439,22 +446,18 @@ export async function getIndexAnnouncements(indexName: string) {
             try {
                 for (const item of data) {
                     const broadcastDate = parseNseDate(item.broadcastDate);
-                    const exists = await prisma.corporateAnnouncement.count({
-                        where: {
-                            symbol: item.symbol,
-                            broadcastDateTime: broadcastDate
-                        }
-                    });
+                    const exists = (await prisma.orm.public.CorporateAnnouncement
+                        .where({ symbol: item.symbol })
+                        .where((c) => c.broadcastDateTime.eq(broadcastDate))
+                        .aggregate((a) => ({ n: a.count() }))).n;
                     if (exists === 0) {
-                        await prisma.corporateAnnouncement.create({
-                            data: {
-                                symbol: item.symbol,
-                                companyName: item.companyName,
-                                subject: item.subject,
-                                details: item.details,
-                                broadcastDateTime: broadcastDate,
-                                attachment: item.attachment,
-                            }
+                        await prisma.orm.public.CorporateAnnouncement.create({
+                            symbol: item.symbol,
+                            companyName: item.companyName,
+                            subject: item.subject,
+                            details: item.details,
+                            broadcastDateTime: broadcastDate,
+                            attachment: item.attachment,
                         });
                     }
                 }
@@ -902,22 +905,21 @@ export async function syncStocksToDatabase(indexName?: string) {
 
         try {
             // Step 1: Insert all new symbols in one query (skip duplicates)
-            const insertResult = await prisma.symbol.createMany({
-                data: stockData.map(s => ({
+            synced = await prisma.orm.public.Symbol.createAndCount(
+                stockData.map(s => ({
                     symbol: s.symbol,
                     companyName: s.companyName,
                     series: s.series,
                     isActive: true,
                 })),
-                skipDuplicates: true,
-            });
-            synced = insertResult.count;
+                { onConflict: 'skip' },
+            );
 
             // Step 2: Find existing symbols that need updating
-            const existingSymbols = await prisma.symbol.findMany({
-                where: { symbol: { in: stockData.map(s => s.symbol) } },
-                select: { symbol: true, companyName: true, series: true },
-            });
+            const existingSymbols = await prisma.orm.public.Symbol
+                .where((s) => s.symbol.in(stockData.map(sd => sd.symbol)))
+                .select('symbol', 'companyName', 'series')
+                .all();
             const existingMap = new Map(existingSymbols.map(s => [s.symbol, s]));
 
             // Step 3: Update existing symbols in batches
@@ -929,19 +931,16 @@ export async function syncStocksToDatabase(indexName?: string) {
                 });
 
                 if (toUpdate.length > 0) {
-                    await prisma.$transaction(
-                        toUpdate.map(s =>
-                            prisma.symbol.update({
-                                where: { symbol: s.symbol },
-                                data: {
-                                    companyName: s.companyName,
-                                    series: s.series,
-                                    isActive: true,
-                                    updatedAt: new Date(),
-                                },
-                            })
-                        )
-                    );
+                    await prisma.transaction(async (tx) => {
+                        for (const s of toUpdate) {
+                            await tx.orm.public.Symbol.where({ symbol: s.symbol }).update({
+                                companyName: s.companyName,
+                                series: s.series,
+                                isActive: true,
+                                updatedAt: new Date(),
+                            });
+                        }
+                    });
                 }
             }
 

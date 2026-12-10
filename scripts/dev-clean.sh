@@ -28,11 +28,11 @@ echo " ✅"
 
 # Run prisma commands on host (not in Docker) — host Node required
 echo ""
-echo "🗄 Running prisma generate & migrate on host (requires Node installed locally)..."
+echo "🗄 Running prisma contract emit & migrate on host (requires Node installed locally)..."
 npm ci --no-audit --no-fund
-npx prisma generate --schema=prisma/schema.prisma
-# run migrate; if you want create-only, change to --create-only
-npx prisma migrate dev --name add_indexname_to_announcements
+npx prisma contract emit
+# run migrate on the local database
+npx prisma db migrate
 
 # enable timescale (run from host)
 echo ""

@@ -9,7 +9,7 @@
  * - Context summarization for long conversations
  * - User-specific context persistence via Prisma
  */
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -80,15 +80,13 @@ export async function createConversation(
   analysisType: string,
   title?: string
 ): Promise<ConversationContext> {
-  const conv = await prisma.aIConversation.create({
-    data: {
-      userId,
-      analysisType,
-      title: title || `${analysisType} analysis`,
-      messages: [],
-      tokenCount: 0,
-      messageCount: 0,
-    },
+  const conv = await db8.orm.public.AIConversation.create({
+    userId,
+    analysisType,
+    title: title || `${analysisType} analysis`,
+    messages: [],
+    tokenCount: 0,
+    messageCount: 0,
   });
   return mapConversation(conv);
 }
@@ -100,14 +98,13 @@ export async function getUserConversations(
   userId: number,
   analysisType?: string
 ): Promise<ConversationContext[]> {
-  const where: any = { userId, isActive: true };
-  if (analysisType) where.analysisType = analysisType;
+  let query = db8.orm.public.AIConversation.where({ userId, isActive: true });
+  if (analysisType) query = query.where({ analysisType });
 
-  const conversations = await prisma.aIConversation.findMany({
-    where,
-    orderBy: { updatedAt: "desc" },
-    take: 20,
-  });
+  const conversations = await query
+    .orderBy((r) => r.updatedAt.desc())
+    .limit(20)
+    .all();
   return conversations.map(mapConversation);
 }
 
@@ -115,7 +112,7 @@ export async function getUserConversations(
  * Get a specific conversation with full message history.
  */
 export async function getConversation(id: string, userId: number): Promise<ConversationContext | null> {
-  const conv = await prisma.aIConversation.findFirst({ where: { id, userId } });
+  const conv = await db8.orm.public.AIConversation.where({ id, userId }).first();
   return conv ? mapConversation(conv) : null;
 }
 
@@ -130,7 +127,7 @@ export async function addMessage(
   content: string,
   model?: string
 ): Promise<ConversationContext> {
-  const conv = await prisma.aIConversation.findFirst({ where: { id: conversationId, userId } });
+  const conv = await db8.orm.public.AIConversation.where({ id: conversationId, userId }).first();
   if (!conv) throw new Error("Conversation not found");
 
   const messages = (conv.messages as unknown as ContextMessage[]) || [];
@@ -154,14 +151,11 @@ export async function addMessage(
     totalTokens = updatedMessages.reduce((sum, m) => sum + m.tokens, 0);
   }
 
-  await prisma.aIConversation.update({
-    where: { id: conversationId },
-    data: {
-      messages: updatedMessages as any,
-      tokenCount: totalTokens,
-      messageCount: updatedMessages.length,
-      updatedAt: new Date(),
-    },
+  await db8.orm.public.AIConversation.where({ id: conversationId }).update({
+    messages: updatedMessages as any,
+    tokenCount: totalTokens,
+    messageCount: updatedMessages.length,
+    updatedAt: new Date(),
   });
 
   return {
@@ -181,10 +175,7 @@ export async function addMessage(
  * Close/deactivate a conversation.
  */
 export async function closeConversation(id: string, userId: number): Promise<void> {
-  await prisma.aIConversation.updateMany({
-    where: { id, userId },
-    data: { isActive: false },
-  });
+  await db8.orm.public.AIConversation.where({ id, userId }).updateAll({ isActive: false });
 }
 
 /**
@@ -192,10 +183,9 @@ export async function closeConversation(id: string, userId: number): Promise<voi
  */
 export async function cleanupConversations(retentionDays: number = 30): Promise<number> {
   const cutoff = new Date(Date.now() - retentionDays * 86400000);
-  const result = await prisma.aIConversation.deleteMany({
-    where: { isActive: false, updatedAt: { lt: cutoff } },
-  });
-  return result.count;
+  return await db8.orm.public.AIConversation.where({ isActive: false })
+    .where((r) => r.updatedAt.lt(cutoff))
+    .deleteAndCount();
 }
 
 // ─── Context windowing ───────────────────────────────────────────────────

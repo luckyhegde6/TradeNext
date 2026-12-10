@@ -77,8 +77,8 @@ export async function POST(request: Request) {
     // or an unknown ticker) falls through to the getBacktestData chain
     // (memory → backtest_history → daily_prices → NSE); the only "no data"
     // failure is the barCount guard below.
-    const symbolRecord = await prisma.symbol.findUnique({
-      where: { symbol: symbolUpper },
+    const symbolRecord = await prisma.orm.public.Symbol.first({
+      symbol: symbolUpper,
     });
     const symbolSource = symbolRecord ? "known" : "unlisted";
 
@@ -118,37 +118,32 @@ export async function POST(request: Request) {
     });
 
     // --- Save to database ---
-    const backtestRun = await prisma.backtestRun.create({
-      data: {
-        userId: Number(session.user.id),
-        name: name || `Backtest: ${symbol} - ${new Date().toLocaleDateString()}`,
-        entryFilter: body.entryFilter as any,
-        exitFilter: body.exitFilter || null,
-        startDate: rangeStart,
-        endDate: rangeEnd,
-        initialCapital,
-        totalTrades: result.metrics.totalTrades,
-        winRate: result.metrics.winRate,
-        totalPnl: result.metrics.totalReturn,
-        maxDrawdown: result.metrics.maxDrawdownPercent,
-        sharpeRatio: result.metrics.sharpeRatio,
-        status: "completed",
-        // Create trades relation
-        trades: {
-          create: result.trades.map((t) => ({
-            symbol,
-            entryDate: new Date(t.entryDate),
-            exitDate: t.exitDate ? new Date(t.exitDate) : null,
-            entryPrice: t.entryPrice,
-            exitPrice: t.exitPrice,
-            quantity: t.quantity,
-            pnl: t.pnl,
-            pnlPercent: t.pnlPercent,
-            exitReason: t.exitReason,
-          })),
-        },
-      },
-      include: { trades: true },
+    const backtestRun = await prisma.orm.public.BacktestRun.include('trades').create({
+      userId: Number(session.user.id),
+      name: name || `Backtest: ${symbol} - ${new Date().toLocaleDateString()}`,
+      entryFilter: body.entryFilter as any,
+      exitFilter: body.exitFilter || null,
+      startDate: rangeStart,
+      endDate: rangeEnd,
+      initialCapital: String(initialCapital),
+      totalTrades: result.metrics.totalTrades,
+      winRate: String(result.metrics.winRate),
+      totalPnl: String(result.metrics.totalReturn),
+      maxDrawdown: String(result.metrics.maxDrawdownPercent),
+      sharpeRatio: String(result.metrics.sharpeRatio),
+      status: "completed",
+      // Create trades relation
+      trades: (trades) => trades.create(result.trades.map((t) => ({
+        symbol,
+        entryDate: new Date(t.entryDate),
+        exitDate: t.exitDate ? new Date(t.exitDate) : null,
+        entryPrice: String(t.entryPrice),
+        exitPrice: t.exitPrice === null ? null : String(t.exitPrice),
+        quantity: t.quantity,
+        pnl: String(t.pnl),
+        pnlPercent: String(t.pnlPercent),
+        exitReason: t.exitReason,
+      }))),
     });
 
     logger.info({

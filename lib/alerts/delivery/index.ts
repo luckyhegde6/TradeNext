@@ -6,7 +6,7 @@
  * Each channel is configured via the AlertChannel model.
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { sendEmailAlert, buildAlertEmailHtml, type EmailConfig } from "./email";
 import { sendWebhookAlert, type WebhookConfig } from "./webhook";
@@ -52,13 +52,11 @@ export async function deliverAlert(
 
   // 2. Deliver to configured channels
   if (channelIds.length > 0) {
-    const channels = await prisma.alertChannel.findMany({
-      where: {
-        id: { in: channelIds },
-        isActive: true,
-        OR: [{ userId }, { userId: 0 }], // match user-owned OR system-wide channels
-      },
-    });
+    const channels = await db8.orm.public.AlertChannel
+      .where({ isActive: true })
+      .where((c) => c.id.in(channelIds))
+      .where((c) => c.userId.in([userId, 0])) // match user-owned OR system-wide channels
+      .all();
 
     for (const channel of channels) {
       const startTime = Date.now();
@@ -67,33 +65,30 @@ export async function deliverAlert(
       results.push(result);
 
       // Record AlertEvent
-      await prisma.alertEvent.create({
-        data: {
-          ruleId: context.ruleId,
-          channelId: channel.id,
-          channelType: channel.type,
-          status: result.success ? "delivered" : "failed",
-          error: result.error,
-          metadata: {
-            ...(context.metadata as Record<string, unknown> || {}),
-            symbol: context.symbol,
-            price: context.price,
-            message: context.message,
-            durationMs: result.durationMs,
-          },
-          attemptedAt: now,
-          deliveredAt: result.success ? now : null,
+      await db8.orm.public.AlertEvent.create({
+        ruleId: context.ruleId,
+        channelId: channel.id,
+        channelType: channel.type,
+        status: result.success ? "delivered" : "failed",
+        error: result.error,
+        metadata: {
+          ...(context.metadata as Record<string, unknown> || {}),
+          symbol: context.symbol ?? null,
+          price: context.price ?? null,
+          message: context.message,
+          durationMs: result.durationMs,
         },
+        attemptedAt: now,
+        deliveredAt: result.success ? now : null,
       });
     }
   }
 
   // 3. Also send to user's linked Telegram account (if verified and not already covered by a Telegram channel)
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { telegramChatId: true, telegramVerified: true },
-    });
+    const user = await db8.orm.public.User
+      .select("telegramChatId", "telegramVerified")
+      .first({ id: userId });
 
     if (user?.telegramChatId && user.telegramVerified) {
       // Check if a Telegram channel already handled delivery
@@ -336,15 +331,13 @@ async function createInAppNotification(
   userId: number
 ): Promise<void> {
   try {
-    const n = await prisma.notification.create({
-      data: {
-        userId,
-        type: "alert_triggered",
-        title: context.ruleName,
-        message: context.message,
-        link: context.link || "/alerts",
-        deliveryStatus: "delivered",
-      },
+    const n = await db8.orm.public.Notification.create({
+      userId,
+      type: "alert_triggered",
+      title: context.ruleName,
+      message: context.message,
+      link: context.link || "/alerts",
+      deliveryStatus: "delivered",
     });
     await recordOutboundNotification({
       channel: "in_app",
@@ -402,23 +395,14 @@ export async function acknowledgeAlert(
   userId: number
 ): Promise<void> {
   const now = new Date();
-  await prisma.alertEvent.updateMany({
-    where: {
-      ruleId,
-      acknowledgedAt: null,
-    },
-    data: { acknowledgedAt: now },
-  });
+  await db8.orm.public.AlertEvent
+    .where({ ruleId, acknowledgedAt: null })
+    .updateAll({ acknowledgedAt: now });
 
   // Also update the rule's notification
-  await prisma.notification.updateMany({
-    where: {
-      userId,
-      type: "alert_triggered",
-      isRead: false,
-    },
-    data: { isRead: true, acknowledgedAt: now },
-  });
+  await db8.orm.public.Notification
+    .where({ userId, type: "alert_triggered", isRead: false })
+    .updateAll({ isRead: true, acknowledgedAt: now });
 }
 
 /**
@@ -433,47 +417,30 @@ export async function getDeliveryStats(options?: {
   const hours = options?.hours || 24;
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
 
-  const where: any = {
-    attemptedAt: { gte: since },
-  };
-  if (options?.channelType) where.channelType = options.channelType;
-  if (options?.status) where.status = options.status;
-  if (options?.userId) {
-    where.rule = { userId: options.userId };
-  }
+  let base = db8.orm.public.AlertEvent.where((e) => e.attemptedAt.gte(since));
+  if (options?.channelType) base = base.where({ channelType: options.channelType });
+  if (options?.status) base = base.where({ status: options.status });
+  const filterUserId = options?.userId;
+  if (filterUserId) base = base.where((e) => e.rule.some({ userId: filterUserId }));
 
-  const [total, byStatus, byChannel, byHour, failures] = await Promise.all([
-    prisma.alertEvent.count({ where, ...(options?.channelType ? {} : {}) }),
-    prisma.alertEvent.groupBy({
-      by: ["status"],
-      where,
-      _count: true,
-    }),
-    prisma.alertEvent.groupBy({
-      by: ["channelType"],
-      where,
-      _count: true,
-    }),
-    // Hourly breakdown
-    prisma.alertEvent.groupBy({
-      by: ["status"],
-      where: { attemptedAt: { gte: since } },
-      _count: true,
-    }),
+  const [total, byStatus, byChannel, failures] = await Promise.all([
+    base.aggregate((a) => ({ n: a.count() })),
+    base.groupBy("status").aggregate((a) => ({ n: a.count() })),
+    base.groupBy("channelType").aggregate((a) => ({ n: a.count() })),
     // Recent failures
-    prisma.alertEvent.findMany({
-      where: { ...where, status: "failed" },
-      orderBy: { attemptedAt: "desc" },
-      take: 20,
-      include: { rule: { select: { name: true, userId: true } } },
-    }),
+    base
+      .where({ status: "failed" })
+      .orderBy((e) => e.attemptedAt.desc())
+      .limit(20)
+      .include("rule", (rule) => rule.select("name", "userId"))
+      .all(),
   ]);
 
   return {
-    total,
+    total: total.n,
     since,
-    byStatus: byStatus.map((s) => ({ status: s.status, count: s._count })),
-    byChannel: byChannel.map((c) => ({ channelType: c.channelType, count: c._count })),
+    byStatus: byStatus.map((s) => ({ status: s.status, count: s.n })),
+    byChannel: byChannel.map((c) => ({ channelType: c.channelType, count: c.n })),
     recentFailures: failures,
   };
 }

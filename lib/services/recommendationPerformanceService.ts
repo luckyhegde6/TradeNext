@@ -18,7 +18,9 @@
  * @version 3.5.0
  */
 
-import prisma, { withAccelerateCache } from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
+import { orderByField } from "@prisma/orm-postgres/orm-client";
+import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { recommendationsCache } from "@/lib/cache";
 import { createAuditLog } from "@/lib/audit";
@@ -321,12 +323,13 @@ async function bridgeMissingCurrentPrices<T extends { symbol: string; currentPri
 
   const symbols = [...new Set(missing.map((r) => r.symbol))];
   try {
-    const priceRows = await prisma.$queryRaw<{ ticker: string; close: number }[]>`
-      SELECT DISTINCT ON (ticker) ticker, close::float8 as close
+    const priceRows = await dynamicRawQuery<{ ticker: string; close: number }>(
+      `SELECT DISTINCT ON (ticker) ticker, close::float8 as close
       FROM daily_prices
-      WHERE ticker = ANY(${symbols})
-      ORDER BY ticker, "tradeDate" DESC
-    `;
+      WHERE ticker = ANY($1)
+      ORDER BY ticker, "tradeDate" DESC`,
+      [symbols],
+    );
     const priceMap = new Map(priceRows.map((p) => [p.ticker, p.close]));
     return rows.map((r) =>
       r.currentPrice == null && priceMap.has(r.symbol)
@@ -370,39 +373,40 @@ export async function getPerformanceList(query: PerformanceQuery = {}): Promise<
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  const where: Record<string, unknown> = {
-    createdAt: { lt: todayStart },
-  };
-  if (status) where.status = status;
-  if (category) where.timeHorizon = category;
-  if (recommendation) where.aiRecommendation = recommendation;
+  let base = db8.orm.public.RecommendationTracker.where((r) => r.createdAt.lt(todayStart));
+  if (status) base = base.where({ status });
+  if (category) base = base.where({ timeHorizon: category });
+  if (recommendation) base = base.where({ aiRecommendation: recommendation });
 
-  const orderBy: Record<string, "asc" | "desc"> = {};
+  // Effective stored-field order:
+  // - returnPercent is computed, not stored → fetch ALL matching trackers
+  //   (bounded, next-day-promoted, cached 15 min) then sort + slice in JS.
+  // - daysTracked is INVERSE-monotonic with createdAt → flip the direction.
+  // - every other sort key maps to the matching tracker column.
+  let effectiveSort = sort;
+  let effectiveOrder = order;
   if (sort === "returnPercent") {
-    // Return % is computed, not stored — sort in JS below instead. To keep
-    // pagination correct (page 1 = true top returners) we fetch ALL matching
-    // trackers (bounded, next-day-promoted, cached 15 min) then sort + slice.
-    orderBy.createdAt = order;
+    effectiveSort = "createdAt";
   } else if (sort === "daysTracked") {
-    // daysTracked = floor((now - createdAt)/day)+1 is INVERSE-monotonic with
-    // createdAt (newer createdAt ⇒ smaller daysTracked) — flip the direction
-    // so the stored field yields the requested daysTracked order exactly.
-    orderBy.createdAt = order === "asc" ? "desc" : "asc";
-  } else {
-    orderBy[sort] = order;
+    effectiveSort = "createdAt";
+    effectiveOrder = order === "asc" ? "desc" : "asc";
   }
+  const ordered = base.orderBy(
+    orderByField(
+      db8.orm.public.RecommendationTracker,
+      effectiveSort,
+      effectiveOrder,
+      ["createdAt", "symbol", "confidence", "entryPrice", "currentPrice", "targetPrice", "stopLoss", "lastCheckedAt"],
+    ),
+  );
 
   let response: PerformanceListResponse;
 
   try {
-    const total = await prisma.recommendationTracker.count({ where });
+    const total = (await base.aggregate((a) => ({ n: a.count() }))).n;
 
     if (sort === "returnPercent") {
-      const all = await prisma.recommendationTracker.findMany(withAccelerateCache({ ttl: 600, swr: 60 })({
-        where,
-        orderBy,
-        take: 5000, // safety bound; cache makes re-fetch cheap
-      }));
+      const all = await ordered.limit(5000).all(); // safety bound; cache makes re-fetch cheap
       const bridged = await bridgeMissingCurrentPrices(all);
       const allItems = bridged.map(toListItem);
       allItems.sort((a, b) => {
@@ -418,12 +422,7 @@ export async function getPerformanceList(query: PerformanceQuery = {}): Promise<
         columns: getPerformanceColumns(),
       };
     } else {
-      const rows = await prisma.recommendationTracker.findMany(withAccelerateCache({ ttl: 600, swr: 60 })({
-        where,
-        orderBy,
-        take: Math.min(limit, 200),
-        skip: offset,
-      }));
+      const rows = await ordered.limit(Math.min(limit, 200)).offset(offset).all();
 
       const bridged = await bridgeMissingCurrentPrices(rows);
       const items = bridged.map(toListItem);
@@ -468,10 +467,10 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
   const startTime = Date.now();
   const cutoff = new Date(Date.now() - ARCHIVE_AFTER_DAYS * 24 * 60 * 60 * 1000);
 
-  const eligible = await prisma.recommendationTracker.findMany({
-    where: { createdAt: { lte: cutoff } },
-    take: 500, // bound each sweep
-  });
+  const eligible = await db8.orm.public.RecommendationTracker
+    .where((r) => r.createdAt.lte(cutoff))
+    .limit(500) // bound each sweep
+    .all();
 
   if (eligible.length === 0) {
     logger.info({ msg: "Recommendation archival sweep: nothing to archive" });
@@ -479,10 +478,10 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
   }
 
   // Idempotency: skip trackerIds already snapshotted (crash-recovery safety)
-  const existingArchives = await prisma.recommendationArchive.findMany({
-    where: { trackerId: { in: eligible.map((e) => e.id) } },
-    select: { trackerId: true },
-  });
+  const existingArchives = await db8.orm.public.RecommendationArchive
+    .where((r) => r.trackerId.in(eligible.map((e) => e.id)))
+    .select("trackerId")
+    .all();
   const archivedSet = new Set(existingArchives.map((a) => a.trackerId));
   const toArchive = eligible.filter((t) => !archivedSet.has(t.id));
 
@@ -492,10 +491,10 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
   // Batch snapshot + delete per tracker; bounded concurrency via runInChunks
   const ops = toArchive.map((tracker) => async () => {
     try {
-      const history = await prisma.recommendationStatusHistory.findMany({
-        where: { trackerId: tracker.id },
-        orderBy: { createdAt: "asc" },
-      });
+      const history = await db8.orm.public.RecommendationStatusHistory
+        .where({ trackerId: tracker.id })
+        .orderBy((r) => r.createdAt.asc())
+        .all();
 
       const daysTracked = Math.max(
         1,
@@ -506,9 +505,8 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
           ? ((tracker.currentPrice - tracker.entryPrice) / tracker.entryPrice) * 100
           : null;
 
-      const archivedRow = await prisma.recommendationArchive.create({
-        data: {
-          symbol: tracker.symbol,
+      const archivedRow = await db8.orm.public.RecommendationArchive.create({
+        symbol: tracker.symbol,
           trackerId: tracker.id,
           runDate: tracker.createdAt,
           entryPrice: tracker.entryPrice,
@@ -532,7 +530,6 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
             createdAt: h.createdAt.toISOString(),
           })),
           archivedReason: "age_360d",
-        },
       });
 
       // Write-through mirror (read-first, non-fatal): mirror the archive
@@ -546,7 +543,7 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
       }
 
       // Hard-delete tracker (statusHistory cascade-deletes; dailyStocks SetNull)
-      await prisma.recommendationTracker.delete({ where: { id: tracker.id } });
+      await db8.orm.public.RecommendationTracker.where({ id: tracker.id }).delete();
 
       await createAuditLog({
         action: "RECOMMENDATION_ARCHIVED",

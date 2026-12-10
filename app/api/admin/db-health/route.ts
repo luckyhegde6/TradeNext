@@ -31,6 +31,7 @@ import {
   setOpsMonthlyDay,
   setOpsMonthlyTotal,
 } from "@/lib/services/opsMonthly";
+import { spawnRegularTask } from "@/lib/services/worker/task-orchestrator";
 
 /** v3.32.0: `probe_time` throttle — one on-demand Postgres NOW() per 30s per instance. */
 const DB_TIME_PROBE_THROTTLE_MS = 30_000;
@@ -299,10 +300,9 @@ export async function GET(req: Request) {
  * Body: { action?: "sync_sqlite" | "flush_prices" | "flush_logs" | "push_to_prisma" | "deploy_prep" | "backup" | "restore" | "probe_time" | "set_time_correction" | "clear_time_correction" }
  *  - backup:      returns { data: base64 } of the exported .sqlite blob
  *  - restore:     { data: <base64 sqlite> } applies the uploaded backup
- *  - deploy_prep: run the "Prepare for Deploy" sequence — flush write-behind logs
- *                 from SQLite into Prisma (so in-memory queued logs survive the
- *                 deploy/restart), then force-refresh the SQLite read-mirror from
- *                 Prisma, then persist ops/error snapshots and return a summary.
+ *  - deploy_prep: enqueue a durable worker task. The worker flushes write-behind
+ *                 logs into Prisma, refreshes the SQLite mirror, and persists
+ *                 ops/error snapshots. Returns 202 + taskId immediately.
  */
 export async function POST(req: Request) {
   const session = await auth();
@@ -655,157 +655,40 @@ export async function POST(req: Request) {
   }
 
   if (action === "deploy_prep") {
-    // Track 4: run synchronously in-request, but still create a worker_tasks entry
-    // (not queued/pending scheduler path). Include required checks and record task.
-    const { isPlanLimitBreakerOpen } = await import("@/lib/db-utils");
-    let taskId: string | null = null;
-    const now = new Date();
+    // Netlify kills synchronous requests at ~30s. Queue the durable worker task
+    // instead; executeDeployPrep() owns the flush + bounded mirror sync.
     try {
-      const { flushWriteBehind, ensureSqliteBackup, getWriteBehindStats, getOutboxPending } = await import("@/lib/sqlite");
-      const sqliteBefore = getSqliteFallback();
-      const probe = await probePrismaNow().catch((e) => ({
-        available: false,
-        latencyMs: null as number | null,
-        error: e instanceof Error ? e.message : String(e),
-      }));
-
-      // Create task record in Prisma (and seed mirror best-effort) so it appears in workers/tasks.
-      const task = await prisma.workerTask.create({
-        data: {
-          name: "Deploy prep (synchronous in-request)",
-          taskType: "deploy_prep",
-          taskCategory: "regular",
-          triggeredBy: "admin",
-          priority: 10,
-          status: "running",
-          startedAt: now,
-          payload: { reason: "admin_deploy_prep", triggeredBy: "admin", synchronous: true } as any,
-          createdBy: session.user.id ? parseInt(session.user.id) : null,
-        },
+      const task = await spawnRegularTask({
+        name: "Deploy prep (worker)",
+        taskType: "deploy_prep",
+        priority: 10,
+        payload: { reason: "admin_deploy_prep", triggeredBy: "admin" },
+        createdBy: session.user.id ? parseInt(session.user.id) : undefined,
       });
-      taskId = task.id;
-      try {
-        sqliteBefore?.upsertWorkerTask?.({
-          id: task.id,
-          name: task.name,
-          taskType: task.taskType,
-          priority: task.priority,
-          status: task.status,
-          createdAt: task.createdAt,
-          payload: task.payload,
-          assignedTo: task.assignedTo ?? null,
-          cronJobId: task.cronJobId ?? null,
-        } as any);
-      } catch {
-        /* non-fatal mirror seed */
-      }
-      try {
-        await prisma.taskEvent.create({
-          data: { taskId: task.id, eventType: "task_started", message: "Deploy prep started (synchronous in-request)", metadata: { action: "deploy_prep" } as any },
-        });
-      } catch { /* non-fatal */ }
-
-      const checks = {
-        probePrismaNow: probe,
-        breakerOpen: isPlanLimitBreakerOpen(),
-        latencyMs: (probe as any)?.latencyMs ?? null,
-        sqliteReady: !!sqliteBefore,
-        sqliteHealth: sqliteBefore?.getHealthStatus?.()?.sqlite ?? null,
-        writeBehind: getWriteBehindStats(),
-        mirrorOutboxState: {
-          outboxPending: getOutboxPending(),
-          syncHistoryTable: hasSyncHistoryTable(),
-          derivedCounts: getSqliteDerivedCounts(),
-        },
-      };
-
-      if (checks.breakerOpen) {
-        throw new Error("Plan-limit circuit breaker is open (recent DB query timeouts/hold) — try again in a few minutes");
-      }
-
-      const flushed = await flushWriteBehind();
-      const sqlite = await ensureSqliteBackup();
-      if (!sqlite) {
-        throw new Error("SQLite backup not initialized (logs flushed, mirror sync skipped)");
-      }
-
-      const SYNC_TIMEOUT_MS = 120_000;
-      await Promise.race([
-        sqlite.syncFromPrisma({ force: true, reason: "admin" }),
-        new Promise<void>((_, reject) =>
-          setTimeout(() => reject(new Error("Deploy prep mirror sync timed out after 2 minutes")), SYNC_TIMEOUT_MS)
-        ),
-      ]);
-      sqlite.persistOpsCounter();
-      sqlite.persistDbErrorCounts();
-      const health = sqlite.getHealthStatus();
-      const rowsFlushed = Object.values(flushed.flushed).reduce((a, b) => a + b, 0);
-
-      const result = {
-        checks,
-        flushed: flushed.flushed,
-        retained: flushed.retained,
-        pending: flushed.pending,
-        rowsFlushed,
-        sqlite: health.sqlite,
-      };
-
-      await prisma.workerTask.update({
-        where: { id: task.id },
-        data: {
-          status: "completed",
-          result: result as any,
-          completedAt: new Date(),
-          error: null,
-        },
-      });
-      try {
-        sqliteBefore?.upsertWorkerTask?.({ id: task.id, name: task.name, taskType: task.taskType, priority: task.priority, status: "completed", createdAt: task.createdAt, payload: task.payload, assignedTo: null, cronJobId: null } as any);
-        await prisma.taskEvent.create({
-          data: { taskId: task.id, eventType: "task_completed", message: "Deploy prep completed (synchronous in-request)", metadata: { rowsFlushed } as any },
-        });
-      } catch { /* non-fatal */ }
-
       void createAuditLog({
         userId: session.user.id ? parseInt(session.user.id) : undefined,
         userEmail: session.user.email,
-        action: "ADMIN_DB_DEPLOY_PREP",
+        action: "ADMIN_DB_DEPLOY_PREP_QUEUED",
         resource: "sqlite",
-        responseStatus: 200,
-        metadata: { taskId: task.id, rowsFlushed, checks: { breakerOpen: checks.breakerOpen, probeAvailable: (checks.probePrismaNow as any)?.available, latencyMs: checks.latencyMs } },
-      });
-
-      return NextResponse.json({
-        success: true,
-        synchronous: true,
-        queued: false,
-        taskId: task.id,
-        message: `Deploy prep completed — flushed ${rowsFlushed} write-behind rows and refreshed the SQLite mirror`,
-        ...result,
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      if (taskId) {
-        try {
-          await prisma.workerTask.update({
-            where: { id: taskId },
-            data: { status: "failed", error: detail, completedAt: new Date() },
-          });
-          await prisma.taskEvent.create({
-            data: { taskId, eventType: "task_failed", message: "Deploy prep failed (synchronous in-request)", metadata: { error: detail } as any },
-          }).catch(() => {});
-        } catch { /* non-fatal */ }
-      }
-      void createAuditLog({
-        userId: session.user.id ? parseInt(session.user.id) : undefined,
-        userEmail: session.user.email,
-        action: "ADMIN_DB_DEPLOY_PREP",
-        resource: "sqlite",
-        responseStatus: 500,
-        metadata: { taskId, error: detail },
+        responseStatus: 202,
+        metadata: { taskId: task.id },
       });
       return NextResponse.json(
-        { error: "Deploy prep failed", detail, taskId },
+        {
+          success: true,
+          queued: true,
+          synchronous: false,
+          taskId: task.id,
+          message: `Deploy prep queued (task ${task.id}) — check Workers → Tasks for progress`,
+        },
+        { status: 202 },
+      );
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error: "Deploy prep failed to queue",
+          detail: err instanceof Error ? err.message : String(err),
+        },
         { status: 500 },
       );
     }

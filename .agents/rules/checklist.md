@@ -9,6 +9,9 @@ Engineering guardrails for AI agents and contributors. All changes must be valid
 
 > ⚠️ **MANDATORY for all feature development.** Must pass BEFORE implementation begins.
 
+- [ ] product_capability_loaded
+- [ ] prd_to_srs_capability_plan_created_in_.agents/specs/
+- [ ] human_approved_capability_plan
 - [ ] spec_created_in_.agents/specs/
 - [ ] plan_created_in_.agents/plans/
 - [ ] human_approved_spec
@@ -183,6 +186,7 @@ Engineering guardrails for AI agents and contributors. All changes must be valid
 - [ ] no_hardcoded_passwords_in_repo
 - [ ] secrets_scan_omit_paths_updated_if_needed
 - [ ] netlify_build_passes_without_secrets_scan_failure
+- [ ] no_env_value_literal_in_committed_docs (`git grep -l <short-secret-value>` returns only already-omitted paths; fix weak secrets by rotation, not by redacting docs — Lessons 189)
 
 **⚠️ Netlify scans ALL repo files for secrets (passwords, API keys).** If you add scripts or test files with hardcoded demo/admin passwords, the build will fail with "Secrets scanning found secrets in build."
 

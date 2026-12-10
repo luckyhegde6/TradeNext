@@ -67,8 +67,8 @@ npm run local          # or npm run dev (port 3000)
 
 ## Skills & Tools
 
-- **Canonical skills**: `.agents/skills/ux-enhancer/SKILL.md`, `.agents/skills/playwright-debug/SKILL.md`
-- **Related skills**: `bug-finder`, `playwright-e2e`, `playwright-cli`
+- **Canonical skills**: `.agents/skills/ux-enhancer/SKILL.md`, `.agents/skills/playwright-debug/SKILL.md`, `.agents/skills/frontend-patterns/SKILL.md`
+- **Related skills**: `bug-finder`, `playwright-e2e`, `playwright-cli`, `frontend-patterns`
 - **Tools/MCP**: `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`; `playwright` and `chrome-devtools` MCP for browser testing/diagnostics when available
 - **Dev server**: `npm run local` / `npm run dev` (port 3000) only with permission; kill only processes you started (never `:4096`)
 

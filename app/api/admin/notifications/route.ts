@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { getSqliteFallback } from "@/lib/sqlite";
 import { createAuditLog } from "@/lib/audit";
 import {
@@ -58,36 +59,43 @@ export async function GET(req: NextRequest) {
       items = sqlite.getOutboundNotifications(filters as any) as any[];
       total = sqlite.countOutboundNotifications(filters as any);
     } else {
-      const where: any = {};
-      if (filters.channel) where.channel = filters.channel;
-      if (filters.status) where.status = filters.status;
-      if (filters.notificationType) where.notificationType = filters.notificationType;
-      if (filters.source) where.source = filters.source;
-      if (filters.chatId) where.chatId = { contains: filters.chatId };
-      if (filters.from || filters.to) {
-        where.createdAt = {};
-        if (filters.from) where.createdAt.gte = new Date(filters.from);
-        if (filters.to) where.createdAt.lte = new Date(filters.to);
+      let filtered = prisma.orm.public.OutboundNotification;
+      const { channel, status, notificationType, source, chatId, search, from, to } = filters;
+      if (channel) filtered = filtered.where({ channel });
+      if (status) filtered = filtered.where({ status });
+      if (notificationType) filtered = filtered.where({ notificationType });
+      if (source) filtered = filtered.where({ source });
+      if (chatId) filtered = filtered.where((r) => r.chatId.like(`%${chatId}%`));      if (from) {
+        const fromDate = new Date(from);
+        filtered = filtered.where((r) => r.createdAt.gte(fromDate));
       }
-      if (filters.search) {
-        where.OR = [
-          { title: { contains: filters.search, mode: "insensitive" } },
-          { message: { contains: filters.search, mode: "insensitive" } },
-          { chatId: { contains: filters.search, mode: "insensitive" } },
-          { notificationType: { contains: filters.search, mode: "insensitive" } },
-          { source: { contains: filters.search, mode: "insensitive" } },
-          { error: { contains: filters.search, mode: "insensitive" } },
-        ];
+      if (to) {
+        const toDate = new Date(to);
+        filtered = filtered.where((r) => r.createdAt.lte(toDate));
       }
-      [items, total] = await Promise.all([
-        prisma.outboundNotification.findMany({
-          where,
-          orderBy: { createdAt: "desc" },
-          take: filters.limit,
-          skip: filters.offset,
-        }),
-        prisma.outboundNotification.count({ where }),
+      if (search) {
+        const s = `%${search}%`;
+        filtered = filtered.where((r) =>
+          or(
+            r.title.ilike(s),
+            r.message.ilike(s),
+            r.chatId.ilike(s),
+            r.notificationType.ilike(s),
+            r.source.ilike(s),
+            r.error.ilike(s),
+          )
+        );
+      }
+      const [rows, count] = await Promise.all([
+        filtered
+          .orderBy((r) => r.createdAt.desc())
+          .limit(filters.limit)
+          .offset(filters.offset)
+          .all(),
+        filtered.aggregate((a) => ({ n: a.count() })),
       ]);
+      items = rows;
+      total = count.n;
     }
 
     // Summary counts (best-effort from current page/filter scope-lite)

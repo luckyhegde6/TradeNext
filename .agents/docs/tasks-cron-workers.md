@@ -50,28 +50,31 @@ flowchart TD
 ### Key facts
 | Aspect | Value |
 |--------|-------|
-| Worker poll interval | 5s |
-| Scheduler check interval | 60s |
-| Heartbeat interval | 60s (reduced from 5s to cut ~98% of DB queries) |
+| Worker poll interval | **30s** (`startWorker(30_000)`; was 5s; DB-down backoff ×2 → 300s cap; `WORKER_POLL_BASE_MS`) |
+| Scheduler | **in-process `node-cron`** daemon (`startCronDaemon`), UTC, + **5-min resync + `catchUpMissedCronJobs` + `ensureDailyRecommendationRan`**; legacy `checkScheduledJobs`/`startScheduler(60s)` **removed** |
+| Heartbeat | worker 5-min SQLite + stateful Prisma + 4-min task-busy; cron-daemon 15-min; leader 5-min (`LEADER_HEARTBEAT_MS`), `LEADER_STALENESS_MS=10min` |
 | Task categories | `cron` / `async` / `regular` |
 | Task statuses | `pending` → `running` → `completed` \| `failed` \| `cancelled` |
 | Priority | 1–10 (higher = more urgent), default 5; cron tasks default 7 |
-| Max retries | Default 3 (field `maxRetries`) |
+| Max retries | Default 3 (field `maxRetries`); **main `pollAndExecute` does NOT auto-retry; stale `running`→`failed`; my C3 stale `pending`→`failed`; only `/api/admin/workers/execute` `PUT failed` requeues `pending`+`retryCount++` if `retryCount<maxRetries`; admin `PATCH retry` manual** |
 | Worker ID | `worker-<hostname>-<pid>` |
-| Auto-start | On first GET to `/api/admin/workers/engine` (lazy init) |
+| Auto-start | On first GET to `/api/admin/workers/engine` (lazy init; admin session); instrumentation + `watchLeaderRole` |
+| Stale `pending` (C3) | `PENDING_STALE_MS` (default 1h, `0` disables) → `failed`, not requeue; inside `reapStaleWorkerTasks`/`maybeReap` (needs live worker + DB) |
+| Task timeout (C2) | `TASK_TIMEOUT_MS` (default **240min**, env; **bounded `Promise.race`, cannot abort in-flight Prisma/HTTP**; `STALE_MS=45min` env) |
+| Leadership (C1) | **fail-closed `failOpen:false`** worker/cron; default `failOpen:true` other callers; atomic `updateMany` claim is real single-execution gate |
 
 ---
 
 ## 2. The Three Loops (`lib/services/worker/worker-engine.ts`)
 
-### 2.1 Worker polling loop (`startWorker(5000)`)
+### 2.1 Worker polling loop (`startWorker(30000)`)
 ```mermaid
 sequenceDiagram
     participant W as WorkerEngine
     participant DB as PostgreSQL
     participant Svc as executeTask
 
-    loop every 5s
+    loop every 30s
         W->>DB: findFirst worker_tasks where status=pending<br/>order priority desc, createdAt asc
         alt no task
             W-->>DB: (nothing)
@@ -91,7 +94,7 @@ sequenceDiagram
     end
 ```
 
-**Atomic claim**: the worker uses `updateMany({ where: { id, status: "pending" }, data: { status: "running" } })`. If another worker already claimed the task, `updateMany.count === 0` and the loop skips it. This is the multi-node safety mechanism (even though TradeNext normally runs a single instance).
+**Atomic claim**: the worker uses `updateMany({ where: { id, status: "pending" }, data: { status: "running" } })`. If another worker already claimed the task, `updateMany.count === 0` and the loop skips it. This is the multi-node safety mechanism (even though TradeNext normally runs a single instance). `pollAndExecute` is **bounded** (one atomic claim per call; `TASK_TIMEOUT_MS` `Promise.race`; can't abort in-flight; stale `running` reaped→`failed`). **BUT `GET/PUT /api/admin/workers/execute`** is a separate external-worker API — now **admin-auth** + **atomic `updateMany` claim** + `PUT status` `completed|failed`, but still **doesn't call `executeTask`/`recordSystemRunOutcome`**; full machine-secret + ledger is **Spec 42**, not done.
 
 **Heartbeat optimization**: originally heartbeat ran every 5s → ~1,036,800 DB queries/month. Now heartbeats write every 60s, with **immediate** heartbeats on task start/end for real-time status. ~17,280 queries/month.
 
@@ -186,7 +189,7 @@ Each handler: logs start, runs, logs `task_completed` / `task_failed` events, re
 | `POST` | Create task — Zod-validated (`workerTaskSchema`): name, taskType (enum of all 24 types), category, priority, payload, maxRetries, cronJobId, etc. |
 | `PUT ?id=` | Update status/result/error (with timestamp side-effects) |
 | `DELETE ?id=` | Hard-delete a task |
-| `PATCH` | Actions: `runNow` (pending/failed), `cancel` (pending/running), `retry` (failed), `delete` |
+| `PATCH` | Actions: `runNow` (pending/failed; synchronous `executeTask` in request; Netlify-time-bounded; long tasks unsafe; prefer async `POST /api/admin/workers/trigger`), `cancel` (pending/running), `retry` (failed; synchronous), `delete` |
 
 > **Note:** `runNow` and `retry` call `executeTask` **synchronously in the request** — they don't wait for the worker loop. Useful for admin one-off runs but long tasks will block the HTTP response.
 
@@ -208,15 +211,15 @@ Each handler: logs start, runs, logs `task_completed` / `task_failed` events, re
 TradeNext targets **serverless platforms (Netlify/Vercel) and single VPS** with minimal external dependencies. A DB-backed queue:
 - Works on serverless cold starts (the engine starts on first admin hit).
 - Needs no extra infra (no Redis). Docker Compose has Redis for local, but prod doesn't require it.
-- Trade-off: polling adds latency (5s max) and DB query load — mitigated by the heartbeat reduction (§2.1) and the claim-by-`updateMany` pattern.
+- Trade-off: polling adds latency (30s max) and DB query load — mitigated by the heartbeat reduction (§2.1) and the claim-by-`updateMany` pattern.
 
 ### 6.2 Why `updateMany` claim for task pickup?
-`findFirst` + `updateMany({ where: { status: "pending" } })` gives **atomic, compare-and-swap style claiming**. Two worker nodes polling simultaneously can't double-run a task: only one `updateMany` wins.
+`findFirst` + `updateMany({ where: { id, status: "pending" } })` gives **atomic, compare-and-swap style claiming**. Two worker nodes polling simultaneously can't double-run a task: only one `updateMany` wins. **C1** hardens leadership (`failOpen:false` worker/cron); this atomic claim remains the real single-execution gate. **`GET /api/admin/workers/execute`** now also uses atomic `updateMany` + admin auth (previously `update`-by-id, no auth).
 
 ### 6.3 Why lazy auto-start on `/admin/workers/engine` GET?
 Production cron jobs must run without anyone clicking "Start". The first admin request to the engine endpoint boots both loops. The `autoStarted` module flag prevents double-start. **Caveat:** on fully serverless platforms (Netlify Functions), long-lived `setInterval` processes may be killed between requests — the engine is reliable on a persistent Node host (VPS, always-on server), which is the deployment model for the worker/cron features.
 
-### 6.4 Why default `indexName` injection in `checkScheduledJobs`?
+### 6.4 Why default `indexName` injection in cron scheduling?
 Different task types need different indices (`stock_sync` → NIFTY TOTAL MARKET, `corp_actions` → NIFTY 50). Rather than trusting every cron config, the scheduler **injects the default** if the payload doesn't specify one. This is also the fix behind v1.12.1.
 
 ---
@@ -230,7 +233,9 @@ Different task types need different indices (`stock_sync` → NIFTY TOTAL MARKET
 | Task claimed by another node | `updateMany` count 0 → silently skip |
 | Heartbeat write fails | Ignored (logging only) |
 | Cron job spawn fails | Logged (`Failed to spawn task for cron job`), next run still scheduled |
-| Retry | Admin `PATCH retry` resets status → `pending`, `error=null`; re-executes immediately |
+| Retry | Admin `PATCH retry` resets status → `pending`, `error=null`; re-executes immediately (synchronous); `/api/admin/workers/execute` `PUT failed` requeues `pending`+`retryCount++` if `retryCount<maxRetries` |
+| Stale `running` | `reapStaleWorkerTasks` (45min, liveness-aware, skipped if DB down) → `failed` (not requeue); `TASK_TIMEOUT_MS` `Promise.race` (can't abort in-flight) |
+| Stale `pending` (C3) | `PENDING_STALE_MS` (1h, `0` off; read-then-write; status re-asserted; no ledger) → `failed`, not requeue; needs live worker |
 | Stale tasks | `maintenance`/`cleanup` task deletes completed/failed/cancelled tasks + events + API logs older than N days |
 
 ---
@@ -247,7 +252,9 @@ Different task types need different indices (`stock_sync` → NIFTY TOTAL MARKET
 
 ---
 
-## 10. Netlify production scheduling migration (Spec 42 — in progress)
+## 10. Netlify production scheduling migration (Spec 42)
+
+> **2026-12-07 update:** the scheduled/background chain is back in the repo on Prisma 8 and is 38 MB bundled (`worker-dispatch` 5-min schedule → `worker-runner-background` 13-min runner in `lib/services/worker/netlify-runner.ts`). `WORKER_DISPATCH_SECRET` is set in the Netlify env (functions scope). Deploy is user-controlled; the "not yet enabled" gates below still describe what is not proven in production.
 
 The in-process `node-cron` and `startWorker()` loops remain the supported mode for a persistent Node process (local development and any explicitly provisioned persistent host). They are **not** the target production wake-up mechanism on Netlify.
 

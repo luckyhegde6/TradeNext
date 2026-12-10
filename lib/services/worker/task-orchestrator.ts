@@ -1,5 +1,5 @@
 // lib/services/worker/task-orchestrator.ts
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 
 /**
@@ -76,19 +76,17 @@ export async function spawnCronTask(
     cronJobId: string,
     options: SpawnTaskOptions & { triggeredBy?: string }
 ) {
-    const task = await prisma.workerTask.create({
-        data: {
-            name: options.name,
-            taskType: options.taskType,
-            taskCategory: "cron",
-            triggeredBy: options.triggeredBy ?? "cron",
-            cronJobId,
-            priority: options.priority ?? 7, // cron tasks default to higher priority
-            maxRetries: options.maxRetries ?? 3,
-            payload: (options.payload as never) ?? undefined,
-            createdBy: options.createdBy ?? null,
-            parentTaskId: options.parentTaskId ?? null,
-        },
+    const task = await db8.orm.public.WorkerTask.create({
+        name: options.name,
+        taskType: options.taskType,
+        taskCategory: "cron",
+        triggeredBy: options.triggeredBy ?? "cron",
+        cronJobId,
+        priority: options.priority ?? 7, // cron tasks default to higher priority
+        maxRetries: options.maxRetries ?? 3,
+        payload: (options.payload as never) ?? undefined,
+        createdBy: options.createdBy ?? null,
+        parentTaskId: options.parentTaskId ?? null,
     });
 
     await seedTaskMirror(task);
@@ -98,12 +96,13 @@ export async function spawnCronTask(
     });
 
     // Update the CronJob's lastRun and runCount (cross-instance state stays Prisma)
-    await prisma.cronJob.update({
-        where: { id: cronJobId },
-        data: {
+    await db8.transaction(async (tx) => {
+        const job = await tx.orm.public.CronJob.where({ id: cronJobId }).forUpdate().first();
+        if (!job) return;
+        await tx.orm.public.CronJob.where({ id: cronJobId }).update({
             lastRun: new Date(),
-            runCount: { increment: 1 },
-        },
+            runCount: job.runCount + 1,
+        });
     });
 
     logger.info({ msg: "Cron task spawned", taskId: task.id, cronJobId, taskType: task.taskType });
@@ -117,18 +116,16 @@ export async function spawnCronTask(
 export async function spawnAsyncTask(
     options: SpawnTaskOptions & { triggeredBy?: string }
 ) {
-    const task = await prisma.workerTask.create({
-        data: {
-            name: options.name,
-            taskType: options.taskType,
-            taskCategory: "async",
-            triggeredBy: options.triggeredBy ?? "upload",
-            priority: options.priority ?? 5,
-            maxRetries: options.maxRetries ?? 3,
-            payload: (options.payload as never) ?? undefined,
-            createdBy: options.createdBy ?? null,
-            parentTaskId: options.parentTaskId ?? null,
-        },
+    const task = await db8.orm.public.WorkerTask.create({
+        name: options.name,
+        taskType: options.taskType,
+        taskCategory: "async",
+        triggeredBy: options.triggeredBy ?? "upload",
+        priority: options.priority ?? 5,
+        maxRetries: options.maxRetries ?? 3,
+        payload: (options.payload as never) ?? undefined,
+        createdBy: options.createdBy ?? null,
+        parentTaskId: options.parentTaskId ?? null,
     });
 
     await seedTaskMirror(task);
@@ -148,18 +145,16 @@ export async function spawnAsyncTask(
 export async function spawnRegularTask(
     options: SpawnTaskOptions & { triggeredBy?: string }
 ) {
-    const task = await prisma.workerTask.create({
-        data: {
-            name: options.name,
-            taskType: options.taskType,
-            taskCategory: "regular",
-            triggeredBy: options.triggeredBy ?? "admin",
-            priority: options.priority ?? 5,
-            maxRetries: options.maxRetries ?? 3,
-            payload: (options.payload as never) ?? undefined,
-            createdBy: options.createdBy ?? null,
-            parentTaskId: options.parentTaskId ?? null,
-        },
+    const task = await db8.orm.public.WorkerTask.create({
+        name: options.name,
+        taskType: options.taskType,
+        taskCategory: "regular",
+        triggeredBy: options.triggeredBy ?? "admin",
+        priority: options.priority ?? 5,
+        maxRetries: options.maxRetries ?? 3,
+        payload: (options.payload as never) ?? undefined,
+        createdBy: options.createdBy ?? null,
+        parentTaskId: options.parentTaskId ?? null,
     });
 
     await seedTaskMirror(task);
@@ -186,13 +181,11 @@ export async function logTaskEvent(
     metadata?: Record<string, unknown>
 ) {
     try {
-        await prisma.taskEvent.create({
-            data: {
-                taskId,
-                eventType,
-                message: message ?? null,
-                metadata: (metadata as never) ?? undefined,
-            },
+        await db8.orm.public.TaskEvent.create({
+            taskId,
+            eventType,
+            message: message ?? null,
+            metadata: (metadata as never) ?? undefined,
         });
     } catch (error) {
         // Don't let event logging failures break the task flow
@@ -208,14 +201,9 @@ export async function logTaskEvent(
  * Fetch a single task with its full event timeline and linked CronJob info.
  */
 export async function getTaskWithEvents(taskId: string) {
-    return prisma.workerTask.findUnique({
-        where: { id: taskId },
-        include: {
-            events: {
-                orderBy: { createdAt: "asc" },
-            },
-        },
-    });
+    return db8.orm.public.WorkerTask
+        .include("events", (events) => events.orderBy((e) => e.createdAt.asc()))
+        .first({ id: taskId });
 }
 
 /**
@@ -223,15 +211,9 @@ export async function getTaskWithEvents(taskId: string) {
  */
 export async function getTaskStats() {
     const [byCategory, byCategoryStatus, cronJobs] = await Promise.all([
-        prisma.workerTask.groupBy({
-            by: ["taskCategory"],
-            _count: true,
-        }),
-        prisma.workerTask.groupBy({
-            by: ["taskCategory", "status"],
-            _count: true,
-        }),
-        prisma.cronJob.count({ where: { isActive: true } }),
+        db8.orm.public.WorkerTask.groupBy("taskCategory").aggregate((a) => ({ n: a.count() })),
+        db8.orm.public.WorkerTask.groupBy("taskCategory", "status").aggregate((a) => ({ n: a.count() })),
+        db8.orm.public.CronJob.where({ isActive: true }).aggregate((a) => ({ n: a.count() })),
     ]);
 
     // Build a structured stats object
@@ -241,14 +223,14 @@ export async function getTaskStats() {
     for (const cat of categories) {
         stats[cat] = { total: 0, pending: 0, running: 0, completed: 0, failed: 0 };
         const catRow = byCategory.find((r) => r.taskCategory === cat);
-        if (catRow) stats[cat].total = catRow._count;
+        if (catRow) stats[cat].total = catRow.n;
 
         for (const row of byCategoryStatus) {
             if (row.taskCategory === cat && row.status in stats[cat]) {
-                (stats[cat] as Record<string, number>)[row.status] = row._count;
+                (stats[cat] as Record<string, number>)[row.status] = row.n;
             }
         }
     }
 
-    return { stats, activeCronJobs: cronJobs };
+    return { stats, activeCronJobs: cronJobs.n };
 }

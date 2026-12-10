@@ -22,8 +22,12 @@ jest.mock("@/lib/logger", () => {
 });
 
 jest.mock("@/lib/prisma", () => {
-  const mock = { $queryRaw: jest.fn() };
-  return { __esModule: true, default: mock };
+  const toArray = jest.fn();
+  const query = jest.fn(() => ({ toArray }));
+  const build = jest.fn(() => ({ plan: true }));
+  const returnsRow = jest.fn(() => ({ build }));
+  const sql = jest.fn(() => ({ returnsRow }));
+  return { __esModule: true, db8: { raw: { sql }, query }, toArray };
 });
 
 jest.mock("@/lib/db-utils", () => ({
@@ -41,7 +45,10 @@ import {
 } from "@/lib/services/accelerateProbe";
 
 // Mutable mock handles (documented repo pattern — factory-internal mocks).
-const prismaMock = jest.requireMock("@/lib/prisma") as { default: { $queryRaw: jest.Mock } };
+const prismaMock = jest.requireMock("@/lib/prisma") as {
+  db8: { query: jest.Mock };
+  toArray: jest.Mock;
+};
 const dbUtilsMock = jest.requireMock("@/lib/db-utils") as {
   isPlanLimitBreakerOpen: jest.Mock;
   isDbUnavailableError: jest.Mock;
@@ -53,8 +60,8 @@ describe("accelerateProbe (Spec 28)", () => {
     resetAccelerateProbeCacheForTests(); // module-level cache is shared across tests
     dbUtilsMock.isPlanLimitBreakerOpen.mockReturnValue(false);
     dbUtilsMock.isDbUnavailableError.mockReturnValue(false);
-    prismaMock.default.$queryRaw.mockReset();
-    prismaMock.default.$queryRaw.mockResolvedValue([{ "?column?": 1 }]);
+    prismaMock.toArray.mockReset();
+    prismaMock.toArray.mockResolvedValue([{ "?column?": 1 }]);
     // Fresh clock per test so TTL/caching assertions are deterministic.
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-10-11T10:00:00.000Z"));
@@ -71,7 +78,7 @@ describe("accelerateProbe (Spec 28)", () => {
       expect(result.latencyMs).not.toBeNull();
       expect(result.probeId).toMatch(/^[0-9a-f-]{36}$/);
       expect(result.checkedAt).toBe("2026-10-11T10:00:00.000Z");
-      expect(prismaMock.default.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prismaMock.toArray).toHaveBeenCalledTimes(1);
     });
 
     it("caches the result within the TTL window (no second probe)", async () => {
@@ -79,21 +86,21 @@ describe("accelerateProbe (Spec 28)", () => {
       jest.advanceTimersByTime(30_000); // default TTL 60s, still fresh
       const second = await probeAccelerate();
       expect(second.probeId).toBe(first.probeId);
-      expect(prismaMock.default.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prismaMock.toArray).toHaveBeenCalledTimes(1);
     });
 
     it("re-probes after the TTL window expires", async () => {
       await probeAccelerate();
       jest.advanceTimersByTime(61_000);
       await probeAccelerate();
-      expect(prismaMock.default.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(prismaMock.toArray).toHaveBeenCalledTimes(2);
     });
 
     it("force bypasses the cache and records a fresh probeId", async () => {
       const first = await probeAccelerate();
       const forced = await probeAccelerate({ force: true });
       expect(forced.probeId).not.toBe(first.probeId);
-      expect(prismaMock.default.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(prismaMock.toArray).toHaveBeenCalledTimes(2);
     });
 
     it("honours ACCELERATE_PROBE_TTL_MS env override", async () => {
@@ -104,7 +111,7 @@ describe("accelerateProbe (Spec 28)", () => {
         expect(first.ttlMs).toBe(5000);
         jest.advanceTimersByTime(10_000);
         await probeAccelerate();
-        expect(prismaMock.default.$queryRaw).toHaveBeenCalledTimes(2);
+        expect(prismaMock.toArray).toHaveBeenCalledTimes(2);
       } finally {
         if (prev === undefined) delete process.env.ACCELERATE_PROBE_TTL_MS;
         else process.env.ACCELERATE_PROBE_TTL_MS = prev;
@@ -116,11 +123,11 @@ describe("accelerateProbe (Spec 28)", () => {
       const result = await probeAccelerate();
       expect(result.state).toBe("open");
       expect(result.latencyMs).toBeNull();
-      expect(prismaMock.default.$queryRaw).not.toHaveBeenCalled();
+      expect(prismaMock.toArray).not.toHaveBeenCalled();
     });
 
     it("returns unreachable (never throws) when SELECT 1 errors", async () => {
-      prismaMock.default.$queryRaw.mockRejectedValue(new Error("Unable to connect to the Accelerate API"));
+      prismaMock.toArray.mockRejectedValue(new Error("Unable to connect to the Accelerate API"));
       const result = await probeAccelerate();
       expect(result.state).toBe("unreachable");
       expect(result.latencyMs).toBeNull();
@@ -130,7 +137,7 @@ describe("accelerateProbe (Spec 28)", () => {
       const prev = process.env.ACCELERATE_PROBE_TIMEOUT_MS;
       process.env.ACCELERATE_PROBE_TIMEOUT_MS = "100";
       try {
-        prismaMock.default.$queryRaw.mockImplementation(
+        prismaMock.toArray.mockImplementation(
           () =>
             new Promise((resolve) => {
               // Resolves far beyond the timeout — the race must reject first.
@@ -164,16 +171,16 @@ describe("accelerateProbe (Spec 28)", () => {
     it("returns true when the breaker is open (no probe attempted)", async () => {
       dbUtilsMock.isPlanLimitBreakerOpen.mockReturnValue(true);
       await expect(shouldSkipReap()).resolves.toBe(true);
-      expect(prismaMock.default.$queryRaw).not.toHaveBeenCalled();
+      expect(prismaMock.toArray).not.toHaveBeenCalled();
     });
 
     it("returns true when the last probe answered unreachable", async () => {
-      prismaMock.default.$queryRaw.mockRejectedValue(new Error("fetch failed"));
+      prismaMock.toArray.mockRejectedValue(new Error("fetch failed"));
       await expect(shouldSkipReap()).resolves.toBe(true);
     });
 
     it("recovers to false once the probe answers ok again (TTL expiry)", async () => {
-      prismaMock.default.$queryRaw.mockRejectedValueOnce(new Error("fetch failed"));
+      prismaMock.toArray.mockRejectedValueOnce(new Error("fetch failed"));
       await expect(shouldSkipReap()).resolves.toBe(true);
       // After the TTL window the failing result is stale — the NEXT probe hits
       // the (now healthy) DB and the gate opens.

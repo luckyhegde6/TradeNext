@@ -20,25 +20,26 @@
  * Run: `npx tsx scripts/backfill-recommendation-levels.ts`
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "../lib/prisma";
+import { closeDb } from "./close-db";
 import logger from "@/lib/logger";
 import { evaluateRecommendationLevels } from "@/lib/services/recommendationLevelEvaluator";
 
 async function backfill() {
   logger.info({ msg: "Backfill started: direction-consistent target/SL" });
 
-  const rows = await prisma.recommendationTracker.findMany({
-    where: { entryPrice: { gt: 0 } },
-    select: {
-      id: true,
-      symbol: true,
-      entryPrice: true,
-      targetPrice: true,
-      stopLoss: true,
-      status: true,
-      aiRecommendation: true,
-    },
-  });
+  const rows = await db8.orm.public.RecommendationTracker
+    .where((r) => r.entryPrice.gt(0))
+    .select(
+      "id",
+      "symbol",
+      "entryPrice",
+      "targetPrice",
+      "stopLoss",
+      "status",
+      "aiRecommendation",
+    )
+    .all();
 
   logger.info({ msg: "Trackers scanned", count: rows.length });
 
@@ -56,9 +57,9 @@ async function backfill() {
     // Only rewrite when the evaluator had to change something
     if (result.targetPrice === row.targetPrice && result.stopLoss === row.stopLoss) continue;
 
-    await prisma.recommendationTracker.update({
-      where: { id: row.id },
-      data: { targetPrice: result.targetPrice, stopLoss: result.stopLoss },
+    await db8.orm.public.RecommendationTracker.where({ id: row.id }).update({
+      targetPrice: result.targetPrice,
+      stopLoss: result.stopLoss,
     });
     updated++;
     if (result.corrections.length > 0) corrected++;
@@ -81,4 +82,6 @@ backfill()
     logger.error({ msg: "Backfill failed", error: e instanceof Error ? e.message : String(e) });
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await closeDb();
+  });

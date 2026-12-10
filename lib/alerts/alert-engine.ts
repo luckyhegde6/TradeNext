@@ -9,7 +9,7 @@
  *   - Escalation rules
  */
 
-import prisma from "@/lib/prisma";
+import { db8 } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { evaluateFilterGroup, resolveFieldValue } from "@/lib/screener/filter-engine";
 import type { FilterGroup, FilterField } from "@/lib/screener/condition-tree";
@@ -189,26 +189,24 @@ export async function evaluateAndDeliver(
   ruleIds?: string[],
   userId?: number
 ): Promise<AlertEvalResult[]> {
-  const where: any = { isActive: true };
-  if (ruleIds) where.id = { in: ruleIds };
-  if (userId) where.userId = userId;
+  let rulesQuery = db8.orm.public.AlertRule.where({ isActive: true });
+  if (ruleIds) rulesQuery = rulesQuery.where((r) => r.id.in(ruleIds));
+  if (userId) rulesQuery = rulesQuery.where({ userId });
 
-  const rules = await prisma.alertRule.findMany({ where });
+  const rules = await rulesQuery.all();
   const allResults: AlertEvalResult[] = [];
 
   for (const rule of rules) {
     try {
-      const result = await evaluateAlertRule(rule);
+      const ruleChannels = (rule.channels ?? []).filter((c): c is string => typeof c === "string");
+      const result = await evaluateAlertRule({ ...rule, channels: ruleChannels });
       allResults.push(result);
 
       if (result.triggered) {
         // Update rule trigger stats
-        await prisma.alertRule.update({
-          where: { id: rule.id },
-          data: {
-            lastTriggeredAt: new Date(),
-            triggerCount: { increment: 1 },
-          },
+        await db8.orm.public.AlertRule.where({ id: rule.id }).update({
+          lastTriggeredAt: new Date(),
+          triggerCount: rule.triggerCount + 1,
         });
 
         // Deliver via channels
@@ -224,7 +222,7 @@ export async function evaluateAndDeliver(
           metadata: { triggeredAt: new Date().toISOString() },
         };
 
-        await deliverAlert(context, rule.channels, rule.userId);
+        await deliverAlert(context, ruleChannels, rule.userId);
 
         // Check escalation
         if (rule.escalation) {
@@ -369,14 +367,12 @@ async function scheduleEscalation(
   });
 
   // Create a notification about pending escalation
-  await prisma.notification.create({
-    data: {
-      userId,
-      type: "alert_triggered",
-      title: "Alert Escalation Pending",
-      message: `Alert rule has escalation enabled. Will escalate in ${escalation.delayMinutes} minutes if not acknowledged.`,
-      link: "/alerts",
-    },
+  await db8.orm.public.Notification.create({
+    userId,
+    type: "alert_triggered",
+    title: "Alert Escalation Pending",
+    message: `Alert rule has escalation enabled. Will escalate in ${escalation.delayMinutes} minutes if not acknowledged.`,
+    link: "/alerts",
   });
 }
 

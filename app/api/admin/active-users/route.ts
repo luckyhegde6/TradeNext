@@ -22,20 +22,22 @@ export async function GET() {
         oneHourAgo.setHours(oneHourAgo.getHours() - 1);
 
         const [recentUsers, lastHour, totalUsers] = await Promise.all([
-            prisma.user.findMany({
-                where: { updatedAt: { gte: oneDayAgo } },
-                select: { id: true, name: true, email: true, role: true, updatedAt: true },
-                orderBy: { updatedAt: 'desc' },
-                take: 20,
-            }),
-            prisma.user.count({ where: { updatedAt: { gte: oneHourAgo } } }),
-            prisma.user.count(),
+            prisma.orm.public.User
+                .where((u) => u.updatedAt.gte(oneDayAgo))
+                .select("id", "name", "email", "role", "updatedAt")
+                .orderBy((u) => u.updatedAt.desc())
+                .limit(20)
+                .all(),
+            prisma.orm.public.User
+                .where((u) => u.updatedAt.gte(oneHourAgo))
+                .aggregate((a) => ({ n: a.count() })),
+            prisma.orm.public.User.aggregate((a) => ({ n: a.count() })),
         ]);
 
         const recentActivity = {
-            lastHour,
+            lastHour: lastHour.n,
             last24Hours: recentUsers.length,
-            totalUsers,
+            totalUsers: totalUsers.n,
         };
 
         return NextResponse.json({

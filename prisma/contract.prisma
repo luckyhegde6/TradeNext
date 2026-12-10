@@ -1,0 +1,1674 @@
+// use prisma-8
+// Printed from prisma/schema.prisma by `prisma contract print`.
+
+namespace public {
+  model User {
+    id                      Int                           @id @default(autoincrement())
+    email                   String
+    name                    String?
+    mobile                  String?
+    password                String?
+    role                    String                        @default("user")
+    isVerified              Boolean                       @default(false)
+    verificationCode        String?
+    verificationExpiry      DateTime(storage: timestamp)?
+    verificationResendCount Int                           @default(0)
+    isBlocked               Boolean                       @default(false)
+    telegramChatId          String?
+    telegramVerified        Boolean                       @default(false)
+    tokenVersion            Int                           @default(1)
+    currentSessionId        String?                       @onCreate(uuid())
+    createdAt               DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt               DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    aiAnalyses              AIAnalysis[]
+    aiConversations         AIConversation[]
+    foPositions             FOPosition[]
+    portfolios              Portfolio[]
+    posts                   Post[]
+    rebalancerConfigs       RebalancerConfig[]
+    sessions                UserSession[]
+
+    @@index([email], map: "User_email_key", unique: true)
+  }
+
+  model AIConversation {
+    id           String                       @id @onCreate(uuid())
+    userId       Int
+    analysisType String
+    title        String?
+    messages     Jsonb
+    tokenCount   Int                          @default(0)
+    messageCount Int                          @default(0)
+    isActive     Boolean                      @default(true)
+    createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt    DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    analyses     AIAnalysis[]
+    user         User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "ai_conversations_userId_idx")
+    @@index([updatedAt], map: "ai_conversations_updatedAt_idx")
+    @@map("ai_conversations")
+  }
+
+  model AIAnalysis {
+    id             String                       @id @onCreate(uuid())
+    userId         Int
+    analysisType   String
+    query          String
+    result         String
+    model          String
+    tokensUsed     Int                          @default(0)
+    executionTime  Int                          @default(0)
+    success        Boolean                      @default(true)
+    errorMessage   String?
+    metadata       Jsonb?
+    conversationId String?
+    createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    user           User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    conversation   AIConversation?              @relation(fields: [conversationId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([userId], map: "ai_analyses_userId_idx")
+    @@index([analysisType], map: "ai_analyses_analysisType_idx")
+    @@index([conversationId], map: "ai_analyses_conversationId_idx")
+    @@index([createdAt], map: "ai_analyses_createdAt_idx")
+    @@map("ai_analyses")
+  }
+
+  model AIInsight {
+    id         String                           @id @onCreate(uuid())
+    snapshotId String
+    summary    String
+    symbol     String?
+    source     String?
+    agentType  String?
+    confidence Decimal(precision: 5, scale: 4)?
+    metadata   Jsonb?
+    createdAt  DateTime(storage: timestamp)     @default(now()) @onCreate(now())
+
+    @@index([symbol], map: "ai_insights_symbol_idx")
+    @@index([source], map: "ai_insights_source_idx")
+    @@index([createdAt], map: "ai_insights_createdAt_idx")
+    @@map("ai_insights")
+  }
+
+  model AIRateLimit {
+    id            String                        @id @onCreate(uuid())
+    key           String
+    userId        Int?
+    ipAddress     String?
+    violations    Int                           @default(0)
+    tokenUsage    Int                           @default(0)
+    cooldownUntil DateTime(storage: timestamp)?
+    createdAt     DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt     DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([key], map: "ai_rate_limits_key_key", unique: true)
+    @@index([key], map: "ai_rate_limits_key_idx")
+    @@index([updatedAt], map: "ai_rate_limits_updatedAt_idx")
+    @@map("ai_rate_limits")
+  }
+
+  model APIRequestLog {
+    id            String                       @id @onCreate(uuid())
+    requestId     String
+    userId        Int?
+    userEmail     String?
+    ipAddress     String?
+    userAgent     String?
+    method        String
+    path          String
+    queryParams   String?
+    statusCode    Int?
+    responseTime  Int?
+    errorMessage  String?
+    isNSE         Boolean                      @default(false)
+    nseEndpoint   String?
+    isRateLimited Boolean                      @default(false)
+    isAnomaly     Boolean                      @default(false)
+    anomalyType   String?
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([requestId], map: "api_request_logs_requestId_key", unique: true)
+    @@index([userId], map: "api_request_logs_userId_idx")
+    @@index([ipAddress], map: "api_request_logs_ipAddress_idx")
+    @@index([path], map: "api_request_logs_path_idx")
+    @@index([statusCode], map: "api_request_logs_statusCode_idx")
+    @@index([isNSE], map: "api_request_logs_isNSE_idx")
+    @@index([isAnomaly], map: "api_request_logs_isAnomaly_idx")
+    @@index([createdAt], map: "api_request_logs_createdAt_idx")
+    @@map("api_request_logs")
+  }
+
+  model AdminAnnouncement {
+    id        Int                           @id @default(autoincrement())
+    title     String
+    message   String
+    type      String
+    target    String
+    isActive  Boolean                       @default(true)
+    startsAt  DateTime(storage: timestamp)?
+    endsAt    DateTime(storage: timestamp)?
+    link      String?
+    createdBy Int
+    createdAt DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([isActive, startsAt, endsAt], map: "admin_announcements_isActive_startsAt_endsAt_idx")
+    @@index([target], map: "admin_announcements_target_idx")
+    @@map("admin_announcements")
+  }
+
+  model AgentPerformanceLog {
+    id            String                        @id @onCreate(uuid())
+    agentType     String
+    symbol        String?
+    prediction    String
+    confidence    Float
+    entryPrice    Float
+    targetPrice   Float?
+    stopLoss      Float?
+    currentPrice  Float?
+    outcome       String?
+    returnPercent Float?
+    checkedAt     DateTime(storage: timestamp)?
+    checkInterval String?
+    promptVersion String?
+    modelUsed     String?
+    runId         String?
+    metadata      Jsonb?
+    createdAt     DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt     DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([agentType], map: "agent_performance_logs_agentType_idx")
+    @@index([symbol], map: "agent_performance_logs_symbol_idx")
+    @@index([outcome], map: "agent_performance_logs_outcome_idx")
+    @@index([promptVersion], map: "agent_performance_logs_promptVersion_idx")
+    @@index([createdAt], map: "agent_performance_logs_createdAt_idx")
+    @@map("agent_performance_logs")
+  }
+
+  model Alert {
+    id          String                        @id @onCreate(uuid())
+    userId      Int?
+    type        String
+    symbol      String?
+    condition   Jsonb
+    triggered   Boolean                       @default(false)
+    triggeredAt DateTime(storage: timestamp)?
+    seen        Boolean                       @default(false)
+    createdAt   DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+  }
+
+  model AlertChannel {
+    id           String                        @id @onCreate(uuid())
+    userId       Int                           @default(0)
+    type         String
+    name         String
+    config       Jsonb
+    isActive     Boolean                       @default(true)
+    verified     Boolean                       @default(false)
+    lastTestedAt DateTime(storage: timestamp)?
+    createdAt    DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt    DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([userId], map: "alert_channels_userId_idx")
+    @@index([type], map: "alert_channels_type_idx")
+    @@map("alert_channels")
+  }
+
+  model AlertRule {
+    id              String                        @id @onCreate(uuid())
+    userId          Int
+    name            String
+    description     String?
+    condition       Jsonb
+    channels        String?[]?
+    schedule        Jsonb?
+    escalation      Jsonb?
+    action          Jsonb?
+    isActive        Boolean                       @default(true)
+    lastTriggeredAt DateTime(storage: timestamp)?
+    triggerCount    Int                           @default(0)
+    createdAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt       DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    events          AlertEvent[]
+
+    @@index([userId], map: "alert_rules_userId_idx")
+    @@index([isActive], map: "alert_rules_isActive_idx")
+    @@map("alert_rules")
+  }
+
+  model AlertEvent {
+    id             String                        @id @onCreate(uuid())
+    ruleId         String
+    channelId      String?
+    channelType    String
+    status         String
+    error          String?
+    metadata       Jsonb?
+    deliveredAt    DateTime(storage: timestamp)?
+    attemptedAt    DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    acknowledgedAt DateTime(storage: timestamp)?
+    rule           AlertRule                     @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "alert_events_ruleId_attemptedAt_idx")
+
+    @@index([ruleId, attemptedAt], map: "alert_events_ruleId_attemptedAt_idx")
+    @@index([channelType], map: "alert_events_channelType_idx")
+    @@index([status], map: "alert_events_status_idx")
+    @@map("alert_events")
+  }
+
+  model AnomalyAlert {
+    id             String                        @id @onCreate(uuid())
+    alertType      String
+    severity       String
+    title          String
+    description    String
+    identifier     String?
+    identifierType String?
+    endpoint       String?
+    metadata       Jsonb?
+    isResolved     Boolean                       @default(false)
+    resolvedAt     DateTime(storage: timestamp)?
+    resolvedBy     Int?
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+
+    @@index([alertType], map: "anomaly_alerts_alertType_idx")
+    @@index([severity], map: "anomaly_alerts_severity_idx")
+    @@index([isResolved], map: "anomaly_alerts_isResolved_idx")
+    @@index([createdAt], map: "anomaly_alerts_createdAt_idx")
+    @@map("anomaly_alerts")
+  }
+
+  model AuditLog {
+    id             String                       @id @onCreate(uuid())
+    userId         Int?
+    userEmail      String?
+    action         String
+    resource       String?
+    resourceId     String?
+    method         String?
+    path           String?
+    requestBody    Jsonb?
+    responseStatus Int?
+    responseTime   Int?
+    ipAddress      String?
+    userAgent      String?
+    metadata       Jsonb?
+    nseEndpoint    String?
+    errorMessage   String?
+    createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([userId], map: "audit_logs_userId_idx")
+    @@index([action], map: "audit_logs_action_idx")
+    @@index([createdAt], map: "audit_logs_createdAt_idx")
+    @@index([resource], map: "audit_logs_resource_idx")
+    @@map("audit_logs")
+  }
+
+  model BacktestHistory {
+    id        String                       @id @onCreate(uuid())
+    symbol    String
+    fromDate  String
+    toDate    String
+    series    String                       @default("EQ")
+    ohlcv     Jsonb
+    barCount  Int                          @default(0)
+    fetchedAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([symbol, fromDate, toDate, series], map: "backtest_history_symbol_fromDate_toDate_series_key", unique: true)
+    @@index([symbol], map: "backtest_history_symbol_idx")
+    @@index([fetchedAt], map: "backtest_history_fetchedAt_idx")
+    @@map("backtest_history")
+  }
+
+  model BacktestRun {
+    id             String                            @id @onCreate(uuid())
+    userId         Int
+    name           String
+    strategyId     String?
+    configId       String?
+    entryFilter    Jsonb
+    exitFilter     Jsonb?
+    startDate      DateTime(storage: timestamp)
+    endDate        DateTime(storage: timestamp)
+    initialCapital Decimal(precision: 30, scale: 2)? @default(1000000)
+    totalTrades    Int                               @default(0)
+    winRate        Decimal(precision: 10, scale: 4)?
+    totalPnl       Decimal(precision: 30, scale: 2)?
+    maxDrawdown    Decimal(precision: 10, scale: 4)?
+    sharpeRatio    Decimal(precision: 10, scale: 4)?
+    status         String                            @default("pending")
+    createdAt      DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+    trades         BacktestTrade[]
+
+    @@index([userId], map: "backtest_runs_userId_idx")
+    @@index([status], map: "backtest_runs_status_idx")
+    @@map("backtest_runs")
+  }
+
+  model BacktestTrade {
+    id          String                            @id @onCreate(uuid())
+    runId       String
+    symbol      String
+    entryDate   DateTime(storage: timestamp)
+    exitDate    DateTime(storage: timestamp)?
+    entryPrice  Decimal(precision: 30, scale: 2)?
+    exitPrice   Decimal(precision: 30, scale: 2)?
+    quantity    Int?
+    pnl         Decimal(precision: 30, scale: 2)?
+    pnlPercent  Decimal(precision: 10, scale: 4)?
+    entryReason String?
+    exitReason  String?
+    run         BacktestRun                       @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([runId], map: "backtest_trades_runId_idx")
+    @@index([symbol], map: "backtest_trades_symbol_idx")
+    @@map("backtest_trades")
+  }
+
+  model BlockDeal {
+    id             Int                          @id @default(autoincrement())
+    date           DateTime(storage: timestamp)
+    symbol         String
+    securityName   String
+    clientName     String
+    buySell        String
+    quantityTraded Int
+    tradePrice     Float
+    remarks        String?
+    importedAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([date], map: "block_deals_date_idx")
+    @@index([symbol], map: "block_deals_symbol_idx")
+    @@map("block_deals")
+  }
+
+  model BulkDeal {
+    id             Int                          @id @default(autoincrement())
+    date           DateTime(storage: timestamp)
+    symbol         String
+    securityName   String
+    clientName     String
+    buySell        String
+    quantityTraded Int
+    tradePrice     Float
+    remarks        String?
+    importedAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([date], map: "bulk_deals_date_idx")
+    @@index([symbol], map: "bulk_deals_symbol_idx")
+    @@map("bulk_deals")
+  }
+
+  model ChartinkScreener {
+    id              String                        @id
+    name            String
+    url             String
+    categoryId      String
+    categoryName    String
+    scanClause      String?
+    debugClause     String?
+    columnClause    String?
+    backtestMaxRows Int?                          @default(160)
+    scanlinkId      String?
+    backtestUrl     String?
+    enabled         Boolean                       @default(true)
+    lastRunAt       DateTime(storage: timestamp)?
+    nextRunAt       DateTime(storage: timestamp)?
+    resultCount     Int                           @default(0)
+    createdAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt       DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    results         ChartinkScreenerResult[]
+
+    @@index([categoryId], map: "chartink_screeners_categoryId_idx")
+    @@index([enabled], map: "chartink_screeners_enabled_idx")
+    @@map("chartink_screeners")
+  }
+
+  model ChartinkScreenerRun {
+    id           String                        @id @onCreate(uuid())
+    startedAt    DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    finishedAt   DateTime(storage: timestamp)?
+    status       String                        @default("running")
+    error        String?
+    screenersRun Int                           @default(0)
+    rowsInserted Int                           @default(0)
+    ttlHours     Int                           @default(72)
+    results      ChartinkScreenerResult[]
+
+    @@index([startedAt], map: "chartink_screener_runs_startedAt_idx")
+    @@index([status], map: "chartink_screener_runs_status_idx")
+    @@map("chartink_screener_runs")
+  }
+
+  model ChartinkScreenerResult {
+    id            String                            @id @onCreate(uuid())
+    runId         String
+    screenerId    String
+    symbol        String
+    name          String?
+    bsecode       String?
+    close         Decimal(precision: 30, scale: 6)?
+    changePercent Decimal(precision: 12, scale: 4)?
+    conditionFlag Int?
+    volume        Decimal(precision: 30, scale: 6)?
+    raw           Jsonb?
+    capturedAt    DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    expiresAt     DateTime(storage: timestamp)
+    run           ChartinkScreenerRun               @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    screener      ChartinkScreener                  @relation(fields: [screenerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([screenerId], map: "chartink_screener_results_screenerId_idx")
+    @@index([symbol], map: "chartink_screener_results_symbol_idx")
+    @@index([expiresAt], map: "chartink_screener_results_expiresAt_idx")
+    @@index([runId], map: "chartink_screener_results_runId_idx")
+    @@map("chartink_screener_results")
+  }
+
+  model CorporateAction {
+    id                   Int                               @id @default(autoincrement())
+    symbol               String
+    companyName          String
+    series               String?
+    subject              String?
+    actionType           String
+    exDate               DateTime(storage: timestamp)?
+    recordDate           DateTime(storage: timestamp)?
+    effectiveDate        DateTime(storage: timestamp)?
+    faceValue            String?
+    oldFV                String?
+    newFV                String?
+    ratio                String?
+    dividendPerShare     Decimal(precision: 30, scale: 6)?
+    dividendYield        Decimal(precision: 30, scale: 6)?
+    isin                 String?
+    bookClosureStartDate DateTime(storage: timestamp)?
+    bookClosureEndDate   DateTime(storage: timestamp)?
+    announcementDate     DateTime(storage: timestamp)?
+    source               String                            @default("admin")
+    createdAt            DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    updatedAt            DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+
+    @@index([symbol, actionType, exDate], map: "corporate_actions_symbol_actionType_exDate_key", unique: true)
+    @@index([symbol], map: "corporate_actions_symbol_idx")
+    @@index([exDate], map: "corporate_actions_exDate_idx")
+    @@index([actionType], map: "corporate_actions_actionType_idx")
+    @@index([source], map: "corporate_actions_source_idx")
+    @@map("corporate_actions")
+  }
+
+  model CorporateAnnouncement {
+    id                String                       @id @onCreate(cuid(2))
+    symbol            String
+    companyName       String
+    subject           String
+    details           String?
+    broadcastDateTime DateTime(storage: timestamp)
+    attachment        String?
+    createdAt         DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([broadcastDateTime], map: "CorporateAnnouncement_broadcastDateTime_idx")
+  }
+
+  model CronJob {
+    id             String                        @id @onCreate(uuid())
+    name           String
+    description    String?
+    taskType       String
+    cronExpression String
+    isActive       Boolean                       @default(true)
+    lastRun        DateTime(storage: timestamp)?
+    nextRun        DateTime(storage: timestamp)?
+    runCount       Int                           @default(0)
+    successCount   Int                           @default(0)
+    failureCount   Int                           @default(0)
+    config         Jsonb?
+    createdBy      Int?
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([taskType], map: "cron_jobs_taskType_idx")
+    @@index([isActive], map: "cron_jobs_isActive_idx")
+    @@map("cron_jobs")
+  }
+
+  model DailyPrice {
+    ticker    String
+    tradeDate DateTime(storage: timestamp)
+    open      Decimal(precision: 30, scale: 6)?
+    high      Decimal(precision: 30, scale: 6)?
+    low       Decimal(precision: 30, scale: 6)?
+    close     Decimal(precision: 30, scale: 6)?
+    volume    BigInt?
+    vwap      Decimal(precision: 30, scale: 6)?
+
+    @@id([ticker, tradeDate])
+    @@map("daily_prices")
+  }
+
+  model DailyRecommendationRun {
+    id                  String                        @id @onCreate(uuid())
+    runDate             DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    status              String                        @default("running")
+    triggeredBy         String                        @default("system")
+    totalScreeners      Int                           @default(0)
+    successfulScreeners Int                           @default(0)
+    totalStocks         Int                           @default(0)
+    uniqueStocks        Int                           @default(0)
+    aiProcessed         Int                           @default(0)
+    aiFailed            Int                           @default(0)
+    executionTimeMs     Int?
+    errorMessage        String?
+    metadata            Jsonb?
+    createdAt           DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    completedAt         DateTime(storage: timestamp)?
+    stocks              DailyRecommendationStock[]
+
+    @@index([runDate], map: "daily_recommendation_runs_runDate_idx")
+    @@index([status], map: "daily_recommendation_runs_status_idx")
+    @@index([triggeredBy], map: "daily_recommendation_runs_triggeredBy_idx")
+    @@map("daily_recommendation_runs")
+  }
+
+  model RecommendationTracker {
+    id                  String                        @id @onCreate(uuid())
+    symbol              String
+    status              String                        @default("active")
+    entryPrice          Float
+    currentPrice        Float?
+    targetPrice         Float
+    stopLoss            Float
+    timeHorizon         String
+    confidence          Float
+    aiRecommendation    String
+    analysisMode        String?
+    reasoning           String?
+    riskFactors         Jsonb?
+    screenerAttribution Jsonb?
+    lastCheckedAt       DateTime(storage: timestamp)?
+    createdAt           DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt           DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    dailyStocks         DailyRecommendationStock[]
+    statusHistory       RecommendationStatusHistory[]
+
+    @@index([symbol, createdAt], map: "recommendation_trackers_symbol_createdAt_key", unique: true)
+    @@index([symbol], map: "recommendation_trackers_symbol_idx")
+    @@index([status], map: "recommendation_trackers_status_idx")
+    @@index([createdAt], map: "recommendation_trackers_createdAt_idx")
+    @@map("recommendation_trackers")
+  }
+
+  model DailyRecommendationStock {
+    id                  String                       @id @onCreate(uuid())
+    runId               String
+    trackerId           String?
+    symbol              String
+    price               Float
+    change              Float?
+    changePercent       Float?
+    volume              BigInt?
+    screenerAttribution Jsonb?
+    screenerCount       Int                          @default(0)
+    aiRecommendation    String?
+    confidence          Float?
+    targetPrice         Float?
+    stopLoss            Float?
+    timeHorizon         String?
+    analysisMode        String?
+    reasoning           String?
+    riskFactors         Jsonb?
+    aiTokensUsed        Int                          @default(0)
+    aiExecutionMs       Int                          @default(0)
+    aiSuccess           Boolean                      @default(false)
+    aiError             String?
+    createdAt           DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    run                 DailyRecommendationRun       @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    tracker             RecommendationTracker?       @relation(fields: [trackerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@index([runId, symbol], map: "daily_recommendation_stocks_runId_symbol_key", unique: true)
+    @@index([runId], map: "daily_recommendation_stocks_runId_idx")
+    @@index([trackerId], map: "daily_recommendation_stocks_trackerId_idx")
+    @@index([symbol], map: "daily_recommendation_stocks_symbol_idx")
+    @@index([aiRecommendation], map: "daily_recommendation_stocks_aiRecommendation_idx")
+    @@map("daily_recommendation_stocks")
+  }
+
+  model DailyScreenerSync {
+    id          String                       @id @onCreate(uuid())
+    syncDate    DateTime(storage: timestamp)
+    data        Jsonb
+    recordCount Int                          @default(0)
+    status      String                       @default("completed")
+    error       String?
+    createdAt   DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt   DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([syncDate], map: "daily_screener_syncs_syncDate_key", unique: true)
+    @@index([syncDate], map: "daily_screener_syncs_syncDate_idx")
+    @@map("daily_screener_syncs")
+  }
+
+  model DeliveryLog {
+    id          String                       @id @onCreate(uuid())
+    eventId     String
+    channelId   String?
+    channelType String
+    attempt     Int                          @default(1)
+    status      String
+    statusCode  Int?
+    response    String?
+    durationMs  Int?
+    attemptedAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([eventId], map: "delivery_logs_eventId_idx")
+    @@index([status], map: "delivery_logs_status_idx")
+    @@map("delivery_logs")
+  }
+
+  model FOPosition {
+    id           String                            @id @onCreate(uuid())
+    userId       Int
+    symbol       String
+    type         String
+    direction    String
+    quantity     Int
+    entryPrice   Decimal(precision: 30, scale: 6)
+    currentPrice Decimal(precision: 30, scale: 6)?
+    premium      Decimal(precision: 30, scale: 6)?
+    strike       Decimal(precision: 30, scale: 6)?
+    expiry       DateTime(storage: timestamp)?
+    status       String                            @default("OPEN")
+    closePrice   Decimal(precision: 30, scale: 6)?
+    closeDate    DateTime(storage: timestamp)?
+    pnl          Decimal(precision: 30, scale: 6)?
+    notes        String?
+    createdAt    DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    updatedAt    DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+    user         User                              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "fo_positions_userId_idx")
+    @@index([symbol], map: "fo_positions_symbol_idx")
+    @@index([status], map: "fo_positions_status_idx")
+    @@index([expiry], map: "fo_positions_expiry_idx")
+    @@map("fo_positions")
+  }
+
+  model FinancialScore {
+    id              String                            @id @onCreate(uuid())
+    symbol          String
+    fScore          Int                               @default(0)
+    roa             Decimal(precision: 10, scale: 4)?
+    roaChange       Decimal(precision: 10, scale: 4)?
+    cfo             Decimal(precision: 10, scale: 4)?
+    cfoVsNi         Decimal(precision: 10, scale: 4)?
+    currentRatio    Decimal(precision: 10, scale: 4)?
+    currentRatioChg Decimal(precision: 10, scale: 4)?
+    leverage        Decimal(precision: 10, scale: 4)?
+    leverageChange  Decimal(precision: 10, scale: 4)?
+    sharesChange    Decimal(precision: 10, scale: 4)?
+    grossMargin     Decimal(precision: 10, scale: 4)?
+    marginChange    Decimal(precision: 10, scale: 4)?
+    assetTurnover   Decimal(precision: 10, scale: 4)?
+    turnoverChange  Decimal(precision: 10, scale: 4)?
+    periodType      String                            @default("annual")
+    asOf            DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    createdAt       DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+
+    @@index([symbol, periodType, asOf], map: "financial_scores_symbol_periodType_asOf_key", unique: true)
+    @@index([symbol], map: "financial_scores_symbol_idx")
+    @@map("financial_scores")
+  }
+
+  model Portfolio {
+    id               String                       @id @onCreate(uuid())
+    userId           Int
+    name             String
+    currency         String                       @default("INR")
+    createdAt        DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt        DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    fundTransactions FundTransaction[]
+    transactions     Transaction[]
+    user             User                         @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+  }
+
+  model FundTransaction {
+    id          String                           @id @onCreate(uuid())
+    portfolioId String
+    type        String
+    amount      Decimal(precision: 30, scale: 6)
+    date        DateTime(storage: timestamp)     @default(now()) @onCreate(now())
+    notes       String?
+    portfolio   Portfolio                        @relation(fields: [portfolioId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+  }
+
+  model Fundamental {
+    ticker             String
+    asOf               DateTime(storage: timestamp)
+    periodType         String
+    revenue            Decimal(precision: 30, scale: 6)?
+    netIncome          Decimal(precision: 30, scale: 6)?
+    totalAssets        Decimal(precision: 30, scale: 6)?
+    totalLiabilities   Decimal(precision: 30, scale: 6)?
+    cash               Decimal(precision: 30, scale: 6)?
+    shareholdersEquity Decimal(precision: 30, scale: 6)?
+    eps                Decimal(precision: 30, scale: 6)?
+    peRatio            Decimal(precision: 30, scale: 6)?
+    roe                Decimal(precision: 30, scale: 6)?
+    roic               Decimal(precision: 30, scale: 6)?
+    rawJson            Jsonb?
+
+    @@id([ticker, asOf, periodType])
+    @@map("fundamentals")
+  }
+
+  model GoogleSheetsConfig {
+    id          String                        @id @default("singleton")
+    sheetId     String?
+    displayName String?
+    enabled     Boolean                       @default(false)
+    lastSyncAt  DateTime(storage: timestamp)?
+    tabMarks    Jsonb?
+    createdAt   DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt   DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@map("google_sheets_config")
+  }
+
+  model GoogleSheetsLedger {
+    seq       Int                          @id @default(autoincrement())
+    tab       String
+    rowJson   Jsonb
+    runId     String?
+    reason    String?
+    delivered Boolean                      @default(false)
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([tab, seq], map: "google_sheets_ledger_tab_seq_idx")
+    @@index([tab, delivered], map: "google_sheets_ledger_tab_delivered_idx")
+    @@map("google_sheets_ledger")
+  }
+
+  model Index {
+    id        String                       @id @onCreate(uuid())
+    name      String
+    display   String?
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([name], map: "Index_name_key", unique: true)
+  }
+
+  model IndexClose {
+    id        String                            @id @onCreate(uuid())
+    indexName String
+    asOf      DateTime(storage: timestamp)
+    open      Decimal(precision: 30, scale: 6)?
+    high      Decimal(precision: 30, scale: 6)?
+    low       Decimal(precision: 30, scale: 6)?
+    close     Decimal(precision: 30, scale: 6)?
+    vwap      Decimal(precision: 30, scale: 6)?
+    volume    BigInt?
+
+    @@index([indexName, asOf], map: "index_closes_indexName_asOf_idx")
+    @@map("index_closes")
+  }
+
+  model IndexHeatmapItem {
+    id        String                            @id @onCreate(cuid(2))
+    indexName String
+    symbol    String
+    lastPrice Decimal(precision: 30, scale: 6)
+    change    Decimal(precision: 30, scale: 6)
+    pChange   Decimal(precision: 30, scale: 6)
+    volume    BigInt?
+    value     Decimal(precision: 30, scale: 6)?
+    high      Decimal(precision: 30, scale: 6)?
+    low       Decimal(precision: 30, scale: 6)?
+    yearHigh  Decimal(precision: 30, scale: 6)?
+    yearLow   Decimal(precision: 30, scale: 6)?
+    updatedAt DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+
+    @@index([indexName, symbol], map: "IndexHeatmapItem_indexName_symbol_key", unique: true)
+    @@index([indexName], map: "IndexHeatmapItem_indexName_idx")
+  }
+
+  model IndexPoint {
+    id        String                            @id @onCreate(uuid())
+    indexName String
+    time      DateTime(storage: timestamp)
+    open      Decimal(precision: 30, scale: 6)?
+    high      Decimal(precision: 30, scale: 6)?
+    low       Decimal(precision: 30, scale: 6)?
+    close     Decimal(precision: 30, scale: 6)?
+    volume    BigInt?
+
+    @@index([indexName, time], map: "IndexPoint_indexName_time_idx")
+  }
+
+  model IndexQuote {
+    id                String                       @id @onCreate(cuid(2))
+    indexName         String
+    lastPrice         String
+    change            String
+    pChange           String
+    open              String?
+    high              String?
+    low               String?
+    previousClose     String?
+    yearHigh          String?
+    yearLow           String?
+    peRatio           String?
+    pbRatio           String?
+    dividendYield     String?
+    marketStatus      String?
+    advances          Int?
+    declines          Int?
+    unchanged         Int?
+    totalTradedVolume String?
+    totalTradedValue  String?
+    updatedAt         DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    timestamp         DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([indexName], map: "IndexQuote_indexName_key", unique: true)
+  }
+
+  model IndexWeight {
+    id        String                            @id @onCreate(uuid())
+    indexName String
+    ticker    String
+    security  String?
+    weight    Decimal(precision: 10, scale: 4)?
+    asOf      DateTime(storage: timestamp)
+
+    @@index([indexName, ticker, asOf], map: "index_weights_indexName_ticker_asOf_idx")
+    @@map("index_weights")
+  }
+
+  model InsiderTrading {
+    id              Int                               @id @default(autoincrement())
+    symbol          String
+    companyName     String
+    acqName         String
+    transactionType String
+    securities      Decimal(precision: 30, scale: 2)
+    price           Decimal(precision: 30, scale: 2)?
+    value           Decimal(precision: 30, scale: 2)?
+    secAcqPromoter  String?
+    secType         String?
+    afterSec        Decimal(precision: 30, scale: 2)?
+    mode            String?
+    remarks         String?
+    broadcastDate   DateTime(storage: timestamp)?
+    createdAt       DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+
+    @@index([symbol], map: "insider_trading_symbol_idx")
+    @@index([broadcastDate], map: "insider_trading_broadcastDate_idx")
+    @@map("insider_trading")
+  }
+
+  model IntelligenceCache {
+    id          String                       @id @onCreate(cuid(2))
+    symbol      String
+    version     Int                          @default(1)
+    data        Jsonb
+    modelUsed   String?
+    generatedAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    expiresAt   DateTime(storage: timestamp)
+    createdAt   DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([symbol], map: "intelligence_cache_symbol_key", unique: true)
+    @@index([symbol, expiresAt], map: "intelligence_cache_symbol_expiresAt_idx")
+    @@map("intelligence_cache")
+  }
+
+  model JoinRequest {
+    id        String                       @id @onCreate(cuid(2))
+    name      String
+    email     String
+    mobile    String?
+    message   String?
+    status    String                       @default("pending")
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([email], map: "join_requests_email_key", unique: true)
+    @@map("join_requests")
+  }
+
+  model MarketCache {
+    id              String                        @id @onCreate(uuid())
+    cacheKey        String
+    dataType        String
+    indexName       String?
+    data            Jsonb
+    recordCount     Int                           @default(0)
+    nseLastModified DateTime(storage: timestamp)?
+    lastSyncedAt    DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    nextSyncAt      DateTime(storage: timestamp)?
+    marketStatus    String                        @default("closed")
+    syncStatus      String                        @default("idle")
+    syncError       String?
+    createdAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt       DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([cacheKey], map: "market_cache_cacheKey_key", unique: true)
+    @@index([dataType], map: "market_cache_dataType_idx")
+    @@index([indexName], map: "market_cache_indexName_idx")
+    @@index([lastSyncedAt], map: "market_cache_lastSyncedAt_idx")
+    @@index([nextSyncAt], map: "market_cache_nextSyncAt_idx")
+    @@map("market_cache")
+  }
+
+  model MarketSnapshot {
+    id         String                       @id @onCreate(uuid())
+    type       String
+    payload    Jsonb
+    capturedAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([type, capturedAt], map: "MarketSnapshot_type_capturedAt_idx")
+  }
+
+  model Notification {
+    id             String                        @id @onCreate(uuid())
+    userId         Int
+    type           String
+    title          String
+    message        String
+    link           String?
+    isRead         Boolean                       @default(false)
+    isAddressed    Boolean                       @default(false)
+    addressedAt    DateTime(storage: timestamp)?
+    addressedBy    Int?
+    channelId      String?
+    deliveryStatus String?
+    acknowledgedAt DateTime(storage: timestamp)?
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+
+    @@index([userId], map: "notifications_userId_idx")
+    @@index([isRead], map: "notifications_isRead_idx")
+    @@index([isAddressed], map: "notifications_isAddressed_idx")
+    @@index([createdAt], map: "notifications_createdAt_idx")
+    @@map("notifications")
+  }
+
+  model OutboundNotification {
+    id               String                        @id @onCreate(uuid())
+    createdAt        DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt        DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    sentAt           DateTime(storage: timestamp)?
+    deliveredAt      DateTime(storage: timestamp)?
+    channel          String
+    chatId           String?
+    recipientType    String?
+    recipientId      String?
+    notificationType String
+    title            String?
+    message          String
+    messagePreview   String?
+    status           String                        @default("pending")
+    error            String?
+    attemptCount     Int                           @default(0)
+    lastAttemptAt    DateTime(storage: timestamp)?
+    source           String?
+    triggeredBy      String?
+    batchId          String?
+    parentId         String?
+    metadata         Jsonb?
+    cancelledAt      DateTime(storage: timestamp)?
+    cancelledBy      String?
+
+    @@index([createdAt], map: "outbound_notifications_createdAt_idx")
+    @@index([status], map: "outbound_notifications_status_idx")
+    @@index([channel], map: "outbound_notifications_channel_idx")
+    @@index([notificationType], map: "outbound_notifications_notificationType_idx")
+    @@index([chatId], map: "outbound_notifications_chatId_idx")
+    @@index([batchId], map: "outbound_notifications_batchId_idx")
+    @@index([recipientId], map: "outbound_notifications_recipientId_idx")
+    @@map("outbound_notifications")
+  }
+
+  model PasswordResetRequest {
+    id        String                       @id @onCreate(cuid(2))
+    email     String
+    reason    String?
+    status    String                       @default("pending")
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([status], map: "password_reset_requests_status_idx")
+    @@index([email], map: "password_reset_requests_email_idx")
+    @@map("password_reset_requests")
+  }
+
+  model Post {
+    id        Int                          @id @default(autoincrement())
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    title     String
+    content   String?
+    published Boolean                      @default(false)
+    authorId  Int?
+    author    User?                        @relation(fields: [authorId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+  }
+
+  model RateLimit {
+    id            String                       @id @onCreate(uuid())
+    userId        Int
+    endpoint      String
+    requestCount  Int                          @default(0)
+    windowStart   DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    isFlagged     Boolean                      @default(false)
+    lastRequestAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt     DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([userId, endpoint], map: "rate_limits_userId_endpoint_key", unique: true)
+    @@index([userId], map: "rate_limits_userId_idx")
+    @@index([isFlagged], map: "rate_limits_isFlagged_idx")
+    @@map("rate_limits")
+  }
+
+  model RateLimitConfig {
+    id             String                        @id @onCreate(uuid())
+    identifier     String
+    identifierType String
+    endpoint       String?
+    limit          Int                           @default(100)
+    windowSeconds  Int                           @default(60)
+    currentCount   Int                           @default(0)
+    resetAt        DateTime(storage: timestamp)?
+    isBlocked      Boolean                       @default(false)
+    blockReason    String?
+    createdAt      DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([identifier], map: "rate_limit_configs_identifier_key", unique: true)
+    @@index([identifier], map: "rate_limit_configs_identifier_idx")
+    @@index([identifierType], map: "rate_limit_configs_identifierType_idx")
+    @@map("rate_limit_configs")
+  }
+
+  model RebalancerConfig {
+    id             String                          @id @onCreate(uuid())
+    userId         Int
+    name           String                          @default("Default")
+    categories     Jsonb
+    driftThreshold Decimal(precision: 5, scale: 2) @default(5)
+    createdAt      DateTime(storage: timestamp)    @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp)    @onCreate(now()) @onUpdate(now())
+    user           User                            @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId], map: "rebalancer_configs_userId_idx")
+    @@map("rebalancer_configs")
+  }
+
+  model RecommendationAlertSubscription {
+    id        String                       @id @onCreate(uuid())
+    userId    Int
+    chatId    String
+    isActive  Boolean                      @default(true)
+    notifyOn  String                       @default("all")
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([userId], map: "recommendation_alert_subscriptions_userId_key", unique: true)
+    @@index([chatId], map: "recommendation_alert_subscriptions_chatId_key", unique: true)
+    @@index([userId], map: "recommendation_alert_subscriptions_userId_idx")
+    @@index([chatId], map: "recommendation_alert_subscriptions_chatId_idx")
+    @@index([isActive], map: "recommendation_alert_subscriptions_isActive_idx")
+    @@map("recommendation_alert_subscriptions")
+  }
+
+  model RecommendationArchive {
+    id                  String                       @id @onCreate(uuid())
+    symbol              String
+    trackerId           String
+    lastRunId           String?
+    runDate             DateTime(storage: timestamp)
+    entryPrice          Float
+    currentPrice        Float?
+    targetPrice         Float?
+    stopLoss            Float?
+    category            String?
+    aiRecommendation    String?
+    confidence          Float?
+    reasoning           String?
+    riskFactors         Jsonb?
+    screenerAttribution Jsonb?
+    finalStatus         String
+    returnPercent       Float?
+    daysTracked         Int
+    statusHistory       Jsonb?
+    archivedReason      String
+    archivedAt          DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([symbol], map: "recommendation_archives_symbol_idx")
+    @@index([finalStatus], map: "recommendation_archives_finalStatus_idx")
+    @@index([runDate], map: "recommendation_archives_runDate_idx")
+    @@index([archivedAt], map: "recommendation_archives_archivedAt_idx")
+    @@map("recommendation_archives")
+  }
+
+  model RecommendationStatusHistory {
+    id             String                       @id @onCreate(uuid())
+    trackerId      String
+    previousStatus String?
+    newStatus      String
+    triggerSource  String
+    metadata       Jsonb?
+    createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    tracker        RecommendationTracker        @relation(fields: [trackerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([trackerId], map: "recommendation_status_history_trackerId_idx")
+    @@index([newStatus], map: "recommendation_status_history_newStatus_idx")
+    @@index([createdAt], map: "recommendation_status_history_createdAt_idx")
+    @@map("recommendation_status_history")
+  }
+
+  model StockRecommendation {
+    id             String                            @id @onCreate(uuid())
+    symbol         String
+    entryRange     String?
+    shortTerm      String?
+    longTerm       String?
+    intraday       String?
+    recommendation String
+    analystRating  String?
+    profitRangeMin Decimal(precision: 30, scale: 2)?
+    profitRangeMax Decimal(precision: 30, scale: 2)?
+    targetPrice    Decimal(precision: 30, scale: 2)?
+    analysis       String?
+    imageUrl       String?
+    isActive       Boolean                           @default(true)
+    createdBy      Int?
+    createdAt      DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+    subscriptions  RecommendationSubscription[]
+
+    @@index([symbol], map: "stock_recommendations_symbol_idx")
+    @@index([isActive], map: "stock_recommendations_isActive_idx")
+    @@map("stock_recommendations")
+  }
+
+  model RecommendationSubscription {
+    id               String                       @id @onCreate(uuid())
+    userId           Int
+    recommendationId String
+    createdAt        DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    recommendation   StockRecommendation          @relation(fields: [recommendationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([userId, recommendationId], map: "recommendation_subscriptions_userId_recommendationId_key", unique: true)
+    @@index([userId], map: "recommendation_subscriptions_userId_idx")
+    @@index([recommendationId], map: "recommendation_subscriptions_recommendationId_idx")
+    @@map("recommendation_subscriptions")
+  }
+
+  model SavedScreen {
+    id        Int                          @id @default(autoincrement())
+    userId    Int
+    name      String
+    filters   Jsonb
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  }
+
+  model ScanConfig {
+    id          String                        @id @onCreate(uuid())
+    userId      Int
+    name        String
+    description String?
+    filters     Jsonb
+    columns     Jsonb?
+    schedule    String?
+    isPublic    Boolean                       @default(false)
+    lastRunAt   DateTime(storage: timestamp)?
+    runCount    Int                           @default(0)
+    createdAt   DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt   DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    results     ScanResult[]
+
+    @@index([userId], map: "scan_configs_userId_idx")
+    @@index([isPublic], map: "scan_configs_isPublic_idx")
+    @@map("scan_configs")
+  }
+
+  model ScanResult {
+    id          String                       @id @onCreate(uuid())
+    configId    String
+    runAt       DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    matchCount  Int
+    totalCount  Int                          @default(0)
+    executionMs Int?
+    status      String                       @default("completed")
+    error       String?
+    items       ScanResultItem[]
+    config      ScanConfig                   @relation(fields: [configId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "scan_results_configId_runAt_idx")
+
+    @@index([configId, runAt], map: "scan_results_configId_runAt_idx")
+    @@map("scan_results")
+  }
+
+  model ScanResultItem {
+    id       String                            @id @onCreate(uuid())
+    resultId String
+    symbol   String
+    name     String?
+    price    Decimal(precision: 30, scale: 6)?
+    change   Decimal(precision: 30, scale: 6)?
+    pChange  Decimal(precision: 30, scale: 6)?
+    volume   BigInt?
+    data     Jsonb?
+    result   ScanResult                        @relation(fields: [resultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([resultId], map: "scan_result_items_resultId_idx")
+    @@index([symbol], map: "scan_result_items_symbol_idx")
+    @@map("scan_result_items")
+  }
+
+  model ScreenerConfig {
+    id              String                        @id @onCreate(uuid())
+    name            String
+    description     String?
+    filters         Jsonb
+    isDefault       Boolean                       @default(false)
+    isPublic        Boolean                       @default(true)
+    userId          Int?
+    lastRun         DateTime(storage: timestamp)?
+    lastResultCount Int?
+    createdAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt       DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+
+    @@index([userId], map: "screener_configs_userId_idx")
+    @@map("screener_configs")
+  }
+
+  model ScreenerResult {
+    id              String                            @id @onCreate(uuid())
+    configId        String
+    symbol          String
+    companyName     String?
+    lastPrice       Decimal(precision: 30, scale: 6)?
+    change          Decimal(precision: 30, scale: 6)?
+    pChange         Decimal(precision: 30, scale: 6)?
+    volume          BigInt?
+    avgVolume       BigInt?
+    marketCap       Decimal(precision: 30, scale: 6)?
+    peRatio         Decimal(precision: 30, scale: 6)?
+    pbRatio         Decimal(precision: 30, scale: 6)?
+    roe             Decimal(precision: 10, scale: 4)?
+    debtToEquity    Decimal(precision: 10, scale: 4)?
+    eps             Decimal(precision: 30, scale: 6)?
+    bookValue       Decimal(precision: 30, scale: 6)?
+    dividendYield   Decimal(precision: 30, scale: 6)?
+    sector          String?
+    industry        String?
+    technicalRating String?
+    analystRating   String?
+    createdAt       DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+
+    @@index([configId], map: "screener_results_configId_idx")
+    @@index([symbol], map: "screener_results_symbol_idx")
+    @@index([createdAt], map: "screener_results_createdAt_idx")
+    @@map("screener_results")
+  }
+
+  model ScreenerRunLog {
+    id              String                        @id @onCreate(uuid())
+    screenerId      String
+    screenerName    String
+    source          String
+    status          String                        @default("pending")
+    stockCount      Int                           @default(0)
+    executionTimeMs Int?
+    errorMessage    String?
+    fallbackUsed    Boolean                       @default(false)
+    metadata        Jsonb?
+    createdAt       DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    completedAt     DateTime(storage: timestamp)?
+
+    @@index([screenerId], map: "screener_run_logs_screenerId_idx")
+    @@index([source], map: "screener_run_logs_source_idx")
+    @@index([status], map: "screener_run_logs_status_idx")
+    @@index([createdAt], map: "screener_run_logs_createdAt_idx")
+    @@map("screener_run_logs")
+  }
+
+  model Secret {
+    id        String                       @id @onCreate(uuid())
+    name      String
+    type      String
+    value     String
+    hint      String?
+    metadata  Jsonb?
+    isActive  Boolean                      @default(true)
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([name], map: "secrets_name_key", unique: true)
+    @@index([type], map: "secrets_type_idx")
+    @@index([isActive], map: "secrets_isActive_idx")
+    @@map("secrets")
+  }
+
+  model ServerLog {
+    id        String                       @id @onCreate(uuid())
+    level     String
+    message   String
+    source    String?
+    taskId    String?
+    metadata  Jsonb?
+    ipAddress String?
+    userAgent String?
+    requestId String?
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([level], map: "server_logs_level_idx")
+    @@index([source], map: "server_logs_source_idx")
+    @@index([taskId], map: "server_logs_taskId_idx")
+    @@index([createdAt], map: "server_logs_createdAt_idx")
+    @@map("server_logs")
+  }
+
+  model ShortSelling {
+    id           Int                          @id @default(autoincrement())
+    date         DateTime(storage: timestamp)
+    symbol       String
+    securityName String
+    quantity     Int
+    importedAt   DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([date], map: "short_selling_date_idx")
+    @@index([symbol], map: "short_selling_symbol_idx")
+    @@map("short_selling")
+  }
+
+  model StockSnapshot {
+    id            String                            @id @onCreate(uuid())
+    symbol        String
+    companyName   String?
+    lastPrice     Decimal(precision: 30, scale: 6)?
+    change        Decimal(precision: 30, scale: 6)?
+    pChange       Decimal(precision: 30, scale: 6)?
+    open          Decimal(precision: 30, scale: 6)?
+    high          Decimal(precision: 30, scale: 6)?
+    low           Decimal(precision: 30, scale: 6)?
+    previousClose Decimal(precision: 30, scale: 6)?
+    volume        BigInt?
+    value         Decimal(precision: 30, scale: 6)?
+    yearHigh      Decimal(precision: 30, scale: 6)?
+    yearLow       Decimal(precision: 30, scale: 6)?
+    pe            Decimal(precision: 30, scale: 6)?
+    pb            Decimal(precision: 30, scale: 6)?
+    dividendYield Decimal(precision: 30, scale: 6)?
+    sector        String?
+    industry      String?
+    marketCap     Decimal(precision: 30, scale: 6)?
+    capturedAt    DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+
+    @@index([symbol, capturedAt], map: "stock_snapshots_symbol_capturedAt_key", unique: true)
+    @@index([symbol], map: "stock_snapshots_symbol_idx")
+    @@index([capturedAt], map: "stock_snapshots_capturedAt_idx")
+    @@map("stock_snapshots")
+  }
+
+  model SwingAnalysisJob {
+    id            String                        @id @onCreate(uuid())
+    status        String                        @default("pending")
+    payload       Jsonb?
+    generatedAt   DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    startedAt     DateTime(storage: timestamp)?
+    completedAt   DateTime(storage: timestamp)?
+    error         String?
+    stockCount    Int                           @default(0)
+    analyzedCount Int                           @default(0)
+    attemptCount  Int                           @default(0)
+    templateCount Int                           @default(0)
+    totalRaw      Int                           @default(0)
+    createdAt     DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt     DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    signals       SwingSignal[]
+
+    @@index([status, createdAt], map: "swing_analysis_jobs_status_createdAt_idx")
+    @@map("swing_analysis_jobs")
+  }
+
+  model SwingSignal {
+    id               String                        @id @onCreate(uuid())
+    jobId            String
+    symbol           String
+    name             String?
+    price            Float
+    change           Float?
+    changePercent    Float?
+    volume           Float?
+    marketCap        Float?
+    screenerNames    String?[]?                    @default([])
+    screenerCount    Int                           @default(0)
+    families         String?[]?                    @default([])
+    templateIds      String?[]?                    @default([])
+    source           String                        @default("chartink")
+    indicators       Jsonb?
+    momentumScore    Int                           @default(0)
+    analysis         Jsonb?
+    aiRecommendation String?
+    analysisMode     String?
+    confidence       Float?
+    targetPrice      Float?
+    stopLoss         Float?
+    currentPrice     Float?
+    returnPercent    Float?
+    status           String                        @default("active")
+    lastCheckedAt    DateTime(storage: timestamp)?
+    postedAt         DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    createdAt        DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt        DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    job              SwingAnalysisJob              @relation(fields: [jobId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([jobId, symbol], map: "swing_signals_jobId_symbol_key", unique: true)
+    @@index([jobId], map: "swing_signals_jobId_idx")
+    @@index([symbol], map: "swing_signals_symbol_idx")
+    @@index([status], map: "swing_signals_status_idx")
+    @@index([createdAt], map: "swing_signals_createdAt_idx")
+    @@map("swing_signals")
+  }
+
+  model Symbol {
+    id          Int                               @id @default(autoincrement())
+    symbol      String
+    companyName String
+    series      String?
+    industry    String?
+    isActive    Boolean                           @default(true)
+    lastPrice   Decimal(precision: 30, scale: 6)?
+    lastUpdated DateTime(storage: timestamp)?
+    createdAt   DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    updatedAt   DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+
+    @@index([symbol], map: "symbols_symbol_key", unique: true)
+    @@index([symbol], map: "symbols_symbol_idx")
+    @@index([companyName], map: "symbols_companyName_idx")
+    @@map("symbols")
+  }
+
+  model SystemHealthLog {
+    id         String                       @id @onCreate(uuid())
+    metricType String
+    metricName String
+    value      Float
+    unit       String
+    source     String
+    metadata   Jsonb?
+    createdAt  DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([metricType], map: "system_health_logs_metricType_idx")
+    @@index([source], map: "system_health_logs_source_idx")
+    @@index([createdAt], map: "system_health_logs_createdAt_idx")
+    @@map("system_health_logs")
+  }
+
+  model WorkerTask {
+    id           String                        @id @onCreate(uuid())
+    name         String
+    taskType     String
+    taskCategory String                        @default("regular")
+    status       String                        @default("pending")
+    priority     Int                           @default(5)
+    payload      Jsonb?
+    result       Jsonb?
+    error        String?
+    startedAt    DateTime(storage: timestamp)?
+    completedAt  DateTime(storage: timestamp)?
+    retryCount   Int                           @default(0)
+    maxRetries   Int                           @default(3)
+    createdBy    Int?
+    assignedTo   String?
+    cronJobId    String?
+    parentTaskId String?
+    triggeredBy  String?
+    createdAt    DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+    updatedAt    DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+    events       TaskEvent[]
+
+    @@index([status], map: "worker_tasks_status_idx")
+    @@index([taskType], map: "worker_tasks_taskType_idx")
+    @@index([taskCategory], map: "worker_tasks_taskCategory_idx")
+    @@index([priority], map: "worker_tasks_priority_idx")
+    @@index([createdAt], map: "worker_tasks_createdAt_idx")
+    @@index([parentTaskId], map: "worker_tasks_parentTaskId_idx")
+    @@map("worker_tasks")
+  }
+
+  model TaskEvent {
+    id        String                       @id @onCreate(uuid())
+    taskId    String
+    eventType String
+    message   String?
+    metadata  Jsonb?
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    task      WorkerTask                   @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([taskId], map: "task_events_taskId_idx")
+    @@index([eventType], map: "task_events_eventType_idx")
+    @@index([createdAt], map: "task_events_createdAt_idx")
+    @@map("task_events")
+  }
+
+  model Transaction {
+    id          String                            @id @onCreate(uuid())
+    portfolioId String
+    tradeDate   DateTime(storage: timestamp)
+    ticker      String
+    side        String
+    quantity    Decimal(precision: 30, scale: 6)
+    price       Decimal(precision: 30, scale: 6)
+    fees        Decimal(precision: 30, scale: 6)?
+    notes       String?
+    portfolio   Portfolio                         @relation(fields: [portfolioId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+  }
+
+  model UnifiedEvent {
+    id           String                       @id @onCreate(uuid())
+    eventType    String
+    eventSubtype String
+    source       String
+    userId       Int?
+    symbol       String?
+    severity     String                       @default("info")
+    message      String
+    metadata     Jsonb?
+    createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now())
+
+    @@index([eventType], map: "unified_events_eventType_idx")
+    @@index([eventSubtype], map: "unified_events_eventSubtype_idx")
+    @@index([source], map: "unified_events_source_idx")
+    @@index([userId], map: "unified_events_userId_idx")
+    @@index([severity], map: "unified_events_severity_idx")
+    @@index([createdAt], map: "unified_events_createdAt_idx")
+    @@map("unified_events")
+  }
+
+  model UserAlert {
+    id           String                            @id @onCreate(uuid())
+    userId       Int
+    symbol       String?
+    alertType    String
+    title        String
+    message      String?
+    targetPrice  Decimal(precision: 30, scale: 2)?
+    currentPrice Decimal(precision: 30, scale: 2)?
+    status       String                            @default("active")
+    triggeredAt  DateTime(storage: timestamp)?
+    createdAt    DateTime(storage: timestamp)      @default(now()) @onCreate(now())
+    updatedAt    DateTime(storage: timestamp)      @onCreate(now()) @onUpdate(now())
+
+    @@index([userId], map: "user_alerts_userId_idx")
+    @@index([status], map: "user_alerts_status_idx")
+    @@index([createdAt], map: "user_alerts_createdAt_idx")
+    @@map("user_alerts")
+  }
+
+  model UserSession {
+    id           String                       @id @onCreate(uuid())
+    userId       Int
+    sessionToken String
+    ipAddress    String?
+    userAgent    String?
+    deviceInfo   String?
+    location     String?
+    isActive     Boolean                      @default(true)
+    expiresAt    DateTime(storage: timestamp)
+    lastActiveAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    user         User                         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([sessionToken], map: "user_sessions_sessionToken_key", unique: true)
+    @@index([userId], map: "user_sessions_userId_idx")
+    @@index([isActive], map: "user_sessions_isActive_idx")
+    @@index([expiresAt], map: "user_sessions_expiresAt_idx")
+    @@map("user_sessions")
+  }
+
+  model Watchlist {
+    id        String                       @id @onCreate(uuid())
+    userId    Int
+    name      String
+    createdAt DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    items     WatchlistItem[]
+
+    @@index([userId], map: "watchlists_userId_idx")
+    @@map("watchlists")
+  }
+
+  model WatchlistItem {
+    id          String                       @id @onCreate(uuid())
+    watchlistId String
+    symbol      String
+    addedAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    watchlist   Watchlist                    @relation(fields: [watchlistId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([watchlistId, symbol], map: "watchlist_items_watchlistId_symbol_key", unique: true)
+    @@index([watchlistId], map: "watchlist_items_watchlistId_idx")
+    @@index([symbol], map: "watchlist_items_symbol_idx")
+    @@map("watchlist_items")
+  }
+
+  model WorkerStatus {
+    id             String                       @id @onCreate(uuid())
+    workerId       String
+    workerName     String?
+    status         String                       @default("idle")
+    currentTaskId  String?
+    tasksCompleted Int                          @default(0)
+    tasksFailed    Int                          @default(0)
+    lastHeartbeat  DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    cpuUsage       Float?
+    memoryUsage    Float?
+    createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt      DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+
+    @@index([workerId], map: "worker_status_workerId_key", unique: true)
+    @@map("worker_status")
+  }
+}
