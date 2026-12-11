@@ -33,10 +33,26 @@
 - `node scripts/dev-checks/check-doc-sizes.mjs` — `TOTAL 159.2 KB (budget 256.0 KB)`, `OK: injected context is within budget`, `EXITCODE=0`.
 - `git diff --check` — no output, `EXITCODE=0`.
 
+## Incident re-analysis + leader backoff (11:35–13:35 logs, admin worker list, no telegram)
+
+**Corrected reading vs earlier claims:** in this window **no `53300`, no `too many connections`, no `InitPostgres`**; instead pg `Connection terminated due to connection timeout` / `timeout exceeded when trying to connect`, `Accelerate probe timed out`, `Accelerate unreachable`. Cannot distinguish local `pg-pool` checkout vs server rejection vs plan/role saturation from message alone; `pg_stat_activity`, `max_connections`, `rolconnlimit`, pooler `default_pool_size`, Netlify instance churn **not verified** (Prisma `execute_sql_query` reads need Console `approval_required`; `approveUrl` provided). **Not claimed:** `53300` recurrence, or that my pool cap wasn't deployed.
+
+**What DID happen at 12:15:** one instance acquired all 3 leaderships + restored + `SQLite sync complete totalRows=3124` (vs full `3117`, partial) + started cron + worker + `Daily Recommendations` + `AI Connection Test`, recovered overdue crons, then DB checks failed again by 12:22. Leadership churned; `onLost` stops + re-elects.
+
+**Worker admin check:** `Daily Recommendations` + `AI Connection Test` `pending past 60 min without being claimed`; `AI Connection Test` + `deploy_prep` `ran past 45 min without completing`; `Daily Market Sync` `pending past 60 min`; `Daily Recommendations` `0/3`, `AI Connection Test` `0/3`, `market_data` `0/3`, `deploy_prep` `0/3`; reaped by `worker-169.254.63.95-9` (+ `worker-169.254.39.79-9`, `worker-169.254.55.5-9`). `deploy_prep` earlier `Deploy prep (synchronous in-request)` reaped; PR #183 changed `deploy_prep` async but this task name shows synchronous in-request origin? Recorded honestly; not verified. **No telegram** output; telegram itself not proven broken — no task reached it.
+
+**`Daily Recommendations` `Scheduled`** at 12:16 was cron **boot catch-up** recovering overdue `Daily Recommendations`, plus `Recomputed` `nextRun=2026-12-14T04:30`; `Daily Recommendations` cron `30 4 * * 1-5`. `AI Connection Test` `*/30 3-10`. `Daily Market Sync` `1 1`. `nextRun` dates `2026-12-14` plausible weekend.
+
+**`watchLeaderRole` analysis:** `scheduleProbe(0)`; `freshForeign`→slow; `getLeaderInfo→null` on DB-down; `acquireLeaderLock` `isDbUnavailableError`→fail-closed `acquired=false`; `!acquired`→`LEADER_CLAIM_SLOW_MS`; `onLost`→`LEADER_CLAIM_FAST_MS`; `LEADER_CLAIM_FAST_MS=60s`, `LEADER_CLAIM_SLOW_MS=300s`, `LEADER_HEARTBEAT_MS=300s`, `LEADER_STALENESS_MS=10min`. No backoff when DB down.
+
+**Fix implemented:** `acquireLeaderLockDetailed`, `LeaderClaimDetail`, `dbUnavailable`, `acquireLeaderLock` boolean preserved; `consecutiveDbDown`; `LEADER_DB_DOWN_MAX_MS=4*LEADER_CLAIM_SLOW_MS`; schedule `min(LEADER_DB_DOWN_MAX_MS, LEADER_CLAIM_SLOW_MS * consecutiveDbDown)`; reset `freshForeign`/`acquired`/`onLost`. No new queries; no promotion on DB down; no change to `PENDING_STALE_MS`, `TASK_TIMEOUT_MS`, telegram, worker claiming.
+
+**Other possible blockers documented, not changed:** worker-task reaping `PENDING_STALE_MS` (1h pending / `0` off per repo) + `TASK_TIMEOUT_MS` (240min; log says reaped 45min) nomenclature vs actual reaper `REAPED` `cutoff`; worker can't claim/complete because DB checkout fails; telegram requires completed daily recommendation; stale tasks must be `Retry`/`Run Now` after DB recovery + stale `failed` inspection; `Recommendation Performance Check` etc `registeredJobs=5`. Chartink 419; `PRISMA_DB_POOL_MAX`.
+
 ## Shipping
-- **Scope:** pool cap + skip Prisma Cloud check + doc sweep. Two-part change; no schema/package/env/prod; `Tradenext` untouched.
-- Commit `d05e1d3` `fix(db): cap serverless pg pools + drop Prisma Cloud check`. Pre-commit hooks passed (`tsc`, `tsc-baseline` 0/0, forbidden patterns, Swagger, logger, **Jest full suite**, doc sizes, diff checks); quickbuild warning gate + Playwright skipped (opt-in); no `--no-verify`. `.pr-body.txt` removed after PR.
-- Pushed `fix/serverless-db-pool-cap`. PR **#184** `https://github.com/luckyhegde6/TradeNext/pull/184`. No merge/deploy. PR #182 closed. Prisma Cloud check remedy chosen **skip check**; removed `.github/workflows/prisma-deploy.yml`. Rename-app + Console adopt/destroy + disable-draft alternatives documented but not chosen.
+- **Scope:** pool cap + skip Prisma Cloud check + doc sweep + leader DB-down backoff + this incident analysis. No schema/package/env/prod; `Tradenext` untouched.
+- Commit `d05e1d3` `fix(db): cap serverless pg pools + drop Prisma Cloud check`. Pre-commit hooks passed; `.pr-body.txt` removed. Commit `d00345e` docs. PR **#184** `https://github.com/luckyhegde6/TradeNext/pull/184`. Pushed `fix/serverless-db-pool-cap`. No merge/deploy. PR #182 closed. Prisma Cloud check remedy chosen **skip check**; removed `.github/workflows/prisma-deploy.yml`.
+- Follow-up verification (leader backoff): `npx tsc --noEmit`; `npm run test` **146/146 (2117+4)**; `npm run lint` 0 errors; `npm run quickbuild` **198/198**; `check-doc-sizes`; `check-tsc-baseline` **0/0**; `git diff --check`. Secrets scan on prior commits; no new secrets. **Not tested production.**
 
 ## Not done / blocked
 - No env change needed from implementer (`DATABASE_URL` already pooled, `DIRECT_URL` proper); no runtime/role change by this agent. No Console write; `Tradenext` not deleted.

@@ -14,10 +14,10 @@ TradeNext remains **hybrid, not pure Prisma 8** on branch `feature/prisma-8-upgr
 - **Runtime**: transitional **dual** `lib/prisma.ts`. Default `prisma`/`db` = Prisma 7 `@prisma/client` + `PrismaPg`/`withAccelerate` + `$extends({query:{$allOperations}})`, transitional. `prisma8`/`db8` = Prisma 8 core `@prisma/orm-postgres/runtime` `postgres({contract, pg, middleware, log})` + `contractFromJson<Contract>` from `prisma/generated/contract.json`; `SqlMiddleware`; `globalThis` singleton; Accelerate/`prisma://` rejected for db8; `db8.close()`; caller-owned pg Pool; shared `lib/db-guard.ts`. `db8.orm.public.<Model>`, `db8.transaction`, `db8.query`, `db8.execute`, `db8.raw.sql`, `db8.runtime().connection().query`. `prisma` not mixed with `db8` in one function. **Not pure Prisma 8; no dual-runtime removal; no `$allOperations`-parity full claim; no OTel parity; no Accelerate parity.**
 - **Cross-cutting preserved**: `lib/db-guard.ts` shared `dbOpsCounter`, IST day, `createMany`=1 op, `DB_WRITE_BUDGET`, plan-limit breaker `P6003`/`hold on your account`/`planLimitReached` + `PlanLimitOpenError`, per-query timeout `PRISMA_QUERY_TIMEOUT_MS` (pg `statement_timeout`+`query_timeout`; can't abort in-flight), `isDbUnavailableError`, `classifyDbError`, `recordDbError`, benign unique `P2002`→`23505`, `isBenignUniqueConflict`, `PRISMA_QUERY_LOG`, `observeDbSuccess`, `observeDbError`, `guardPool`, `guardQueryable`, `prisma8UrlRejection`, `resolveDatabaseUrl`, `resolveQueryTimeoutMs`, `shouldRejectWriteOperation`, `tallyDbOperation`, `WRITE_BUDGET_CONFIG`. `lib/db-utils.ts` Prisma-8 dotted `DRIVER.*`/`BUDGET.TIME_EXCEEDED`, `SqlQueryError.sqlState`, `P6003`. **P6003 has no Prisma-8 equivalent; message predicates kept.** P2002 (Prisma 7) + PostgreSQL `23505` (Prisma 8) are both treated as benign unique conflicts via `isBenignUniqueConflict`; **no error rewrite.** `P2021`/`P2025` are **not** remapped in `lib/db-utils.ts`/`lib/db-guard.ts` (`P2021→42P01`, `P2025→null` are not implemented in the shared guard; SQLite/app routes handle specifics where used). **Not full parity; not tested.**
 - **Prisma 8 query/raw**: `db8.orm.public.<Model>.first/where/select/include/orderBy/limit/offset/all/aggregate/create/update/upsert(conflictOn)/delete/deleteAndCount/updateAndCount/createAll`; `where(callback field proxy .gte/.lte/.in)`; `distinctOn`. Raw `db8.query(db8.raw.sql…returnsRow(codec).build())`, `db8.execute(…affectedCount().build())`, `returnsRow`, codec ids `pg/int4@1`,`pg/text@1`, no `$N` binding; dynamic `db8.runtime().connection().query(sql, params)`. No `$queryRawUnsafe`. `lib/db-raw.ts`. **Raw-lane write-budget exemption; no tested claim.**
-- **Types**: `lib/json-types.ts` `JsonValue`, `InputJsonValue`; generated `Models` from `prisma/generated/contract`; `Models.public_<Model>`; `@prisma/orm-postgres/orm-client`; `Prisma.*`→P8 types pending; no `any` added. `lib/services/intelligence/cache.ts` `Prisma.InputJsonValue` removed. 
+- **Types**: `lib/json-types.ts` `JsonValue`, `InputJsonValue`; generated `Models` from `prisma/generated/contract`; `Models.public_<Model>`; `@prisma/orm-postgres/orm-client`; `Prisma.*`→P8 types pending; no `any` added. `lib/services/intelligence/cache.ts` `Prisma.InputJsonValue` removed.
 - **Decimal→string**: Prisma 8 returns `Decimal` as string; `Number(...)` equivalent; audit `.toNumber()`, Decimal arithmetic, `Decimal.isDecimal`, `new Decimal`. No full audit; not tested.
 - **OTel**: `lib/otel.ts`; `@prisma/instrumentation` removal in `lib/prisma.ts` Prisma-8 path per repo; `@prisma/instrumentation@7.10.1` package retained; **no OTel parity claimed.** Not verified here.
-- **SQLite mirror**: `lib/sqlite.ts` sql.js separate; `_sync_outbox`,`wb_*`,`_backup_meta`,`mirrorBackup`,`enqueueWriteBehind`,`isDbWriteBudgetExceeded`,`runInChunks`; `lib/sqlitePushSinks.ts`; `analysisMode`; **not Prisma 8; unaffected; not re-verified.** 
+- **SQLite mirror**: `lib/sqlite.ts` sql.js separate; `_sync_outbox`,`wb_*`,`_backup_meta`,`mirrorBackup`,`enqueueWriteBehind`,`isDbWriteBudgetExceeded`,`runInChunks`; `lib/sqlitePushSinks.ts`; `analysisMode`; **not Prisma 8; unaffected; not re-verified.**
 - **`lib/sqlite.ts`**: `dbOpsCounter`,`dbErrorCounts`,`getIstDayKey` re-exported; `P2021` tolerance. Not tested.
 - **`lib/db-raw.ts`** NEW; `lib/db-guard.ts` NEW; `lib/json-types.ts` NEW; `lib/db-raw` raw lane; no schema change; no package change. (Evidence: `git status`.) Not tested.
 
@@ -27,14 +27,14 @@ Per `.agents/docs/prisma-8-call-site-migration.md`, `.agents/master-todo.md` (`#
 
 ## Harness / orchestration / memory
 
-- Canonical `.agents/orchestration-loop.md`; `.agents/master-todo.md` append-only `## Stream <id>`, orchestrator serialized, no shared-file parallel, no nested, no `experimental.subagent_depth`, no auto git, no `.env*`, no package/schema/env/prod, no sensitive, closed `provider-blocked|timeout|stalled|error|completed`, timeout before dispatch, max 1 retry transient, no retry `provider-blocked`, Tier A/B, no tested claim unless run. 
-- `unified-memory` reconciliation: `.agents`, `.agents/session-todos`, `.agents/handoffs`, `.agents/sessions`, `agent-memory.md`, `Lessons.md`, `.agents/master-todo.md`, existing `memory` MCP; **no ECC Memory Vault unless existing** (`.ecc/memory` not created); no secrets; no auto git; no nested. 
-- `.agents/rules/opencode-config-integrity.md`; `.opencode/opencode.json` single-writer, no raw control chars, re-`JSON.parse`, duplicate key check, `opencode debug config`, `opencode mcp list`, `opencode debug agents`, `opencode reload`, `question`, no `.opencode/skills`, no `experimental.subagent_depth`, no nested. `.agents/skills` canonical. 
+- Canonical `.agents/orchestration-loop.md`; `.agents/master-todo.md` append-only `## Stream <id>`, orchestrator serialized, no shared-file parallel, no nested, no `experimental.subagent_depth`, no auto git, no `.env*`, no package/schema/env/prod, no sensitive, closed `provider-blocked|timeout|stalled|error|completed`, timeout before dispatch, max 1 retry transient, no retry `provider-blocked`, Tier A/B, no tested claim unless run.
+- `unified-memory` reconciliation: `.agents`, `.agents/session-todos`, `.agents/handoffs`, `.agents/sessions`, `agent-memory.md`, `Lessons.md`, `.agents/master-todo.md`, existing `memory` MCP; **no ECC Memory Vault unless existing** (`.ecc/memory` not created); no secrets; no auto git; no nested.
+- `.agents/rules/opencode-config-integrity.md`; `.opencode/opencode.json` single-writer, no raw control chars, re-`JSON.parse`, duplicate key check, `opencode debug config`, `opencode mcp list`, `opencode debug agents`, `opencode reload`, `question`, no `.opencode/skills`, no `experimental.subagent_depth`, no nested. `.agents/skills` canonical.
 - `.agents/CHANGELOG.md` + this `.agents/changelog/versions-v3.64.md`. `AGENTS.md` v3.64.0 (draft) + `docs/designDoc/ph44-prisma-8-upgrade-design.md`. `TODO.md`, `Primer.md`, `agent-memory.md`, `Lessons.md`, `.agents/session-todos.md`, `HANDOFF.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`. **Swagger/OpenAPI unchanged** (no API route change). No `.opencode/skills`. No `experimental.subagent_depth`. No auto git. **Not tested.**
 
 ## Feature plan
 
-`docs/designDoc/ph44-prisma-8-upgrade-design.md` + `.agents/specs/44-prisma-8-upgrade.md` + `.agents/plans/44-prisma-8-upgrade.md`. 
+`docs/designDoc/ph44-prisma-8-upgrade-design.md` + `.agents/specs/44-prisma-8-upgrade.md` + `.agents/plans/44-prisma-8-upgrade.md`.
 
 ## Doc-writer verification corrections (not tested)
 
@@ -195,7 +195,7 @@ Reference §9 + §12 + §13. Conditional `npx prisma migration plan`, `npx prism
 
 ## v3.64.10 (draft) — serverless pg pool cap for `53300` connection exhaustion (2026-12-11)
 
-Branch `fix/serverless-db-pool-cap`. No env/schema/package/prod change; no commit/push/deploy.
+Branch `fix/serverless-db-pool-cap`. No env/schema/package/prod change. Committed + pushed; PR **#184**; no merge/deploy.
 
 ### Root cause
 Every Netlify lambda instance creates its own pg pools: `lib/prisma.ts` `Pool({max:5,min:1})` plus a second `lib/db/server.ts` `Pool({max:5})`. `instrumentation.ts` runs DB-touching boot work (3 leader watchdogs, intelligence cache restore, SQLite init/sync, DB health, contract-signature verification, ops persistence, write-behind flush, price flush) on **every** instance. Under ~30 concurrent cold-start instances, aggregate connections exceed the pooled endpoint's backend pool and the DB role's limit. `DATABASE_URL` is **already pooled**; `DIRECT_URL` is proper (only `prisma.config.ts` + one-off scripts use it); a pooled URL is not unlimited. Production errors: `53300 too many connections for role "prisma_migration"`, `remaining connection slots are reserved for roles with the SUPERUSER attribute`, `InitPostgres`, `SqlConnectionError`, `CONTRACT.SIGNATURE_READ_FAILED`, per-table `SQLite: failed to sync`, leader fail-closed/fail-open, partial mirror (`totalRows=2343` vs `3117`), user-facing API empties. Separate already-noted failures (not this fix): `Chartink 419` → TV fallback; Prisma Cloud `HostedStateBootstrapError`. **Prisma Cloud check remedy (user):** skip check; removed `.github/workflows/prisma-deploy.yml`; `Tradenext` untouched.
@@ -206,13 +206,20 @@ Every Netlify lambda instance creates its own pg pools: `lib/prisma.ts` `Pool({m
 - `lib/db/server.ts`: `poolQuery.max` = resolved max; `min:0` unchanged; other options unchanged.
 - New `lib/__tests__/pool-limits.test.ts` (4): serverless cap `2/0`, local `5/1`, positive-integer `PRISMA_DB_POOL_MAX`, invalid overrides (`""`,`"0"`,`"2.5"`,`"abc"`).
 
+### Additional hardening (DB-down leader re-probe backoff, re-analysis incident 11:35–13:35 + worker tasks + no telegram)
+**Corrected reading:** no `53300` in window; `Connection terminated due to connection timeout` / `timeout exceeded when trying to connect` / `Accelerate` timeouts; can't discriminate local checkout vs server rejection vs pooler/plan/role saturation; `pg_stat_activity`,`max_connections`,`rolconnlimit`,`pg_*pool*`,Netlify concurrency unverified (Prisma reads `approval_required`). 12:15 one instance `SQLite totalRows=3124` partial + claimed + started + cron + `Daily Recommendations` + `AI Connection Test`, then failed; leadership churn. Worker admin `Daily Recommendations`,`AI Connection Test`,`Daily Market Sync`,`deploy_prep`,`market_data` `0/3`, `pending past 60 min without being claimed`, `ran past 45 min without completing`, reaped; `12:16` `Cron boot catch-up`. No telegram; no task reached telegram.
+
+**Change:** `lib/services/leader.ts` `acquireLeaderLockDetailed` (`LeaderClaimDetail`, `dbUnavailable`; boolean `acquireLeaderLock` wrapper preserved); `watchLeaderRole` `consecutiveDbDown`; `LEADER_DB_DOWN_MAX_MS = 4 * LEADER_CLAIM_SLOW_MS`; `scheduleProbe(min(LEADER_DB_DOWN_MAX_MS, LEADER_CLAIM_SLOW_MS * consecutiveDbDown))` when `claim.dbUnavailable`; reset `consecutiveDbDown` on `freshForeign`, `acquired`, `onLost`; `!acquired` non-DB `LEADER_CLAIM_SLOW_MS`. No new queries; fail-closed unchanged; no promotion on DB-down; no change `PENDING_STALE_MS`,`TASK_TIMEOUT_MS`,telegram,claiming. Regression `lib/__tests__/leaderDbDownBackoff.test.ts` (3); existing `leader` + `leaderWatch` suites (32).
+
 ### Verification (implementer + orchestrator)
 - TDD `npx jest lib/__tests__/pool-limits.test.ts --runInBand`: RED 4/4 `resolveDbPoolLimits is not a function` → GREEN 4/4.
+- `npx jest lib/__tests__/leaderDbDownBackoff.test.ts lib/__tests__/leader.test.ts lib/__tests__/leaderWatch.test.ts --runInBand`: **32 + 3** incl. backoff **3/3** GREEN; existing leader+watchdog **32/32** GREEN.
 - `npx tsc --noEmit` clean.
-- `npm run test` (alone): **145/145 suites; 2114 pass /4 skip /0 fail** (pre-existing teardown noise only).
+- `npm run test` (alone): **146/146 suites; 2117 pass /4 skip /0 fail** (pre-existing teardown + negative-case prints only).
 - `npm run lint`: 0 errors (pre-existing warnings), `EXITCODE=0`.
 - `npm run quickbuild`: **198/198**, `EXITCODE=0`.
-- `node scripts/dev-checks/check-doc-sizes.mjs`: OK **159.2 KB / 256 KB** at implementation time.
+- `node scripts/dev-checks/check-doc-sizes.mjs`: OK at implementation time.
+- `node scripts/dev-checks/check-tsc-baseline.mjs`: **0/0**.
 - `git diff --check`: clean.
 
 ### Not verified

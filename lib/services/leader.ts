@@ -47,6 +47,14 @@ export const LEADER_HEARTBEAT_MS = 300_000;
  */
 export const LEADER_CLAIM_SLOW_MS = 300_000;
 export const LEADER_CLAIM_FAST_MS = 60_000;
+/**
+ * Backoff ceiling for repeated DB-down claim attempts. When the database
+ * cannot be reached, standby re-probes back off exponentially-ish (slowly
+ * increasing) up to this cap instead of hammering every 60–300 s, reducing
+ * pressure on an already-saturated connection pool. Fail-closed is unchanged:
+ * this only paces retries, it never promotes a DB-down instance to leader.
+ */
+export const LEADER_DB_DOWN_MAX_MS = 4 * LEADER_CLAIM_SLOW_MS;
 
 /** This instance's unique name (host-pid) so we can tell it's us. */
 export const LEADER_SELF = `${os.hostname()}-${process.pid}`;
@@ -87,10 +95,17 @@ function toRow(role: LeaderRole, status: string): {
  *      running locally so cron/work continue — this is a fail-open for
  *      availability. We re-elect once the DB recovers.
  */
-export async function acquireLeaderLock(
+export interface LeaderClaimDetail {
+  /** Whether THIS process holds (or was degraded into) leadership. */
+  readonly acquired: boolean;
+  /** Whether the claim attempt failed because the DB was unavailable. */
+  readonly dbUnavailable: boolean;
+}
+
+export async function acquireLeaderLockDetailed(
   role: LeaderRole,
   options: { failOpen?: boolean } = {},
-): Promise<boolean> {
+): Promise<LeaderClaimDetail> {
   const workerId = leaderWorkerId(role);
   // Non-conflict errors that escaped the create step are genuine faults (a DB
   // validation/constraint we couldn't interpret) that MUST propagate — but the
@@ -107,7 +122,7 @@ export async function acquireLeaderLock(
       .updateAndCount(toRow(role, "leader"));
     if (claimed > 0) {
       logger.info({ msg: "Leader lock acquired (stale claimed)", role, workerId, self: LEADER_SELF });
-      return true;
+      return { acquired: true, dbUnavailable: false };
     }
 
     // 2) No stale row — upsert to own it (fail on unique conflict = someone else leads).
@@ -115,11 +130,11 @@ export async function acquireLeaderLock(
     try {
       await ws8.create(toRow(role, "leader"));
       logger.info({ msg: "Leader lock acquired (created)", role, workerId, self: LEADER_SELF });
-      return true;
+      return { acquired: true, dbUnavailable: false };
     } catch (createErr) {
       if (isBenignUniqueConflict(createErr)) {
         logger.info({ msg: "Leader lock held by another instance — standing by", role, workerId });
-        return false;
+        return { acquired: false, dbUnavailable: false };
       }
       throw createErr;
     }
@@ -136,7 +151,7 @@ export async function acquireLeaderLock(
         failOpen,
         error: error instanceof Error ? error.message : String(error),
       });
-      return failOpen;
+      return { acquired: failOpen, dbUnavailable: true };
     }
     if (createPath) {
       // A genuine non-conflict error escaped the create step — surface it so the
@@ -156,8 +171,16 @@ export async function acquireLeaderLock(
       workerId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return { acquired: false, dbUnavailable: false };
   }
+}
+
+export async function acquireLeaderLock(
+  role: LeaderRole,
+  options: { failOpen?: boolean } = {},
+): Promise<boolean> {
+  const result = await acquireLeaderLockDetailed(role, options);
+  return result.acquired;
 }
 
 /**
@@ -365,6 +388,7 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
   let stopped = false;
   let probeTimer: NodeJS.Timeout | null = null;
   let heartbeatStop: (() => void) | null = null;
+  let consecutiveDbDown = 0;
   // C (durability hardening): default fail-open is preserved for existing
   // callers; worker/cron pass failOpen:false so DB-down never promotes this
   // instance to leader (no duplicate execution on ephemeral serverless).
@@ -387,6 +411,7 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
     if (stopped) return;
     phase = "standby";
     heartbeatStop = null;
+    consecutiveDbDown = 0;
     status.lastLostAt = new Date().toISOString();
     syncStatus();
     handlers.onLost?.(lostRole);
@@ -411,15 +436,16 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
 
     if (freshForeign) {
       // Someone healthy leads — stay a standby, probe slowly.
+      consecutiveDbDown = 0;
       scheduleProbe(LEADER_CLAIM_SLOW_MS);
       return;
     }
 
     // Stale / absent row (or DB down) — try to claim.
     status.claimAttempts += 1;
-    let acquired = false;
+    let claim: LeaderClaimDetail = { acquired: false, dbUnavailable: false };
     try {
-      acquired = await acquireLeaderLock(role, { failOpen });
+      claim = await acquireLeaderLockDetailed(role, { failOpen });
     } catch (error) {
       logger.error({
         msg: "watchLeaderRole claim failed — staying standby",
@@ -429,10 +455,18 @@ export function watchLeaderRole(role: LeaderRole, handlers: LeaderWatchHandlers 
       });
     }
 
-    if (!acquired) {
-      scheduleProbe(LEADER_CLAIM_SLOW_MS); // another instance won the race
+    if (!claim.acquired) {
+      if (claim.dbUnavailable) {
+        // DB down: pace retries with increasing backoff (capped); never promote.
+        consecutiveDbDown += 1;
+        scheduleProbe(Math.min(LEADER_DB_DOWN_MAX_MS, LEADER_CLAIM_SLOW_MS * consecutiveDbDown));
+      } else {
+        consecutiveDbDown = 0;
+        scheduleProbe(LEADER_CLAIM_SLOW_MS); // another instance won the race
+      }
       return;
     }
+    consecutiveDbDown = 0;
 
     // Distinguish a real DB claim from the fail-open degrade (DB down): a real
     // claim leaves OUR row behind; fail-open leaves no readable row.
