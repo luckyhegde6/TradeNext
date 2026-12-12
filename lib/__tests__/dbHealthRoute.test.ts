@@ -188,7 +188,7 @@ function jsonPost(body: unknown): Request {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockAuth.mockResolvedValue({ user: { id: "1", email: "admin@tradenext6.app" } });
+  mockAuth.mockResolvedValue({ user: { id: "1", email: "admin@tradenext6.app", role: "admin" } });
 });
 
 describe("POST /api/admin/db-health — request body single-read (v3.32.1 regression)", () => {

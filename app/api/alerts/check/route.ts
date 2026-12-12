@@ -2,24 +2,43 @@ import { NextResponse } from "next/server";
 import { checkPriceAlerts, checkCorporateActionAlerts } from "@/lib/services/alertService";
 import { db8 } from "@/lib/prisma";
 import { getStockQuote } from "@/lib/stock-service";
+import { auth } from "@/lib/auth";
+import logger from "@/lib/logger";
 
 export const dynamic = 'force-dynamic';
 
 export async function POST() {
+    const session = await auth();
+    if (!session?.user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    // Admins run the global check; everyone else only their own price alerts.
+    const isAdmin = session.user.role === "admin";
+    const userId = session.user.id ? parseInt(session.user.id) : NaN;
+
     try {
         // Check both Alert and UserAlert tables for price alerts
-        const [systemAlerts, userAlerts] = await Promise.all([
-            db8.orm.public.Alert
-                .where({ triggered: false })
-                .where((a) => a.symbol.isNotNull())
-                .where((a) => a.type.notIn(["dividend_alert", "bonus_alert", "split_alert", "rights_alert", "buyback_alert", "meeting_alert"]))
-                .select("id", "symbol")
-                .all(),
-            db8.orm.public.UserAlert
-                .where({ status: "active" })
-                .select("id", "symbol", "alertType", "targetPrice", "userId")
-                .all()
-        ]);
+        const [systemAlerts, userAlerts] = isAdmin
+            ? await Promise.all([
+                db8.orm.public.Alert
+                    .where({ triggered: false })
+                    .where((a) => a.symbol.isNotNull())
+                    .where((a) => a.type.notIn(["dividend_alert", "bonus_alert", "split_alert", "rights_alert", "buyback_alert", "meeting_alert"]))
+                    .select("id", "symbol")
+                    .all(),
+                db8.orm.public.UserAlert
+                    .where({ status: "active" })
+                    .select("id", "symbol", "alertType", "targetPrice", "userId")
+                    .all()
+            ])
+            : [
+                [],
+                await db8.orm.public.UserAlert
+                    .where({ status: "active" })
+                    .where((a) => a.userId.eq(userId))
+                    .select("id", "symbol", "alertType", "targetPrice", "userId")
+                    .all()
+            ];
 
         // ... rest of existing code ...
         
@@ -44,7 +63,7 @@ export async function POST() {
                     triggeredCount += alertIds.length;
                 }
             } catch (err) {
-                console.error(`Failed to check alerts for ${symbol}:`, err);
+                logger.error({ msg: "Failed to check system alerts", symbol, error: err });
             }
         }
 
@@ -88,12 +107,14 @@ export async function POST() {
                     }
                 }
             } catch (err) {
-                console.error(`Failed to check user alerts for ${symbol}:`, err);
+                logger.error({ msg: "Failed to check user alerts", symbol, error: err });
             }
         }
 
-        // Check corporate action alerts
-        const corpActionResult = await checkCorporateActionAlerts();
+        // Corporate-action alerts are a global system scan: admin only.
+        const corpActionResult = isAdmin
+            ? await checkCorporateActionAlerts()
+            : { checked: 0, triggered: 0 };
 
         return NextResponse.json({ 
             success: true, 
@@ -102,7 +123,7 @@ export async function POST() {
             corporateActionTriggered: corpActionResult.triggered,
         });
     } catch (err) {
-        console.error('Check alerts error:', err);
+        logger.error({ msg: "Check alerts error", error: err });
         return NextResponse.json({ error: 'Failed to check alerts' }, { status: 500 });
     }
 }

@@ -4,6 +4,12 @@
 
 ## Current State
 
+### Serverless pg pool cap for `53300` connection exhaustion (2026-12-11; v3.64.10 draft)
+- **Scope:** minimal serverless pool cap; branch `fix/serverless-db-pool-cap`. No `.env*`, secrets, schema/package/env/prod; no commit/push/PR/merge/deploy; no nested; no `experimental.subagent_depth`. `DATABASE_URL` already pooled; `DIRECT_URL` proper.
+- **Root cause:** per-instance pg pools in `lib/prisma.ts` + `lib/db/server.ts`; `instrumentation.ts` boot work on every instance; ~30 cold-start lambdas exceed pooled endpoint backend + `prisma_migration` + server connection limits → `53300`. Pooled URL isn't unlimited; don't claim direct-URL misconfiguration.
+- **Change:** `resolveDbPoolLimits(env,isServerless)`; Netlify `max2/min0`, else `5/1`, `PRISMA_DB_POOL_MAX` positive-int; `isNetlifyRuntime()`. `lib/__tests__/pool-limits.test.ts`. **Leader DB-down re-probe backoff** `acquireLeaderLockDetailed`, `LEADER_DB_DOWN_MAX_MS`, `consecutiveDbDown`, reset on recovery; boolean `acquireLeaderLock` preserved; `leaderDbDownBackoff`. Verified tsc · Jest **146/146** · lint · quickbuild **198/198** · `check-tsc-baseline` · doc sizes · `git diff`. No prod verification.
+- **PR #182 sync:** isolated worktree `C:\Users\lucky\AppData\Local\Temp\opencode\tradenext-pr182-sync` `pr182-main-sync`, merge origin/main, conflict `.github/workflows/prisma-deploy.yml` resolved with main, staged uncommitted. Checks `deploy` old `DRIVER.CONNECTION_FAILED`, `Prisma Cloud setup` preview-failed Console state; diagnosis recorded. **Remedy chosen:** skip Prisma Cloud check — removed `.github/workflows/prisma-deploy.yml` on `fix/serverless-db-pool-cap`. `Tradenext` untouched; no Console writes. `latest.md` orchestrator. Lesson 195.
+
 ### Prisma-8 `User` + production migration verification learnings (2026-12-10; v3.64.9 draft; docs-only)
 - **Scope:** append `.agents/docs/prisma-8-prod-migration.md` §12 + §13; repo memory/handoff + session files; no source/schema/package/env/prod; no secrets/PII; no auto git; no nested; no `.env*`. Pre-existing working tree preserved; append, never rewrite.
 - **Prisma-8 migration facts:** `prisma/contract.prisma`, `prisma/generated`, `prisma/migrations`, `npx prisma contract emit`, `definePrismaConfig`, `ormConfig`, `postgres16`, `postgresDriver`, `migrations.dir`, `getMigrationUrl DIRECT_URL || DATABASE_URL`, `DATABASE_URL`,`DIRECT_URL`, pooled `pooled.db.prisma.io`, direct `db.prisma.io`, `postgres`, `sslmode=verify-full`, production scope.

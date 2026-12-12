@@ -190,7 +190,13 @@ export type AuditAction =
   // ── Tracks 1-3: unified outbound notification admin actions ───────────────
   | 'ADMIN_OUTBOUND_NOTIFICATION_CANCEL'
   | 'ADMIN_OUTBOUND_NOTIFICATION_RETRY_REQUESTED'
-  | 'ADMIN_OUTBOUND_NOTIFICATION_RETRY';
+  | 'ADMIN_OUTBOUND_NOTIFICATION_RETRY'
+  // ── Spec 50: Decision Engine Tuning (admin manual tuning) ──────────────────
+  | 'DECISION_TUNING_PROPOSED'
+  | 'DECISION_TUNING_VALIDATED'
+  | 'DECISION_TUNING_APPLIED'
+  | 'DECISION_TUNING_REJECTED'
+  | 'DECISION_TUNING_ROLLED_BACK';
 
 interface AuditLogParams {
   userId?: number;

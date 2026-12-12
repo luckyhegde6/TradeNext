@@ -35,7 +35,11 @@ import {
   recordSystemEvent,
 } from "./unifiedEventService";
 import { recordMetric } from "./systemHealthService";
-import { archiveRecommendations } from "./recommendationPerformanceService";
+import {
+  archiveRecommendations,
+  expireStaleTrackers,
+  splitTrackersForPromotion,
+} from "./recommendationPerformanceService";
 import { randomUUID } from "crypto";
 import { createAuditLog } from "@/lib/audit";
 import { recommendationsCache } from "@/lib/cache";
@@ -373,6 +377,35 @@ export async function runDailyRecommendations(
         lastCheckedAt: new Date(),
       });
       updatedTrackers++;
+    }
+
+    // Spec 53: promote prior picks. Today's symbols are persisted by now, so
+    // close prior active Daily trackers whose symbol is absent from today's
+    // set. Idempotent (closed rows no longer match "active"), bounded (5000),
+    // swing trackers excluded (owned by the swing promotion), and skipped on an
+    // empty run so a failed run never retires still-valid positions.
+    if (sqlite && rankedResults.length > 0) {
+      const priorActive = sqlite
+        .getRecommendationTrackers({ status: ["active"], limit: 5000 })
+        .filter((t) => String(t.timeHorizon ?? "") !== "swing");
+      const { toClose } = splitTrackersForPromotion(
+        priorActive.map((t) => ({ id: String(t.id), symbol: String(t.symbol) })),
+        rankedResults.map((r) => r.symbol),
+      );
+      if (toClose.length > 0) {
+        const closeSet = new Set(toClose);
+        const closedAt = new Date();
+        for (const row of priorActive) {
+          if (!closeSet.has(String(row.id))) continue;
+          sqlite.upsertRecommendationTracker({
+            ...row,
+            status: "closed",
+            lastCheckedAt: closedAt,
+            updatedAt: closedAt,
+          });
+        }
+        logger.info({ msg: "Promoted prior recommendation trackers", closed: toClose.length, runId: run.id });
+      }
     }
 
     // Create stock entries — client-side ids + full rows into the mirror.
@@ -1957,6 +1990,17 @@ export async function checkRecommendationPerformance(): Promise<PerformanceCheck
   const sqlite = getSqliteFallback();
 
   logger.info({ msg: "Performance check starting" });
+
+  // Spec 53: expire active Daily trackers older than 90 days before checking
+  // performance. Non-fatal — a sweep failure must never abort the check.
+  try {
+    await expireStaleTrackers();
+  } catch (expiryError) {
+    logger.warn({
+      msg: "Recommendation tracker expiry sweep failed",
+      error: expiryError instanceof Error ? expiryError.message : String(expiryError),
+    });
+  }
 
   // Batch fetch all tracking trackers and their latest prices in one query each
   // Instead of N individual price queries, we do 1 query with DISTINCT ON

@@ -194,6 +194,11 @@ export function startWorker(pollingIntervalMs = 30_000) {
     updateHeartbeat("idle").catch(() => {});
 }
 
+/** True while the poll loop is scheduled and has not been stopped. */
+export function isWorkerRunning(): boolean {
+    return workerInterval != null && !workerStopped;
+}
+
 /**
  * Stop all loops
  */

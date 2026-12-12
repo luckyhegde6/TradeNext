@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Decision Engine Tuning — admin guide</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --brand:#2563eb; --warn:#b45309; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#020617; --card:#0f172a; --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --brand:#60a5fa; --warn:#fbbf24; --ok:#4ade80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 960px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  h2 { font-size: 1.2rem; margin: 40px 0 12px; }
+  p { margin: 0 0 12px; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace; background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .pill { display:inline-block; font-size:.75rem; font-weight:600; padding:2px 10px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  figure { margin: 20px 0; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; display:block; }
+  figcaption { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+  .narrow { max-width: 375px; }
+  table { width:100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align:left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul { margin: 0 0 12px; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Decision Engine Tuning</h1>
+  <p class="sub">A plain-language guide to the admin page at <code>/admin/decision-engine-tuning</code> (Spec 50).</p>
+
+  <div class="card">
+    <p><strong>What this page is for.</strong> Daily and Swing predictions are shaped by a handful of numeric
+    settings (confidence floors, default target and stop-loss percentages). This page shows those settings,
+    where each one comes from in the code, and the measured performance of past predictions. It does not
+    change anything by itself.</p>
+    <p><strong>What it is not.</strong> With the current database there is no per-version attribution
+    (<code>paramSetId</code>) on historical rows, so the page <em>cannot</em> prove that changing one setting
+    improves results. It says so instead of drawing a made-up chart.</p>
+  </div>
+
+  <h2>The four controls</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Select <span class="pill">choose</span></h3>
+      <p>Drop-down lists for <strong>Scope</strong> (Daily or Swing), <strong>Parameter</strong> (only the
+      approved settings the server returns) and <strong>Chart metric</strong> (hit rate or average return).
+      The options come from the server inventory, never from hardcoded guesses.</p>
+    </div>
+    <div class="card">
+      <h3>Slider <span class="pill">adjust</span></h3>
+      <p>A range control bounded by the parameter's approved <code>min</code>, <code>max</code> and
+      <code>step</code>. Dragging it updates the exact-value box next to it. If the bounds are unknown the
+      control is disabled rather than guessed.</p>
+    </div>
+    <div class="card">
+      <h3>Numeric input <span class="pill">exact</span></h3>
+      <p>Type a precise value. It stays in sync with the slider. An invalid entry (not a number, or outside the
+      range) shows a message and keeps the original value — it is never silently clamped or rounded. The
+      server re-validates every submission.</p>
+    </div>
+    <div class="card">
+      <h3>Chart <span class="pill">measure</span></h3>
+      <p>A bar chart of the selected metric, drawn only when real attributed data exists. A table below the
+      chart repeats the numbers (samples, hit rate, average return, status) so the data is accessible without
+      relying on colour or graphics.</p>
+    </div>
+  </div>
+
+  <h2>INSUFFICIENT DATA</h2>
+  <p>When no eligible closed predictions exist, or when metrics are requested for a specific parameter set
+  that current rows cannot be attributed to, the page shows a dashed <strong>INSUFFICIENT DATA</strong> panel
+  with the reason. No chart is drawn and no number is claimed. This is deliberate honesty, not a failure.</p>
+
+  <figure>
+    <img src="explainers/images/decision-tuning-insufficient-data-1440.png" alt="Decision tuning admin page at 1440px showing INSUFFICIENT DATA and read-only controls" />
+    <figcaption>1440px: select / slider / numeric input are present but disabled (Phase B), and metrics show INSUFFICIENT DATA.</figcaption>
+  </figure>
+
+  <figure class="narrow">
+    <img src="explainers/images/decision-tuning-insufficient-data-375.png" alt="Decision tuning admin page at 375px mobile width with no horizontal overflow" />
+    <figcaption>375px: same state on mobile, no horizontal overflow.</figcaption>
+  </figure>
+
+  <h2>When data exists</h2>
+  <p>If terminal predictions with realized returns are present, the chart renders the selected metric and the
+  table fills in. The line under it still says the aggregate is not attributable to a parameter version.</p>
+
+  <figure>
+    <img src="explainers/images/decision-tuning-chart-1440.png" alt="Decision tuning admin page with a performance bar chart and metrics table" />
+    <figcaption>Chart state (mock data in the e2e check): hit rate 50%, average return 2.40%.</figcaption>
+  </figure>
+
+  <h2>Read-only vs apply / rollback</h2>
+  <table>
+    <thead><tr><th>Mode</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="pill warn">Read-only (Phase B)</span></td>
+        <td>The tuning feature flag is disabled (the default). Every editing control and every action button
+        is disabled. The page can still be inspected and the WebMCP read tools still work.</td>
+      </tr>
+      <tr>
+        <td><span class="pill ok">Tuning enabled (Phase C)</span></td>
+        <td>Only after the flag is enabled and the change is approved. <strong>Apply</strong> and
+        <strong>Rollback</strong> still require an explicit confirmation checkbox and a written reason, and the
+        server checks the version so a stale tab cannot overwrite a newer configuration.</td>
+      </tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Validate (dry run)</strong> sends the draft values for bounds/invariant checks and writes nothing.</li>
+    <li><strong>Apply</strong> writes a new immutable parameter set (new <code>paramSetId</code>) after a version check.</li>
+    <li><strong>Rollback</strong> restores an earlier known-good parameter set as a <em>new</em> version; history is never rewritten.</li>
+    <li>Every propose, validate, apply, reject and rollback is written to the audit log.</li>
+  </ul>
+
+  <h2>For in-browser AI agents (WebMCP)</h2>
+  <p>On browsers that expose <code>document.modelContext</code>, the page registers two small read-only tools:
+  <code>get_decision_tuning_state</code> (returns scope, parameter inventory, flag state and metrics status)
+  and <code>select_decision_tuning_scope</code> (switches the visible scope only). No tool writes configuration,
+  and none exposes secrets. In browsers without WebMCP support nothing is registered.</p>
+
+  <p class="sub" style="margin-top:40px">No live NSE values are shown or asserted anywhere on this page.</p>
+</main>
+</body>
+</html>

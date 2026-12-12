@@ -311,7 +311,9 @@ describe("Spec 01 — getPerformanceList (Performance fallback)", () => {
   test("P6003 hold → mirror items: next-day promotion, nulls survive, total = filtered count", async () => {
     mockTrackerCount.mockRejectedValue(holdError);
 
-    const out = await getPerformanceList({});
+    // Spec 53: includeToday defaults to true, so opt into the next-day view
+    // explicitly to keep asserting the promotion behavior.
+    const out = await getPerformanceList({ includeToday: false });
 
     // tr-4 (created today) excluded → 4 remaining (incl. tr-5 with null fields)
     expect(out.total).toBe(4);
@@ -334,13 +336,13 @@ describe("Spec 01 — getPerformanceList (Performance fallback)", () => {
   test("status/category/recommendation filters apply in the fallback", async () => {
     mockTrackerCount.mockRejectedValue(holdError);
 
-    const byStatus = await getPerformanceList({ status: "target_achieved" });
+    const byStatus = await getPerformanceList({ status: "target_achieved", includeToday: false });
     expect(byStatus.items.map((i) => i.symbol)).toEqual(["INFY"]);
 
-    const byCategory = await getPerformanceList({ category: "swing" });
+    const byCategory = await getPerformanceList({ category: "swing", includeToday: false });
     expect(byCategory.items.map((i) => i.symbol)).toEqual(["RELIANCE"]);
 
-    const byRec = await getPerformanceList({ recommendation: "BUY" });
+    const byRec = await getPerformanceList({ recommendation: "BUY", includeToday: false });
     // default sort createdAt desc → newer (INFY 09-05) first
     expect(byRec.items.map((i) => i.symbol)).toEqual(["INFY", "RELIANCE"]);
     expect(byRec.total).toBe(2);
@@ -349,7 +351,7 @@ describe("Spec 01 — getPerformanceList (Performance fallback)", () => {
   test("sort=returnPercent desc puts top returners first, nulls last", async () => {
     mockTrackerCount.mockRejectedValue(holdError);
 
-    const out = await getPerformanceList({ sort: "returnPercent", order: "desc" });
+    const out = await getPerformanceList({ sort: "returnPercent", order: "desc", includeToday: false });
 
     expect(out.items[0].symbol).toBe("RELIANCE"); // 20
     expect(out.items[1].symbol).toBe("TCS"); // -12.5
@@ -359,7 +361,7 @@ describe("Spec 01 — getPerformanceList (Performance fallback)", () => {
   test("pagination slices the sorted set but total stays the full filtered count", async () => {
     mockTrackerCount.mockRejectedValue(holdError);
 
-    const out = await getPerformanceList({ limit: 1, offset: 1 });
+    const out = await getPerformanceList({ limit: 1, offset: 1, includeToday: false });
 
     expect(out.total).toBe(4);
     expect(out.items).toHaveLength(1);

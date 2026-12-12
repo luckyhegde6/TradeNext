@@ -1,12 +1,56 @@
 ---
 handoff_version: "1.1"
-session_id: "sess-20261207-prisma8-cutover"
+session_id: "sess-20261211-postmerge-deploy-log-analysis"
 agent: "orchestrator"
-timestamp: "2026-12-07"
+timestamp: "2026-12-11"
 status: "in_progress"
 priority: "high"
-checkpoint: "prisma8-cutover-local-verified-commit-pending"
-branch: "feature/prisma-8-upgrade"
+checkpoint: "postmerge-prisma-cloud-state-error-runtime-connection-exhaustion-rca"
+branch: "main"
+---
+
+## Subagent Status
+
+### Scheduler timezone rescheduling (2026-12-11; v3.64.11; `fix/serverless-db-pool-cap`)
+- Tier used: **Tier A**.
+- Streams dispatched: read-only `explore` probe `ses_d9a031d6affd9Jo94XWju8gkDR`, **240s**; `tdd` `ses_d99e47b94ffdx3WoE7hppS8UIo`, **240s**; `doc-writer` `ses_d99d560b4ffdwTbs2hFBDiLGT1`, **240s**. No nested subagents; no provider-blocked/timeout/stalled/error outcomes; no retries. Probe **completed**; `tdd` **completed**; `doc-writer` **completed**.
+- Code: `lib/services/worker/cron-daemon.ts` `RegisteredTask.timezone`; re-register if expression OR timezone differs; `destroy` + re-schedule; expression/default-UTC/per-job timezone preserved. Schedule remains Daily Recommendations `30 4 * * 1-5` UTC = **10:00 AM IST** Mon–Fri; no schedule-value change; no `catchUpMissedCronJobs`, `ensureDailyRecommendationRan`, `spawnDueCronJob`, worker, SQLite, API, telegram change. Test `lib/__tests__/cron-daemon.test.ts` `re-registers when schedule timezone changes even when expression unchanged`; RED `length 1` → GREEN.
+- Verification: scheduler **57 passed**; Jest **146/146 (2118 passed +4 skipped; 0 failed)**; `npx tsc --noEmit`; `npm run lint` **0 errors** (existing warnings); `npm run quickbuild` **198/198**; `git diff --check`; `check-doc-sizes` **162.8/256 KB**. Docs v3.64.11 + Lesson 196 + session `2026-12-11-72df774a`. No schema/package/env/prod; no production query/write.
+- Blockers: Prisma read-only approval **expired undecided**; production `outbound_notifications`, `cron_jobs`, `worker_tasks`, persisted schedule drift + actual triggering + notifications **unverified**. User selected only schedule correction; intentional late catch-up can cause non-morning delivery and remains.
+
+### Prior session status snapshot
+- Tier used: **Tier A (parallel subagents)**. Analysis phase was inline Tier B; implementation phase promoted to Tier A after a trivial read-only `explore` probe (`ses_d9e1930c6ffeNhuA2ggQkKITl9`) completed successfully. Timeout budget 90s recorded before probe; outcome `completed`. No provider-blocked retry.
+- Probe result: branch was `main`, one modified file (`latest.md`), target files/lines confirmed; no `.env*` read, no git writes.
+- Implementation stream: `code-writer` `ses_d9e181d39ffe0Tr9xjVu8e0kyH` — "Cap serverless pg pools", timeout budget **600s**. Outcome **completed**. Files: `lib/db-guard.ts` (pure `resolveDbPoolLimits(env, isServerless)`), `lib/prisma.ts` + `lib/db/server.ts` (use resolver + `isNetlifyRuntime()`), new `lib/__tests__/pool-limits.test.ts` (4 cases). Orchestrator verified diff: minimal, no other options touched. RED 4/4 → GREEN 4/4; `tsc` clean; Jest **145 suites / 2114 pass / 4 skip / 0 fail**; lint 0 errors; quickbuild 198/198; doc sizes 159.2/256 KB; `git diff --check` clean. **Committed `d05e1d3`, pushed `fix/serverless-db-pool-cap`, PR #184 created** (`https://github.com/luckyhegde6/TradeNext/pull/184`); no merge/deploy; production verification pending.
+
+## PR #182 sync + Prisma Cloud checks (2026-12-11)
+- User requested: sync PR #182 branch with main in an isolated worktree, leave commit/push/PR to them. Fetched `71d617f` (PR #182 tip) + `origin/main`; created worktree `C:\Users\lucky\AppData\Local\Temp\opencode\tradenext-pr182-sync` on branch `pr182-main-sync`; `git merge origin/main`. One conflict: `.github/workflows/prisma-deploy.yml` (add/add) — resolved with **`--theirs` = main's version** (PR #183 v5 pins + `build-command` + `service.build` in `prisma.config.ts`). Merge left **staged, uncommitted**. No changes to the primary working tree.
+- `gh pr checks 182`: `Prisma Cloud setup` fail 46s (Console: `https://console.prisma.io/cmikwa7nv06ct3nfjfkucd6gf/cmikwbg4q06d53nfj4tuw90tj`), `deploy` fail 1m1s (run 48421618278). Failed deploy log: `npx prisma contract emit && npx prisma db migrate && ...` → `[DRIVER.CONNECTION_FAILED]` → `[DEPLOY.SERVICE_BUILD_FAILED]` — the old PR #182 commit; PR #183 already fixed it, and the synced worktree carries the fix.
+- `get_prisma_composer_topology`: preview branch `br_lcosewz8vmpjucjmy1vrpvt2` = no apps, `contentHash:null`, `writtenAt:null` (no deploy state); prod branch has `TradeNext` module + `TradeNext.web` service, `writtenAt 2026-12-10T21:25:43Z`. Check output for "Prisma Cloud setup" has `title: "Preview failed"`, `text: null` — exact Console error not exposed via MCP; requires user to open Console link. No destructive Console action taken. **Remedy chosen (user):** skip Prisma Cloud check — removed `.github/workflows/prisma-deploy.yml`; `Tradenext` untouched; `prisma.config.ts` `service.build` left harmless. Console remediation + rename-app alternatives documented but not chosen.
+- Doc stream: `doc-writer` `ses_d9e090258ffdX0UPuEXwWHsuio`, timeout budget **300s** recorded. Outcome **provider-blocked** ("Free usage limit reached... switch models"); no retry loop; **downgraded to Tier B inline** per orchestration health. No `/model` switch performed.
+- Tier B doc sweep (orchestrator): `AGENTS.md` v3.64.10; `.agents/CHANGELOG.md`; `.agents/changelog/versions-v3.64.md` v3.64.10; `Lessons.md` `### 195`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/session-todos.md`. Verified `check-doc-sizes` OK **160.1 KB /256 KB**; `git diff --check` clean; `git status` reviewed, no junk/no secrets.
+- Session record: `.agents/sessions/2026-12-11-72df774a/{decisions.md,flow.md}` written before code.
+
+### Post-deploy DB re-analysis + leader DB-down backoff (2026-12-11; v3.64.10 cont.; `fix/serverless-db-pool-cap`; PR #184)
+- **Corrected reading (11:35–13:35 logs):** no `53300`/`too many connections`/`InitPostgres`; `Connection terminated due to connection timeout`, `timeout exceeded when trying to connect`, `Accelerate probe timed out`, `Accelerate unreachable`. Can't discriminate local checkout vs server rejection vs pooler/plan/role saturation. `pg_stat_activity`, `max_connections`, `rolconnlimit`, pooler sizes, Netlify churn **not verified** — Prisma `execute_sql_query` `approval_required`. Not claiming `53300` still recurs or pool cap deployed/not.
+- **12:15 recovery:** one instance claimed all 3 leader roles + `SQLite totalRows=3124` partial + worker + cron + `Daily Recommendations` + `AI Connection Test`, then DB checks failed by 12:22; leadership churn. **Worker admin:** `Daily Recommendations`, `AI Connection Test`, `Daily Market Sync`, `deploy_prep`, `market_data` `0/3`; stale `pending past 60 min without being claimed` + `ran past 45 min without completing`, reaped by `worker-169.254.63.95-9`, `worker-169.254.39.79-9`, `worker-169.254.55.5-9`. `12:16 Daily Recommendations` + `AI Connection Test` = `Cron boot catch-up`. **No telegram** = no task reached telegram; telegram not itself proven broken. `deploy_prep` synchronous failed + reaped; PR #183 async `deploy_prep` not contradicted.
+- **`leader.ts` + fix:** `getLeaderInfo→null`; `acquireLeaderLock` DB-unavailable `acquired=false`; `!acquired→slow`; `onLost→fast`; `SLOW=300s`,`FAST=60s`,`HEARTBEAT=300s`,`STALENESS=10min`. `acquireLeaderLockDetailed` (`dbUnavailable`; boolean `acquireLeaderLock` preserved); `consecutiveDbDown`; `LEADER_DB_DOWN_MAX_MS=4*SLOW`; `min(MAX, SLOW*n)`; reset `freshForeign`/`acquired`/`onLost`. No new queries; no DB-down promotion; no `PENDING_STALE_MS`/`TASK_TIMEOUT_MS`/telegram/claim changes. Test `leaderDbDownBackoff`.
+- **Verification:** tsc; Jest **146/146 (2117+4)**; lint 0 err; quickbuild **198/198**; `check-doc-sizes`; `check-tsc-baseline` **0/0**; `git diff`. Committed + pushed to PR #184; no merge/deploy.
+
+## Handoff Summary — 2026-12-11 post-merge deploy/runtime analysis
+
+**Two independent failures; do not conflate.**
+
+1. **Failed check `Deploy / DEPLOY.ENGINE_FAILED` = Prisma Cloud, not Netlify.** Commit `72df774` (merge of PR #183). `gh run view`: `Deploy on: push` 48650984705 **passed** (`deploy-production` 1m24s); `prisma-deploy on: push` 48650984638 **failed** at `prisma/cloud-deploy-action@v1`: `HostedStateBootstrapError: ... Branch br_cmpdo58fb4yp7yhf4nsq87crw (stack "TradeNext") has no deploy state, but already holds 1 resource(s): database "Tradenext"`. Warning `build-command input is not used in single-app mode` confirms PR #183 `d275a60` (`service.build` in `prisma.config.ts`) fixed the build path; state bootstrap is separate. PR #182 (prisma[bot], draft) added the workflow, never merged/deployed. Fix (user chose): skip the check — removed `.github/workflows/prisma-deploy.yml`. Alternatives documented (rename app `name`, Console adopt/repair or destroy legacy state, don't merge PR #182); Console remediation destructive + user-gated; `Tradenext` not deleted.
+
+2. **Runtime DB connection exhaustion on Netlify (still live 03:04–03:05).** 30+ lambda instances cold-start 02:57–03:00; each runs `instrumentation.ts` daemons (3 leader watchdogs, intelligence-cache restore, SQLite restore/backup/sync, DB health, Prisma 8 contract-signature verify, cron daemon, worker, price flush, snapshot upload). Errors: `53300 remaining connection slots are reserved for roles with the SUPERUSER attribute` (server `max_connections` exhausted), `53300 too many connections for role "prisma_migration"` (role `CONNECTION LIMIT`), `InitPostgres / postinit.c:976` (new backend refused at connection setup, not a query), `SqlConnectionError ... pg-pool #checkOut timeout`, `CONTRACT.SIGNATURE_READ_FAILED`, `SQLite: failed to sync <table>` ×~20 (partial mirror, `totalRows=2343` vs full `3117`), leader fail-closed (worker/cron) / fail-open (sqlite-sync), API errors (worker tasks, Portfolio, Notifications, recommendations empty, index hydrate, NSE events). Many lambdas `Duration: 30000 ms`. Chartink HTTP 419 ×34 is separate (TV fallback returned 2000).
+
+**Code trace:** `lib/prisma.ts:122-134` creates `pg.Pool({max:5,min:1,idleTimeoutMillis:10000,connectionTimeoutMillis:5000})` per instance; `lib/db/server.ts:6-13` a second `max:5` pool (imported by `companyService`/`ingestService`); `instrumentation.ts:21-160` boot work on EVERY instance; `leader.ts:38-49` 3 watchdog claim/standby loops. ~30 instances × up to 10 slots + boot queries exceeds both limits. **CORRECTED (user, 2026-12-11):** runtime `DATABASE_URL` is ALREADY pooled and `DIRECT_URL` is proper. `DIRECT_URL` is referenced only by `prisma.config.ts` and one-off scripts, never by runtime code. The real cause: a pooled endpoint still has a finite backend connection pool / role limit; ~30 instances × independent pools exceed it. The `prisma_migration` name is the role used by the pooled URL, not a URL misconfiguration. Reusable detector: `lib/netlify.ts isNetlifyRuntime()`.
+
+**Fix plan:** (a) **RETRACTED** — no Netlify env change needed (URL already pooled; env guidance previously given is void); (b) code hardening: serverless pool cap (`max:2`, `min:0`, `PRISMA_DB_POOL_MAX` override) in `lib/prisma.ts` + `lib/db/server.ts`, TDD + full gates on branch `fix/serverless-db-pool-cap`; (c) Prisma Cloud state/Console fix remains user-gated. No code/env/schema/prod/DB changes made; no env values printed; no merge/deploy.
+
+**Skipped/unverified:** live Netlify env values, DB `max_connections`/role limit, Netlify deploy ID (get-deploy 404 on short SHA). Risk: every future deploy reproduces the stampede until the runtime URL/role and per-instance pool cap change.
+
 ---
 
 ## Live Resume — 2026-12-07 Prisma 8 cutover (local only)
@@ -401,3 +445,139 @@ Next actual **schema change**: backup + rollback + approval + schema freeze + po
 - **Verified:** login succeeded (`admin@tradenext6.app` sandbox credentials); `GET /api/users?paginate=true&page=1&limit=1` HTTP **200**, `total=5`; authenticated admin pages HTTP 200; DB Health showed Prisma Online + SQLite Ready; targeted `/admin/utils/cron` and `/admin/utils/db-health` HTTP 200, no console errors. Fresh 60s Netlify logs: `SqlConnectionError=0`, `Failed to connect=0`, `ENOTFOUND base=0`, SQLite/leader/cache failures=0.
 - **Remaining:** `GET /api/users` no-query still 400 on production `main` until local source fix is committed/deployed; Prisma Cloud patch not applied to PR `#182`; production schema migration not run; backup/restore/rollback not verified.
 - **Next:** commit/push source + workflow fixes only when requested; re-run Prisma Cloud check after patch; keep monitoring pool/plan/instance churn; apply any actual schema migration only with reviewed `migration plan`, backup, rollback, approval, rehearsal, matching `@db`,`@contract`.
+
+---
+
+## Handoff Summary
+
+### Scheduler timezone rescheduling — v3.64.11 (2026-12-11)
+
+- **Tier used:** **Tier A**. **Streams dispatched:** `explore` read-only probe; `tdd`; `doc-writer`; plus orchestrator reconciliation. All **completed**; no `provider-blocked` / `timeout` / `stalled` / `error`; no retries; no nested subagents.
+- **Outcome:** fixed verified `syncCronJobs()` expression-only short-circuit. Registered schedule identity now includes `timezone`; expression OR timezone changes destroy + re-schedule. Preserve expression checks, `DEFAULT_TIMEZONE=UTC`, per-job `config.timezone`, system-managed warning, catch-up, worker and telegram. **No schedule value changed.** Daily Recommendations `30 4 * * 1-5` UTC = **10:00 AM IST** Mon–Fri.
+- **Evidence:** regression `re-registers when schedule timezone changes even when expression unchanged` RED `length 1`→GREEN. Source schedule already correct. Existing repo session showed a 12:16 `Cron boot catch-up`, not a scheduled `30 4`, recovering overdue `nextRun`; **intentional late catch-up can cause non-morning notifications** and was excluded by user’s “only correct schedule.”
+- **Files:** `lib/services/worker/cron-daemon.ts`, `lib/__tests__/cron-daemon.test.ts`, repo docs v3.64.11 + Lesson 196, session `2026-12-11-72df774a`, handoff.
+- **Verification run + observed:** scheduler **57 passed**; `npm run test` **146/146; 2118 passed +4 skipped; 0 failed**; `npx tsc --noEmit`; `npm run lint` **0 errors** existing warnings; `npm run quickbuild` **198/198**; `git diff --check`; `check-doc-sizes` **162.8/256 KB**.
+- **Blockers / not checked:** production `outbound_notifications`, `cron_jobs`, `worker_tasks`; persisted schedule drift; actual trigger/notification times; `CronJob` vs `OutboundNotification` production timestamps; Telegram; production redeploy. Prisma read-only approval **expired undecided**; no production reads/writes. No schema/package/env; no commit/push/PR/merge/deploy. Unrelated pre-existing untracked session `decision-engine-tuning-investigation.md` retained.
+- **Next:** if production verification is approved, query safe timing/status fields only (no message bodies/recipient IDs/secrets); compare `CronJob` expression/config/`nextRun`/`lastRun`, `WorkerTask` `createdAt`/`startedAt`/`completedAt`/`triggeredBy`, `OutboundNotification` `createdAt`/`sentAt`/`notificationType`/`status`; verify next **04:30 UTC** Daily Recommendations trigger + Telegram + late catch-up separately. Merge/redeploy user-controlled.
+
+---
+
+## Subagent Status
+
+### Decision Engine + notification table scope check — 2026-12-11
+- **Tier:** Tier A available; **no new subagents dispatched**; no `provider-blocked` / `timeout` / `stalled` / `error`; no retries; no nested. `product-capability`, `brainstorming`, `ecc-conventions`, `unified-memory`, `verification-before-completion`, `systematic-debugging`, `test-driven-development` already loaded in session. `memory.search_nodes` read-only returned no match; `.agents`, session, master, handoffs, Lessons, TODO reconciliation checked.
+- **Outcome `blocked / needs clarification + approval`:** cannot choose Decision Engine target or implement. **1 Decision Engine Tuning** production Daily+Swing **Phase C + manual tuning** + analytics/sensitivity + `Secret.metadata`, no schema; **2 Spec16** DRAFT provider-agnostic Laya/Jev choice/score/noul + admin/POCs, no verified wiring + package/env permission; **3 notification coverage only** no new table. User already selected preferences in investigation, but human-approved capability + spec + plan are not present. No product truth invented; no OPEN QUESTIONS silently filled.
+- **Notification table verified:** `OutboundNotification` `outbound_notifications`; `id`,`createdAt`,`updatedAt`,`sentAt`,`deliveredAt`,`channel`,`chatId`,`recipientType`,`recipientId`,`notificationType`,`title`,`message`,`messagePreview`,`status`,`error`,`attemptCount`,`lastAttemptAt`,`source`,`triggeredBy`,`batchId`,`parentId`,`metadata`,`cancelledAt`,`cancelledBy`; indexes. `recordOutboundNotification`; `recordOutboundNotifications`; admin `/admin/utils/notifications`; `GET/PATCH /api/admin/notifications`. No canonical `userId`; numeric `User.id` stored as `recipientId` string when known; chat/subscriber/broadcast fallbacks; `metadata.subscriberUserId`; no type-group; actual rows unqueried.
+- **No changes in this checkpoint** besides session + handoff + master records. No source/test changes; scheduler changes from prior checkpoint remain. No schema/package/env/prod; no DB reads/writes; no API/OpenAPI; no commit/push/PR/merge/deploy.
+- **Required next:** user picks target. For **1**, `product-capability` → draft `.agents/specs/50-decision-engine-tuning-capability.md`; then `spec-driven-development` `.agents/specs/50-decision-engine-tuning.md`; then `writing-plans` `.agents/plans/50-decision-engine-tuning.md`; list OPEN QUESTIONS + actors/surfaces/states/interfaces/data/security/observability/non-goals/rollout + verification; human approval before implementation. For notification-only, clarify strict `userId`, missing type groups, actual evidence; schema requires explicit permission.
+
+## Handoff Summary
+
+- **Tier used:** Tier A available; no streams dispatched. **Outcomes:** repo reconciliation `completed`; feature implementation `blocked`. **Blockers:** ambiguous Decision Engine target; no approved Spec50 capability/spec/plan; no product truth; no explicit schema/package/env/prod permission; no production reads. **Next:** user chooses **Decision Engine Tuning** vs **Spec16** vs **notification table coverage only**, scope + `OPEN QUESTIONS`, approval; then appropriate spec lane. No need to re-create notification table.
+- **Decision Engine findings:** production daily/swing hardcoded prediction params in `recommendation-agent`, `swing-agent`, `fallbackAnalysis`, `recommendationLevelEvaluator`, `dailyRecommendationService`; no aggregate hit-rate/return per param version; no param version linkage; no sensitivity; no runtime persistence; `prediction-tracker`,`performance-monitor`,`prompt-manager`,`self-learning` unwired; `lib/services/decision` older unused engine. Existing performance `RecommendationTracker`,`RecommendationStatusHistory`,`RecommendationArchive`,`DailyRecommendationStock`,`RecommendationPerformance`,`SwingSignal`,`checkRecommendationPerformance`,`checkSwingPerformance`,`getPerformanceList`,`PerformanceTab`. **No claim these parameters are safe to tune or auto-tune.**
+- **Scheduled work already completed separately:** `syncCronJobs` timezone + expression rescheduling; verified. **Skipped:** any implementation beyond documentation + session/handoff; no test run needed for this no-code checkpoint. **Risk:** implementing against current wording would mix separate engines and bypass mandatory approvals; notification table only needs schema work if strict `userId` or new filters are truly required.
+
+---
+
+## Subagent Status
+
+### Add `spec-driven-development` + Spec 50 Decision Engine Tuning checkpoint — v3.64.12
+- **Tier:** Tier A available; **no new subagents**; `product-capability`, `brainstorming`, `writing-skills`, `skill-host-compat`, `ecc-conventions`, `unified-memory`, `verification-before-completion`, `spec-driven-development` loaded. `spec-driven-development` **added** canonical `.agents/skills/spec-driven-development/SKILL.md`, registered `.agents/AGENT-SKILL-MATRIX.md`. **RED** `Unable to load skill`; **GREEN** `skill` loads + harness discovery. No `.opencode/skills`; no duplicate; no package/schema/env/prod; no nested; no auto git.
+- **Scope chosen:** user `Decision Tuning + notification gaps`. **Capability DRAFT** `.agents/specs/50-decision-engine-tuning-capability.md`; `needs product clarification first`. Spec `.agents/specs/50-decision-engine-tuning.md` + plan `.agents/plans/50-decision-engine-tuning.md` **not created**; no implementation. **Blocked** human clarification + capability/spec/plan approval; `OPEN QUESTIONS`. `skill-host-compat` validation target `scripts/ci/validate-skill-host-compat.js` **absent**; no repo-native replacement; attempted `Cannot find module`; not verified.
+- **Docs recorded:** v3.64.12; `.agents/CHANGELOG` + `versions-v3.64`; `Primer`; `agent-memory`; `TODO`; `.agents/master-todo`; session `decisions` + `flow`. `check-doc-sizes` **165.5/256 KB** + `git diff --check` clean (Git CRLF notices only). No app test/typecheck/build run; `git diff --check` + doc check are docs verification only.
+- **No source app code** in this checkpoint. Prior scheduler patch + Spec50 capability + skill + docs in working tree. No commit/push/PR/merge/deploy.
+
+---
+
+## Subagent Status
+
+### Performance tab bugfixes + explainer documentation sweep — 2026-12-12
+- **Tier:** Tier A. Streams: `bug-hunter` (read-only investigation) **completed**; `tdd` performance bugfixes **completed + independently re-verified**; three `doc-writer` documentation streams **completed**. No `provider-blocked` / `timeout` / `stalled` / `error` in this batch; no retries; no nested.
+- **Bugfixes implemented:** rounded confidence; `analysisMode` column + chip; performance route accepts `active`/`expired`; `tracking` filter queries `active` + legacy `tracking` (Prisma + SQLite fallback); `active`/`expired` UI badges/pills; admin active count includes both; `persistSwingTrackers` invalidates the performance cache. Files: `lib/services/recommendationPerformanceService.ts`, `app/api/recommendations/performance/route.ts`, `app/api/admin/recommendations/route.ts`, `app/components/recommendations/PerformanceTab.tsx`, `lib/services/swingRecommendationService.ts`, tests.
+- **Independent verification:** targeted **3 suites / 97 tests passed**; full `npm run test` **154 suites; 2180 passed +4 skipped; 0 failed**; `npx tsc --noEmit` clean; `npm run lint` **0 errors** existing warnings; `npm run quickbuild` **204/204**.
+- **Documentation sweep:** `docs/explainers/user-pages-and-apis.html` (37 pages / 128 routes), `admin-pages-and-apis.html` (35 admin pages / 78 admin route files), `platform-capabilities.html` (8 groups), orchestrator-owned `index.html`. Source-verified only; no fabricated screenshots; runtime marked unverified.
+- **Findings recorded, not fixed:** missing `DELETE /api/alerts` while the UI calls it; unauthenticated `/api/cache`, `/api/ingest/run`, `/api/ingest/from-zip`, `/api/alerts/check`; `from-zip` detached process with caller-supplied path; `/api/admin/db-health` and `/api/admin/db-usage` lack admin-role checks; `/api/admin/nse/results-comparison` enforces nothing; `workers/engine` GET starts services before auth and `autoStarted` is not live truth; `/docs` admin-gated; `/analysis` Most Active hits `/api/nse/deals`.
+
+## Handoff Summary
+
+- **Tier used:** Tier A; streams dispatched **5**; outcomes **completed** (1 investigation, 1 bugfix, 3 documentation); feature implementation `blocked` for lifecycle changes. No `provider-blocked`,`timeout`,`stalled`,`error`; no retries.
+- **Decision Engine target:** production **Daily + Swing Decision Engine Tuning**; **Phase B → C**; implemented after approval with proposed defaults; no production schema/data write.
+- **Decision Engine target:** production **Daily + Swing Decision Engine Tuning**; **Phase B read-only analytics + sensitivity → Phase C runtime manual tuning** + visual analytics + sensitivity; notification verification/gaps; full auto-tune deferred. Full auto-tune objective `hit rate + return`, safe bounds recorded as preference only. Conflict: `Secret.metadata` runtime tuning without per-version attribution cannot establish performance improvement; no `paramSetId`, `RecommendationTracker` / `SwingSignal` version linkage, per-version hit rate + return, replay/holdout, safe approved bounds. No schema invented.
+- **Notification table:** existing `OutboundNotification`, not new. Fields + recipient + type + message + timestamp + status + retry + source + batch verified. No canonical `userId`; `recipientId`,`recipientType`,`chatId`,`metadata.subscriberUserId`, numeric user IDs where known, chat/broadcast fallbacks. `createdAt`,`sentAt`,`deliveredAt`. Admin + API + telegram + daily + swing + alert + admin types incl verified emitted names. **Gaps** canonical `userId`, type grouping + filters; no-schema `userId` alias + type-group mapping conditional; schema FK + backfill + SQLite + mirror + output + filters conditional explicit permission. No actual rows checked; no content/PII output.
+- **Required next:** clarify `OPEN QUESTIONS`, exact tunables + safe bounds + evaluation + hit-rate + return definitions + baseline + holdout + min sample + rollout + rollback + notification scope. **Phase B→C order selected.** Approve capability → `spec-driven-development` → `writing-plans`. Schema/package/env/prod each need explicit permission. **Risk:** no production timing or Decision Engine correctness verified. **Skipped:** no implementation, no test run, no production, no auto git.
+
+---
+
+## Subagent Status
+
+### `continue B to C` + `approved` checkpoint — Spec 50
+- **Tier:** Tier A; no new subagents. **Outcome:** capability DRAFT phase order updated; approval cannot be recorded. `approved` received; `OPEN QUESTIONS` non-empty; capability vs spec vs plan approval must be explicit; no `.agents/specs/50-decision-engine-tuning.md`; no `.agents/plans/50-decision-engine-tuning.md`; no implementation. No `provider-blocked`,`timeout`,`stalled`,`error`; no retries.
+- **Docs:** `.agents/specs/50-decision-engine-tuning-capability.md`, session `decisions.md` + `flow.md`, handoff, master, session-todos. No source/test; no schema/package/env/prod; no auto git. `spec-driven-development` itself **added + verified**.
+- **Phase order:** `B→C`; **Phase B** read-only analytics + sensitivity; **Phase C** runtime manual tuning; production Daily + Swing; notification gaps; full auto-tune deferred.
+
+## Handoff Summary
+
+- **Blockers:** `OPEN QUESTIONS` + human approvals; which params + safe bounds; `hitRate`,`return`, horizon, aggregation, terminal states; baseline + holdout + min sample + confidence; `paramSetId` + evaluation attribution; `Secret.metadata` + concurrency + feature flag + rollback; notification `userId` + type groups + types + scope; schema/package/env/prod permission.
+- **Offered narrowed Phase B-Lite:** read-only aggregate hit rate + return + current params; no sensitivity, per-version claims, Phase C, schema. Requires separate narrowed approved capability + spec + plan.
+- **Skipped:** no implementation; no test; no production; no auto git. **Risk:** current `approved` wording can't bypass repo `OPEN QUESTIONS` hard gate. **Next:** answer minimum blockers or explicitly approve narrowed B-Lite scope.
+
+---
+
+## Subagent Status
+
+### Requested rendering checkpoint — config + tuning `select` / `slider` / `input` / `chart`
+- **Tier:** Tier A; no streams. **Outcome:** requirement recorded; implementation `blocked`. No provider/timeout/stalled/error. **Scope:** `select`, `slider`, numeric `input`, `chart`; sensitivity + performance; safe value semantics + validation + sync + accessibility; insufficient-data; `paramSetId`; `min/max/step` + bounds `[not invented]`. No route/schema/package/env/prod. No test.
+- **Docs:** Spec50 `Admin UX` + `Requested rendering + interaction`, Primer, agent-memory, TODO, session + handoff. Capability + spec + plan approval + `OPEN QUESTIONS` still required.
+
+## Handoff Summary
+
+- User says `start implementations as per guideline`, `make the confing and tuning page as select, slidder, input and chart based`. Cannot implement; `OPEN QUESTIONS` + human approvals. `confing` = **config**. Phase order B→C. Control rendering requirement `[not product truth until approved]`.
+- **Skipped:** no app code; no rendering scaffold; no mock; no chart library selection; no param data; no test. **Risk:** a rendering scaffold would invent scope and bypass approval. **Next:** approve narrowed scope + supply minimum blockers; then `spec-driven-development` + `writing-plans`. No auto git.
+
+---
+
+## Subagent Status
+
+### Admin UI + backend implementation audit — 2026-12-12
+- **Tier:** Tier A attempted; two read-only `explore` streams UI + backend, 180s each; both **error / provider-blocked** (free usage limit); no retry; **Tier B inline**. No nested; no auto git; no schema/package/env/prod. Stream outcomes: `error`.
+- **Verification commands observed:** `npx tsc --noEmit` clean; targeted Jest **6 suites, 143 tests passed**; Playwright login setup **1 failed / 10 skipped** due `SqlConnectionError`/`ECONNREFUSED`, no authenticated admin page reached; dev server started + stopped by orchestrator; `:3000` closed; generated `test-results`/`playwright-report` deleted.
+- **Docs/session:** audit appended `.agents/sessions/2026-12-11-72df774a/flow.md`; handoff append-only. No source/test edits. `next dev` auto-added `nextjs-agent-upgrade` block to `AGENTS.md`.
+
+## Handoff Summary
+
+- **Admin UI:** `app/admin/layout.tsx` client `useSession` + role guard + nav; nested `utils` and `telegram` layouts/sidebars. Existing controls: `/admin/ai` `select` + range slider (`min=0,max=2,step=0.1`) + numeric input; `/admin/portfolio/rebalance` range. `chart.js` + `recharts` installed, chart components exist under `app/components`; **no Decision Engine Tuning page/nav/route/chart**. `select/slider/input/chart` requirement remains in Spec50.
+- **Notification admin:** `/admin/utils/notifications` + `/api/admin/notifications`; `nodejs` + admin auth; GET filters + PATCH cancel/retry + audit; SQLite-first + Prisma. Gaps: no canonical `userId`; SQLite path ignores `from`/`to`; no Zod; `console.error`; `byStatus` page-only; no dedicated test file found; actual rows unqueried.
+- **AI config:** `nodejs` + admin; `Secret.metadata` `ai_config`; manual range validation; `resetLLM()`; no optimistic concurrency, Zod, audit, rollback, or `decision_engine_tuning` key. No `paramSetId` in repo source. Trackers + performance data exist but no per-version hitRate/return/sensitivity.
+- **Cron/workers/tasks:** UI fetches `/api/admin/cron`, `/api/admin/workers*`, `/api/admin/workers/trigger`; Zod in cron/workers/execute/status/db-health/degraded; no Zod in notifications or ai/config. Only admin e2e spec is `admin-google-sheets.spec.ts` (skips without credentials); no tuning/notifications UI spec.
+- **Blockers:** no approved capability/spec/plan; `OPEN QUESTIONS`; Playwright blocked by local DB `SqlConnectionError`/`ECONNREFUSED`, not proven UI regression; no production data. **Next:** answer blockers + approve scope; add spec/plan; implement + Playwright after DB is available; fix notification SQLite `from/to` + Zod only if separately approved. **Risk:** current code is not a Decision Engine Tuning implementation; no admin UI verified after login.
+
+---
+
+## Subagent Status
+
+### Docker DB + continued build — 2026-12-12
+- **Tier:** Tier A. Verified `docker ps`: `tradenext-db-1` timescale PG16 healthy :5432, `tradenext-redis-1` healthy :6379. Dev server started background PID 23584. Two independent streams dispatched, 240s each: `e2e-runner` authenticated admin UI rendering (read-only), `tdd` notification Zod + SQLite from/to bug fix. No nested; no auto git; no `.env*`; no production. Outcomes pending.
+- **Handoff note:** production `outbound_notifications` rows still blocked on fresh Prisma read-only approval. Decision Engine implementation still gated on capability/spec/plan + `OPEN QUESTIONS`; `continue building` doesn't supply missing product truth.
+
+## Handoff Summary
+
+- Local DB now available; authenticated admin UI rendering underway. Notification Zod + SQLite from/to fix underway via TDD. Do not overlap assigned files until results return.
+- Next after results: verify code diff + tests, update docs/version, stop dev server I started (PID 23584), clean generated artifacts. Production rows require approval; Decision Engine requires scope approval. No commit/push/PR/deploy.
+- **Production rows query completed:** user approved read-only Prisma aggregate; columns are camelCase (`"notificationType"`,`"createdAt"`), first snake_case query errored. Results: Daily telegram sent=5 (last 2026-12-10T18:47:30Z = 00:17 IST Dec11), failed=3; Swing sent=3 Dec11 16:17Z/17:25Z/18:21Z (21:47/22:55/23:51 IST), failed=2. Timestamp-only detail; no messages/recipient/chat IDs/secrets. Confirms non-morning/late delivery.
+- **User choices:** Full B→C; then Draft proposed defaults. `planner` stream **completed**: created `.agents/specs/50-decision-engine-tuning.md` (DRAFT spec, all template sections + Appendix A) and `.agents/plans/50-decision-engine-tuning.md` (DRAFT plan, 32 ordered atomic steps with gates/verification); no source/test/schema/package/env/prod; no app tests. Verified files exist + no trailing whitespace. Both remain pending capability/spec/plan human approval; OPEN QUESTIONS block.
+- **e2e-runner completed:** authenticated local admin login 200; 7 admin pages rendered HTTP 200 with 0 console errors, 0 local 4xx/5xx, 0 overflow at 375/1440 CSS px, dark/light verified; no tables, heading/card/button based. One non-blocking dev-only first `/` render error `chunk.reason.enqueueModel is not a function` from React canary mismatch (`react` vs `react-dom`), did not recur on admin pages. 14 screenshots `.playwright-cli/snapshots/admin_*_{1440,375}.png`; no root junk, no source/test modified. Skipped Firefox/WebKit + committed e2e.
+- **tdd completed + independently re-verified:** Zod GET/PATCH + SQLite/service `from`/`to` fix in three source files + three new test files; diff minimal. Fresh commands: targeted Jest **3 suites/11 passed**; full `npm run test` **149 suites, 2129 passed +4 skipped, 0 failed**; `npx tsc --noEmit` clean; `npm run lint` **0 errors** existing warnings; `npm run quickbuild` **198/198**; `git diff --check` clean. Caveat: SQLite ISO lexicographic comparison on legacy non-ISO `created_at` rows not repaired. Dev server PID 23584 stopped; `:3000` closed. No production writes, no auto git.
+- **Decision Engine APPROVED 2026-12-12:** user said `approved` after `Draft proposed defaults`; Chrome-only e2e, Firefox/WebKit not needed. Capability/spec/plan status headers updated; accepted proposals: param inventory from fallbackAnalysis/recommendationLevelEvaluator; bounds confidence 0-100/vol 1-50/target 1-30%/stop 1-20%; hitRate targetAchieved/eligible terminal; avg returnPercent; no schema; Secret.metadata KV; select/slider/input/chart page; reuse OutboundNotification; feature flag disabled; audit + rollback; no agent production writes. Implementation streams dispatched; first pair failed provider free limit, re-dispatched on user request.
+- **Resilience planning stream completed:** `architect` created `.agents/specs/51-admin-worker-console-resilience-capability.md`, `.agents/specs/51-admin-worker-console-resilience.md`, `.agents/plans/51-admin-worker-console-resilience.md`; `needs product clarification first`; A-J approaches compared. Recommendation: A independent panels + C resilient fetch + F valid idle/standby + J freshness + I auth UX; E mirror fallback only where it exists; D control separation; B optional Phase 2. Verified corrections: tasks fetches cron only on cron category, workers uses `Promise.all`, cron swallows errors, engine GET auto-starts before auth and `autoStarted` is not live truth (stays true after stop/no leader). No implementation; no schema/package/env/prod; no auto git; not tested.
+
+---
+
+## Subagent Status
+
+### Spec 52 auth hardening + screenshot explainer completion
+- **Tier:** Tier A. Streams: `tdd` Spec 52 **completed + independently re-verified**; `e2e-runner` screenshots/explainers **completed**. No provider-blocked/timeout/stalled/error in this batch; no retries; no nested.
+- **Spec 52:** admin guard `/api/cache`,`/api/ingest/run`,`/api/ingest/from-zip`,`/api/admin/nse/results-comparison`; signed-in user `/api/alerts/check`; admin role `db-health`,`db-usage`; graceful analytics denial. Targeted **41/41**; full Jest **155/155 (2200+4; 0 fail)**; `tsc` clean; lint exit 0 warnings only; quickbuild **204/204**; doc sizes **172.0/256 KB**; `git diff --check` clean.
+- **Screenshots/explainers:** 10 Chrome captures (1440; dashboard 375) in `.playwright-cli/snapshots/explainer-*.png`; figures + explanations added to `admin-pages-and-apis.html`, `platform-capabilities.html`, `user-pages-and-apis.html`; image references verified; dev server stopped; no root junk. Orchestrator corrected stale pre-Spec-52 security claims in the docs. Local sandbox data only; no production claim.
+- **Remaining:** `DELETE /api/alerts` mismatch; `from-zip` path confinement; `workers/engine` pre-auth side effect + `autoStarted` truth; alert-check global effect. Behavior changes (same-day promotion, lifecycle, swing read surface) still need a new approved spec. No schema/package/env/prod; no auto git.
+- **Spec 51 completed (v3.64.14 draft, 2026-12-13):** foundation `resilientAdminFetch` + `ResilientPanel`/`StatusBadge`; independent panels on tasks/workers/cron; Q4 async Run Now **202 queued**; Q5 baseline mirror fallback with source/age headers; Q6 per-panel (no aggregate); Q7 redirect `/auth/signin?expired=1` + "Login expired"; Q8 workers backoff preserved; Q9 literal badge kinds; Q1 idle open. Verified Jest **163/163 (2259+4; 0 fail)**, `tsc` clean, lint 0 errors, quickbuild **204/204**. No schema/package/env/prod; no auto git.
+- **Round 3 completed (user `fix`):** added `DELETE /api/alerts`; confined from-zip to `dailyUploads/zip`; workers/engine GET auth-first + live `isWorkerRunning()`/`getCronDaemonStatus()` (removed `autoStarted` latch); alerts/check per-user for non-admin (admin global). Spec 53 approved + implemented: `includeToday` default true, `scope=swing`, 90-day expiry, run promotion, Swing write-through, Performance scope selector/badges. Targeted **131**; full Jest **157/157 (2229+4; 0 fail)**; `tsc` clean; lint 0 errors; quickbuild **204/204**. TDD caveat: lifecycle stream had no RED. Remaining: from-zip realpath/symlink hardening; alert check still global within a user's own alerts. Lesson 198. No schema/package/env/prod; no auto git.

@@ -1,6 +1,6 @@
 // app/api/admin/nse/results-comparison/route.ts
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/services/decision-engine-tuning/http";
 import { getFinancialResultsComparison } from "@/lib/index-service";
 import logger from "@/lib/logger";
 
@@ -13,10 +13,8 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request) {
     try {
-        const session = await auth();
-        if (!session || !session.user) {
-            // Allow public access for viewing financial results
-        }
+        const guard = await requireAdmin();
+        if (!guard.ok) return guard.response;
 
         const { searchParams } = new URL(req.url);
         const symbol = searchParams.get('symbol') as string;

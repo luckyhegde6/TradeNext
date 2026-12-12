@@ -30,6 +30,7 @@ interface PerformanceItem {
   reasoning: string | null;
   lastCheckedAt: string | null;
   createdAt: string;
+  analysisMode?: "AI Targets" | "Prediction Targets" | null;
 }
 
 interface PerformanceResponse {
@@ -48,9 +49,14 @@ const COLUMNS_STORAGE_KEY = "tradenext:rec-perf-columns";
 
 // Status badge styling
 const statusConfig: Record<string, { label: string; cls: string }> = {
+  // "active" is the dominant real status; "tracking" covers legacy rows.
+  active: { label: "Tracking", cls: "bg-blue-500/15 text-blue-300" },
   tracking: { label: "Tracking", cls: "bg-blue-500/15 text-blue-300" },
   target_achieved: { label: "🎯 Target Hit", cls: "bg-emerald-500/15 text-emerald-300" },
   stop_loss_hit: { label: "🛑 SL Hit", cls: "bg-red-500/15 text-red-300" },
+  expired: { label: "Expired", cls: "bg-gray-500/15 text-gray-300" },
+  closed: { label: "Closed", cls: "bg-gray-500/15 text-gray-300" },
+  superseded: { label: "Superseded", cls: "bg-purple-500/15 text-purple-300" },
 };
 
 // Category chip styling
@@ -79,6 +85,7 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
   const [error, setError] = useState<string | null>(null);
 
   // Filters
+  const [scope, setScope] = useState<"daily" | "swing">("daily");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [recFilter, setRecFilter] = useState("all");
@@ -131,6 +138,7 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
         offset: String(page * PAGE_SIZE),
         sort: sortBy,
         order: sortOrder,
+        scope,
       });
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (categoryFilter !== "all") params.set("category", categoryFilter);
@@ -150,7 +158,7 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortOrder, statusFilter, categoryFilter, recFilter]);
+  }, [page, sortBy, sortOrder, statusFilter, categoryFilter, recFilter, scope]);
 
   useEffect(() => {
     fetchPerformance();
@@ -203,9 +211,13 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
     return (
       <div className="text-center py-12">
         <div className="text-4xl mb-3">🎯</div>
-        <h3 className="text-lg font-medium text-gray-300">No tracked recommendations yet</h3>
+        <h3 className="text-lg font-medium text-gray-300">
+          {scope === "swing" ? "No swing signals yet" : "No tracked recommendations yet"}
+        </h3>
         <p className="text-sm text-gray-500 mt-1">
-          Recommendations settle here the day after they appear in Today&apos;s Picks
+          {scope === "swing"
+            ? "Swing signals appear here after a swing run posts them"
+            : "Today's picks appear immediately; prior picks close when a new run starts"}
         </p>
       </div>
     );
@@ -217,7 +229,7 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {/* Status filter */}
         <div className="flex gap-1.5">
-          {(["all", "tracking", "target_achieved", "stop_loss_hit"] as const).map((f) => (
+          {(["all", "active", "tracking", "target_achieved", "stop_loss_hit", "expired"] as const).map((f) => (
             <button
               key={f}
               onClick={() => { setStatusFilter(f); setPage(0); }}
@@ -227,7 +239,9 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
                     ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                     : f === "stop_loss_hit"
                       ? "bg-red-500/20 text-red-300 border border-red-500/30"
-                      : "bg-blue-500/20 text-blue-300 border border-blue-500/30"
+                      : f === "expired"
+                        ? "bg-gray-500/20 text-gray-300 border border-gray-500/30"
+                        : "bg-blue-500/20 text-blue-300 border border-blue-500/30"
                   : "bg-gray-800 text-gray-400 border border-gray-700 hover:border-gray-600"
               }`}
             >
@@ -237,6 +251,17 @@ export default function PerformanceTab({ loading: _initialLoading }: Performance
         </div>
 
         <span className="w-px bg-gray-700 h-4" />
+
+        {/* Scope: daily trackers vs read-only swing signals (Spec 53) */}
+        <select
+          aria-label="Performance scope"
+          value={scope}
+          onChange={(e) => { setScope(e.target.value as "daily" | "swing"); setPage(0); }}
+          className="bg-gray-800 text-gray-300 text-xs border border-gray-700 rounded px-2 py-1 focus:outline-none focus:border-blue-500"
+        >
+          <option value="daily">Daily trackers</option>
+          <option value="swing">Swing signals</option>
+        </select>
 
         {/* Category filter */}
         <select
@@ -480,10 +505,25 @@ function FragmentRow({
                 item.confidence >= 70 ? "text-emerald-400" :
                 item.confidence >= 50 ? "text-amber-400" : "text-red-400"
               }`}>
-                {item.confidence}%
+                {Number(item.confidence.toFixed(1))}%
               </span>
             )
           : <span className="text-gray-600">—</span>;
+      case "analysisMode":
+        return item.analysisMode ? (
+          <span
+            className={`px-1.5 py-0.5 rounded text-[10px] font-medium border whitespace-nowrap ${
+              item.analysisMode === "AI Targets"
+                ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                : "bg-violet-500/10 text-violet-300 border-violet-500/20"
+            }`}
+            title="How targets were produced"
+          >
+            {item.analysisMode}
+          </span>
+        ) : (
+          <span className="text-gray-600">—</span>
+        );
       case "reasoning":
         return (
           <button

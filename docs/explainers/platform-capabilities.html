@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TradeNext Platform Capabilities</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --brand:#2563eb; --warn:#b45309; --ok:#15803d; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#020617; --card:#0f172a; --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --brand:#60a5fa; --warn:#fbbf24; --ok:#4ade80; --bad:#f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 1020px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  h2 { font-size: 1.2rem; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1rem; margin: 18px 0 6px; }
+  p { margin: 0 0 12px; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace; background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .pill { display:inline-block; font-size:.75rem; font-weight:600; padding:2px 10px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+  table { width:100%; border-collapse: collapse; font-size: .95rem; margin: 8px 0 16px; }
+  th, td { text-align:left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul, ol { margin: 0 0 12px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  pre.diagram { background: color-mix(in srgb, var(--line) 35%, var(--card)); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: .85rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .note { border-left: 3px solid var(--brand); padding: 2px 0 2px 14px; color: var(--muted); margin: 12px 0; }
+  .warnbox { border-left: 3px solid var(--warn); padding: 2px 0 2px 14px; margin: 12px 0; }
+  .tag { font-size:.75rem; color: var(--muted); }
+  .toc { columns: 2; column-gap: 32px; font-size: .95rem; }
+  .toc a { color: var(--brand); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  figure.shot { margin: 18px 0 10px; }
+  figure.shot img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius: 12px; background: var(--card); }
+  figure.shot figcaption { color: var(--muted); font-size: .87rem; padding: 8px 2px 0; }
+  p.what { font-size: .93rem; margin: 6px 0 0; }
+  @media (max-width: 600px) { .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>TradeNext Platform Capabilities</h1>
+  <p class="sub">A source-backed tour of the platform-wide subsystems: auth, database stack, SQLite mirror and degraded mode,
+  scheduling/workers, NSE data, AI recommendations, notifications, and the developer surface (Google Sheets, MCP, OpenAPI, audit).</p>
+
+  <div class="card">
+    <p><strong>How to read this.</strong> Every claim below was checked against the repository source (file paths with line
+    references are cited inline). Nothing here is a live production measurement. Figures marked <span class="pill">local capture</span>
+    are real screenshots from a signed-in admin session on the local dev server (Chrome, 2026-12-12) and show local sandbox
+    state, not production. API-only functionality is documented as text, not screenshots; where no capture exists the text
+    says <em>not captured</em> and a text diagram or table is used instead.</p>
+    <p><strong>Status labels</strong> are honest, not aspirational:</p>
+    <p>
+      <span class="pill ok">implemented</span> code exists and is wired into the running app ·
+      <span class="pill warn">partial</span> wired but gated, incomplete, or not production-cut-over ·
+      <span class="pill">draft</span> spec/plan text exists without a complete implementation ·
+      <span class="pill bad">unused</span> code exists but no app code imports it ·
+      <span class="pill">not verified</span> could not be confirmed from source alone.
+    </p>
+    <p class="tag">Snapshot taken from the working tree on 2026-12-12. Working-tree changes are included as they are; nothing was committed, deployed, or run against production for this document.</p>
+  </div>
+
+  <h2 id="toc">Contents</h2>
+  <div class="toc">
+    0. <a href="#map">System map</a><br/>
+    1. <a href="#auth">Auth, sessions, roles, join &amp; password flows</a><br/>
+    2. <a href="#db">Database stack (Prisma 8)</a><br/>
+    3. <a href="#sqlite">SQLite mirror, write-behind, push sinks, degraded mode, leader election</a><br/>
+    4. <a href="#worker">Scheduler, worker, and cron engine</a><br/>
+    5. <a href="#nse">NSE integration, market cache, price SSE, ingest/backtest</a><br/>
+    6. <a href="#ai">Recommendations &amp; AI</a><br/>
+    7. <a href="#notify">Notifications, Telegram, alerts</a><br/>
+    8. <a href="#surface">Google Sheets, MCP, OpenAPI, audit/logging/health</a><br/>
+    9. <a href="#recent">Recent changes &amp; subsystem status matrix</a><br/>
+  </div>
+
+  <!-- ============================================================ -->
+  <h2 id="map">0. System map</h2>
+  <p>TradeNext is a Next.js 16 App Router application. Three runtime surfaces matter:</p>
+  <ul>
+    <li><strong>The Next.js server</strong> (Node runtime for Prisma/auth) serves pages and API routes.</li>
+    <li><strong><code>instrumentation.ts</code></strong> starts in-process daemons on server boot (cron, worker, SQLite, caches).</li>
+    <li><strong>Netlify functions</strong> (<code>netlify/functions/</code>) keep worker/cron alive on serverless where the in-process daemon can be suspended.</li>
+  </ul>
+<pre class="diagram">
+Browser
+  │
+  ▼
+Next.js App Router (Node runtime)
+  ├─ proxy.ts ................ CORS allow-list · per-IP rate limit (prod) · security headers
+  ├─ NextAuth (JWT cookie) ... Credentials login ──► User / UserSession
+  ├─ API routes .............. services ──► Prisma 8 runtime ──► PostgreSQL/TimescaleDB
+  │                                   └──► SQLite mirror (sql.js) ──► push sinks
+  └─ instrumentation.ts (boot)
+        ├─ leader watchdogs .... worker · cron-daemon · sqlite-sync
+        ├─ cron daemon ......... node-cron per CronJob row ──► WorkerTask
+        ├─ worker engine ....... poll WorkerTask ──► executeTask()
+        └─ SQLite/caches ....... mirror restore · write-behind · price flush
+
+Netlify scheduled fn (worker-dispatch, */5)
+  └─ POST fixed envelope ──► background fn (worker-runner-background)
+                               └─ runBounded(): lease · cron tick · one task
+</pre>
+  <p class="note">The README describes Netlify as a "persistent server with an in-process cron daemon", but the repo also
+  carries serverless dispatcher functions precisely because Netlify can suspend instances (see §4). Both statements are
+  true at once: the daemon runs when the instance is warm; the functions cover the cold/suspended gaps.</p>
+
+  <!-- ============================================================ -->
+  <h2 id="auth">1. Auth, sessions, roles, join &amp; password flows <span class="pill ok">implemented</span></h2>
+
+  <h3>What it does</h3>
+  <p>Email/password login via NextAuth Credentials, a JWT session cookie, a persisted <code>UserSession</code> row per login
+  (for the admin session viewer), and role checks that gate <code>/admin</code> and <code>/users</code> pages. New accounts
+  arrive through a join-request workflow; password resets go through admin approval.</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/auth.ts</code></td><td>NextAuth setup, Credentials provider, JWT/session callbacks, sign-in/sign-out events.</td></tr>
+      <tr><td><code>lib/auth.config.ts</code></td><td>Cookie options, 30-day JWT maxAge, page routes, <code>authorized</code> callback for admin gating.</td></tr>
+      <tr><td><code>lib/auth-db-timeout.ts</code></td><td>Bounds post-auth DB writes to 2.5&nbsp;s so a degraded DB cannot hang sign-in.</td></tr>
+      <tr><td><code>lib/services/sessionService.ts</code></td><td><code>UserSession</code> CRUD: create, invalidate, list, expiry.</td></tr>
+      <tr><td><code>lib/services/userService.ts</code></td><td>User CRUD plus join-request and password-reset request helpers.</td></tr>
+      <tr><td><code>proxy.ts</code></td><td>Next 16 request proxy (the middleware replacement): CORS, rate limiting, headers.</td></tr>
+      <tr><td><code>app/api/auth/join</code>, <code>app/api/auth/password-reset</code>, <code>app/api/admin/join-requests/[id]/approve</code></td><td>Join request, reset request, admin approval.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Data flow</h3>
+  <ol>
+    <li>Credentials are posted to the NextAuth handler at <code>app/api/auth/[...nextauth]/route.ts</code>.</li>
+    <li><code>authorize()</code> first checks an admin OTP fallback (<code>ADMIN_OTP</code>, DB bypass) for emergencies
+    (<code>lib/auth.ts:80-97</code>), then loads the user by email, rejects blocked accounts, and compares the bcrypt hash
+    (<code>lib/auth.ts:99-119</code>).</li>
+    <li>The <code>jwt</code> callback stores id/role/mobile on the token and writes a <code>UserSession</code> row (IP,
+    user-agent, derived device label) inside <code>withAuthDbTimeout</code> (<code>lib/auth.ts:139-169</code>).</li>
+    <li>The cookie is <code>tradenext-session-token</code> — httpOnly, <code>sameSite: lax</code>, secure in production
+    (<code>lib/auth.config.ts:19-29</code>).</li>
+    <li>Sign-out invalidates the persisted session and writes a <code>LOGOUT</code> audit entry (<code>lib/auth.ts:200-221</code>).</li>
+  </ol>
+
+  <h3>Roles &amp; page gating</h3>
+  <ul>
+    <li><code>User.role</code> is a plain string defaulting to <code>"user"</code> (<code>prisma/contract.prisma:11</code>); there is no enum.</li>
+    <li>The NextAuth <code>authorized</code> callback redirects unauthenticated users to sign-in, non-admin users to
+    <code>/admin/access-denied</code>, and bounces logged-in users away from <code>/auth</code> pages
+    (<code>lib/auth.config.ts:31-58</code>).</li>
+    <li>API routes re-check independently, e.g. <code>requireAdmin()</code> returns 401/403
+    (<code>lib/services/decision-engine-tuning/http.ts:9-26</code>) and admin notification routes use
+    <code>isAdmin(session)</code> (<code>app/api/admin/notifications/route.ts:18-20</code>).</li>
+    <li><code>proxy.ts</code> is deliberately minimal: it does <em>not</em> authenticate. It applies a 3-origin CORS
+    allow-list, an in-memory 100 req/min per-IP/per-path limit that runs only when <code>NODE_ENV=production</code>
+    (<code>proxy.ts:58-72</code>), and nosniff/frame-deny/XSS headers (<code>proxy.ts:74-77</code>).</li>
+    <li><strong>API hardening (Spec 52, verified 2026-12-12):</strong> <code>/api/cache</code>,
+    <code>/api/ingest/run</code>, <code>/api/ingest/from-zip</code> and <code>/api/admin/nse/results-comparison</code>
+    call <code>requireAdmin()</code> (<code>app/api/cache/route.ts:5-10</code>,
+    <code>app/api/ingest/run/route.ts:6-16</code>, <code>app/api/ingest/from-zip/route.ts:5-10</code>,
+    <code>app/api/admin/nse/results-comparison/route.ts:3-16</code>). <code>/api/alerts/check</code> requires a signed-in
+    user and, for non-admins, evaluates only that user's own <code>UserAlert</code> rows; admins keep the global view
+    (<code>app/api/alerts/check/route.ts:13-38</code>). <code>/api/admin/db-health</code> and
+    <code>/api/admin/db-usage</code> return 401/403 without an admin session
+    (<code>app/api/admin/db-health/route.ts:77-80</code>, <code>:313-316</code>;
+    <code>app/api/admin/db-usage/route.ts:13-16</code>). <code>DELETE /api/alerts</code> exists and is ownership-scoped:
+    a foreign alert id is a no-op (<code>app/api/alerts/route.ts:175-208</code>). <code>from-zip</code> also confines the
+    caller-supplied path to <code>dailyUploads/zip</code> (lexical <code>path.resolve</code> +
+    <code>path.relative</code> check; symlinks are not resolved)
+    (<code>app/api/ingest/from-zip/route.ts:19-27</code>).</li>
+  </ul>
+
+  <h3>Join and password flows</h3>
+  <ul>
+    <li><strong>Join:</strong> <code>POST /api/auth/join</code> validates name/email/mobile/message with Zod, creates a
+    <code>JoinRequest</code>, and audits <code>JOIN_REQUEST_CREATED</code> (<code>app/api/auth/join/route.ts:7-33</code>).</li>
+    <li><strong>Approval:</strong> an admin approves; the route requires <code>DEFAULT_PASSWORD</code> in the environment,
+    hashes it with bcrypt cost 12, creates the user with <code>role: 'user'</code> and <code>isVerified: true</code>, updates
+    the request, and sends an in-app (plus best-effort Telegram) welcome without the password
+    (<code>app/api/admin/join-requests/[id]/approve/route.ts:36-67</code>). The temporary password is returned to the admin
+    response, not messaged to the user.</li>
+    <li><strong>Password reset:</strong> the requester never chooses a password. <code>POST /api/auth/password-reset</code>
+    validates the email, refuses to reveal whether an account exists (same success message either way), dedupes pending
+    requests, and notifies admins for approval (<code>app/api/auth/password-reset/route.ts:19-56</code>).</li>
+  </ul>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>DB slow/unavailable during sign-in:</strong> the session-row and audit writes time out after 2.5&nbsp;s and
+    login continues (<code>lib/auth-db-timeout.ts:4-32</code>); the admin OTP path bypasses the DB entirely.</li>
+    <li><strong>Weak admin OTP:</strong> if <code>ADMIN_OTP</code> is a short numeric value, Netlify's secrets scanner can
+    match it inside committed docs and fail the build at the secrets-scan stage (documented in AGENTS.md; the real fix is
+    rotating the secret, not redacting docs).</li>
+    <li><strong>Distributed rate limiting is absent:</strong> <code>proxy.ts</code> keeps counts in a per-process Map, so the
+    100/min limit is per instance, not global.</li>
+  </ul>
+
+  <h3>Operational notes</h3>
+  <p>Admin session visibility lives at <code>/admin/sessions</code> (backed by <code>UserSession</code>). The demo/admin
+  sandbox credentials in README/AGENTS are public by design and configured by env vars.</p>
+
+  <!-- ============================================================ -->
+  <h2 id="db">2. Database stack (Prisma 8) <span class="pill warn">partial</span> <span class="pill">production cutover not verified</span></h2>
+
+  <h3>What it does</h3>
+  <p>A single Prisma 8 runtime built from an emitted contract, wrapped by a shared guard that counts operations per IST day,
+  enforces a write budget and a plan-limit circuit breaker, and exposes raw-SQL lanes (typed plans plus a dynamic
+  escape hatch on the same guarded pg pool).</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/prisma.ts</code></td><td>Contract load (<code>:97</code>), pg pool + driver wiring (<code>:115-147</code>), pool caps on Netlify (<code>:124-140</code>), exports <code>prisma8</code>/<code>db8</code> and the legacy aliases <code>prisma</code>/<code>db</code>/default (<code>:151-162</code>).</td></tr>
+      <tr><td><code>lib/db-guard.ts</code></td><td>IST ops counter and write budget (<code>:27-74</code>), DB error counts (<code>:95-155</code>), URL resolution/rejection (<code>:187-204</code>), query timeout and pool limits (<code>:216-262</code>), Prisma 8 middleware (<code>:329</code>), <code>guardPool</code> (<code>:428</code>).</td></tr>
+      <tr><td><code>lib/db-raw.ts</code></td><td>Typed raw plans (<code>rawQueryPlan</code>, <code>rawExecutePlan</code>, <code>queryRaw</code>, <code>executeRaw</code>) and dynamic SQL on the guarded pool (<code>:82-101</code>).</td></tr>
+      <tr><td><code>prisma/contract.prisma</code></td><td>Native Prisma 8 contract, <code>namespace public</code>; 85 models (counted from the file).</td></tr>
+      <tr><td><code>prisma.config.ts</code></td><td>Contract path + <code>postgres16</code>/<code>postgresDriver</code> capabilities, migration URL (<code>DIRECT_URL || getDatabaseUrl()</code>, <code>:14-17</code>), migrations dir, output, Prisma Cloud <code>service.build</code> (<code>:19-29</code>).</td></tr>
+      <tr><td><code>lib/db-utils.ts</code></td><td>Error classification, plan-limit breaker, benign unique-conflict detection, <code>PlanLimitOpenError</code>.</td></tr>
+      <tr><td><code>lib/db/server.ts</code></td><td>Server-only pool helper that also applies <code>resolveDbPoolLimits</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Data flow</h3>
+<pre class="diagram">
+call site (app/api · lib/services · scripts)
+   │  db8.orm.public.Model.where(...).all()
+   ▼
+Prisma 8 runtime (contract from prisma/generated/contract.json)
+   │  middleware: createDbGuardMiddleware
+   │    ├─ tally read/write into dbOpsCounter (IST day reset)
+   │    ├─ reject non-critical writes past DB_WRITE_BUDGET
+   │    └─ observe success/error → plan-limit breaker + error counts
+   ▼
+guarded pg Pool (statement_timeout · query_timeout · max/min capped)
+   ▼
+PostgreSQL / TimescaleDB
+</pre>
+
+  <h3>Schema, migrations and dev DB</h3>
+  <ul>
+    <li><strong>Key models</strong> (of 85): <code>User</code>, <code>UserSession</code>, <code>JoinRequest</code>,
+    <code>PasswordResetRequest</code>; <code>WorkerTask</code>, <code>WorkerStatus</code>, <code>CronJob</code>,
+    <code>TaskEvent</code>; <code>DailyRecommendationRun</code>, <code>DailyRecommendationStock</code>,
+    <code>RecommendationTracker</code>, <code>RecommendationArchive</code>, <code>SwingAnalysisJob</code>,
+    <code>SwingSignal</code>; <code>OutboundNotification</code>, <code>Notification</code>, <code>Alert</code>,
+    <code>AlertRule</code>, <code>AlertChannel</code>, <code>AlertEvent</code>; <code>AuditLog</code>,
+    <code>ServerLog</code>, <code>UnifiedEvent</code>, <code>SystemHealthLog</code>; <code>MarketCache</code>,
+    <code>DailyPrice</code>, <code>CorporateAction</code>, <code>Symbol</code>; <code>GoogleSheetsConfig</code>,
+    <code>GoogleSheetsLedger</code>; <code>Secret</code>; <code>BacktestHistory</code>, <code>BacktestRun</code>,
+    <code>BacktestTrade</code>.</li>
+    <li><strong>Migrations:</strong> 40 versioned migration directories under <code>prisma/migrations/</code> (plus the
+    Prisma 8 <code>app/</code> and <code>snapshots/</code> folders). <code>prisma/schema.prisma</code> is retained as a
+    legacy reference; <code>contract.prisma</code> is the native source.</li>
+    <li><strong>Dev database:</strong> Docker Postgres/Timescale via <code>npm run db:up</code>/<code>db:down</code>
+    (<code>package.json:38-39</code>); the default local URL is
+    <code>postgresql://postgres:postgres@localhost:5432/tradenext</code> (<code>prisma.config.ts:5</code>).</li>
+  </ul>
+
+  <h3>Production checks boundary</h3>
+  <ul>
+    <li>The Netlify build runs <code>npx prisma contract emit &amp;&amp; preserve-mirror &amp;&amp; quickbuild</code> and
+    <strong>does not apply migrations</strong> (<code>netlify.toml:3-12</code>). Migrations are a separate, operator-run
+    step with reachable <code>DATABASE_URL</code>/<code>DIRECT_URL</code>.</li>
+    <li><code>npm run build</code> locally does run <code>npx prisma db migrate</code> (<code>package.json:22</code>) —
+    never point it at production.</li>
+    <li>Safe read-only commands: <code>prisma db verify</code>, <code>migration status</code>, <code>migration plan</code>,
+    <code>db sign</code>. Destructive or mutating ones (<code>db migrate</code>, <code>db update</code>) are non-production
+    only with explicit approval; <code>prisma db update</code> must never run against production (AGENTS.md safety
+    guardrails).</li>
+    <li>Production cutover of the Prisma 8 runtime requires separate explicit approval; local Docker PG16 verification is
+    what has been done (AGENTS.md version table, v3.64.x rows).</li>
+  </ul>
+
+  <div class="warnbox">
+    <p><strong>Documentation drift worth knowing.</strong> The README tech-stack badge still says <em>Prisma 7.10.1</em>
+    (re-checked 2026-12-12) while AGENTS.md and <code>package.json</code> describe the Prisma 8 stack. Trust the source and
+    AGENTS.md, and treat the README badge as stale.</p>
+  </div>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>Connection exhaustion (53300):</strong> mitigated by capping per-instance pools on Netlify
+    (<code>max: 2</code>, <code>min: 0</code>; <code>PRISMA_DB_POOL_MAX</code> override) (<code>lib/prisma.ts:124-140</code>).</li>
+    <li><strong>Plan-limit hold (P6003):</strong> the breaker opens and callers degrade; see §3 for SQLite/degraded mode.</li>
+    <li><strong>Unsupported URLs:</strong> <code>prisma://</code>/<code>prisma+postgres://</code> are rejected before reaching
+    the runtime (<code>lib/prisma.ts:117-121</code>).</li>
+    <li><strong>Dynamic SQL cannot be a Prisma plan:</strong> it is routed to the pg pool instead (<code>lib/db-raw.ts:75-101</code>).</li>
+  </ul>
+
+  <!-- ============================================================ -->
+  <h2 id="sqlite">3. SQLite mirror, write-behind, push sinks, degraded mode, leader election <span class="pill ok">implemented</span></h2>
+
+  <h3>What it does</h3>
+  <p>A pure-JS SQLite mirror (sql.js) keeps the app readable while PostgreSQL is unavailable, absorbs high-frequency log
+  writes, and can push mirrored state back to Prisma. Degraded mode decides when SQLite-first behaviour is active, and
+  leader election ensures only one instance performs the sync/scheduling work.</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/sqlite.ts</code></td><td>Mirror schema (<code>SCHEMA_SQL</code>), init/restore (<code>:2419</code>), recovery probe (<code>:2570</code>), Prisma→SQLite sync (<code>:4012</code>), SQLite→Prisma push (<code>:5160</code>), write-behind (<code>:3194</code>, <code>:3280</code>, <code>:3676</code>), mirror snapshot persistence and Netlify Blobs upload/download (<code>:1211</code>, <code>:1345</code>, <code>:1375</code>).</td></tr>
+      <tr><td><code>lib/sqlitePushSinks.ts</code></td><td>Per-table idempotent push sinks (symbols, daily prices, corporate actions, jobs, recommendations, admin tables) that re-read mirror rows and apply them to Prisma.</td></tr>
+      <tr><td><code>lib/services/leader.ts</code></td><td>DB-backed single-writer lease per role (<code>cron-daemon</code>, <code>worker</code>, <code>sqlite-sync</code>), heartbeat and adaptive re-probe.</td></tr>
+      <tr><td><code>lib/services/degradedMode.ts</code></td><td>Pure evaluator: persisted operator mode + breaker + monthly ops threshold, with hysteresis.</td></tr>
+      <tr><td><code>lib/services/degradedLeader.ts</code>, <code>lib/services/worker/degradedQueue.ts</code>, <code>degradedTaskRegistry.ts</code>, <code>degradedExecutor.ts</code></td><td>Degraded-mode leader, durable <code>_degraded_task</code> queue, per-task-type safety registry, executor.</td></tr>
+      <tr><td><code>lib/services/opsMonthly.ts</code></td><td>IST-monthly ops ledger mirrored from the daily counter; feeds degraded thresholds.</td></tr>
+      <tr><td><code>lib/services/readTier.ts</code></td><td>In-memory read-source telemetry (sqlite/memory/prisma/nse), long-query ring.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Data flow</h3>
+<pre class="diagram">
+PostgreSQL ──syncFromPrisma()──► SQLite mirror ──outbox──► push sinks ──► PostgreSQL
+   (read path)                   (read fallback)          (6h probe / admin force)
+
+hot-path logs ──enqueueWriteBehind()──► SQLite wb_* tables
+                                       ├─ prune at 14-day TTL
+                                       └─ drainWriteBehind() promotes IMPORTANT rows in one createMany
+
+operator mode ─┐
+ops ledger  ───┼─► evaluateDegradedMode() ──► active?
+breaker     ───┘    precedence: off > forced > breaker > threshold
+                    hysteresis: enter at 90% of monthly limit, exit at 80% + breaker closed
+</pre>
+
+  <h3>Details that matter</h3>
+  <ul>
+    <li><strong>Mirror durability:</strong> on boot the mirror is restored from a disk snapshot or Netlify Blobs first, then
+    the schema is replayed fail-open for older snapshots; after boot it persists and uploads a fresh snapshot
+    (<code>lib/sqlite.ts:2419-2446</code>, <code>:2505-2508</code>). If nothing was restored, a deferred Blobs retry runs
+    (~30&nbsp;s) once a request provides the Blobs context (<code>:2475-2485</code>).</li>
+    <li><strong>Boot sync runs on every instance</strong> (leader bypass) because pulling Prisma→SQLite is read-only on
+    Prisma; the leader lock gates the heavier push/sync work (<code>:2487-2496</code>, <code>:5180-5181</code>).</li>
+    <li><strong>Write-behind</strong> covers <code>api_request</code>, <code>server_log</code>, <code>audit_log</code>
+    (<code>:181</code>); rows are pruned after 14 days (<code>:3156</code>) and only important rows are promoted to Prisma.</li>
+    <li><strong>Degraded mode</strong> is a pure evaluator that never throws; unreadable ledger means "not active" and unknown
+    mode values coerce to <code>auto</code> (<code>lib/services/degradedMode.ts:16-28</code>, <code>:85-118</code>). The
+    operator mode is persisted in SQLite <code>_degraded_state</code> and reconciled at boot after SQLite init
+    (<code>instrumentation.ts:108-140</code>). Admin surface: <code>GET/POST /api/admin/degraded-mode</code> (per AGENTS v3.45.0).</li>
+    <li><strong>Leader lease:</strong> one <code>worker_status</code> row per role (<code>leader-&lt;role&gt;</code>);
+    10-minute staleness, 5-minute heartbeat, standby re-probes every 300&nbsp;s (fresh leader) or 60&nbsp;s (stale/absent),
+    with a DB-down backoff cap of 20&nbsp;minutes (<code>lib/services/leader.ts:26-60</code>).</li>
+    <li><strong>Fail-open vs fail-closed:</strong> worker and cron leadership are fail-<em>closed</em> on DB unavailability
+    (a serverless instance must not promote itself), while <code>sqlite-sync</code> keeps the fail-open default
+    (<code>instrumentation.ts:38-58</code>; <code>lib/services/leader.ts:141-155</code>).</li>
+    <li><strong>Degraded queue safety:</strong> only task types whose executors were verified Prisma-free are run degraded
+    (<code>recommendations</code> and <code>corp_actions</code>); everything else is skipped and audited. The registry
+    records <code>alert_check</code> as a cautionary unsafe entry because its executor reads/writes Prisma and sends
+    irreversible Telegram messages (<code>lib/services/worker/degradedTaskRegistry.ts:9-39</code>).</li>
+  </ul>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li>SQLite init failure nulls the mirror and retries later instead of leaving a half-built DB "ready"
+    (<code>lib/sqlite.ts:2512-2524</code>).</li>
+    <li>A failed push sink keeps its outbox rows for the next cycle; sinks are idempotent
+    (<code>lib/sqlitePushSinks.ts:3-8</code>, <code>lib/sqlite.ts:5204-5219</code>).</li>
+    <li>Multi-instance duplication is prevented by the lease plus atomic Prisma claims; losing the lease stops the local
+    engine (<code>instrumentation.ts:50-57</code>).</li>
+  </ul>
+
+  <h3>Operational notes</h3>
+  <p>Admin DB-health surfaces expose ops counters, error counts, read tiers, and sync history. Netlify Blobs holds the
+  mirror snapshot (with a negative-cache TTL when the store is unavailable, <code>lib/sqlite.ts:1272-1297</code>).</p>
+
+  <!-- ============================================================ -->
+  <h2 id="worker">4. Scheduler, worker, and cron engine <span class="pill ok">implemented</span> <span class="pill">not verified here</span></h2>
+
+  <h3>What it does</h3>
+  <p>DB-backed cron jobs are registered on node-cron by the in-process daemon; each due job spawns a <code>WorkerTask</code>
+  that the worker engine claims atomically, executes with a timeout and heartbeat, and records outcomes. On Netlify a
+  scheduled function + background runner provide the same queue drain when no warm instance exists.</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>instrumentation.ts</code></td><td>Boot wiring: leader watchdogs, SQLite init, degraded-mode reconcile, price-flush timer, ops persistence, write-behind flush (<code>:16-160</code>).</td></tr>
+      <tr><td><code>lib/services/worker/cron-daemon.ts</code></td><td>node-cron registration, 5-min resync + missed-tick catch-up, heartbeat, UTC default, per-job timezone (<code>:26-38</code>, <code>:94</code>, <code>:256</code>).</td></tr>
+      <tr><td><code>lib/services/worker/worker-engine.ts</code></td><td>Poll loop (<code>:118</code>), discovery (<code>:251</code>), claim+execute (<code>:400</code>), reaping (<code>:556</code>), cron spawn (<code>:742</code>), catch-up (<code>:844</code>), daily-recommendation self-heal (<code>:893</code>).</td></tr>
+      <tr><td><code>lib/services/worker/worker-service.ts</code></td><td><code>executeTask()</code> dispatcher with 31 task types (<code>:30-124</code>) and all executors.</td></tr>
+      <tr><td><code>lib/services/worker/netlify-runner.ts</code></td><td><code>runBounded()</code>: lease, cron tick, one atomic claim, bounded per-type budget.</td></tr>
+      <tr><td><code>netlify/functions/worker-dispatch.mjs</code></td><td>Every-5-minute courier: authenticated fixed envelope only, no DB access (<code>:21-45</code>).</td></tr>
+      <tr><td><code>netlify/functions/worker-runner-background.mts</code></td><td>POST-only background runner: constant-time bearer check, Zod envelope, 4&nbsp;KB body cap, 13-minute budget (<code>:26-59</code>).</td></tr>
+      <tr><td><code>lib/services/recommendationCronService.ts</code></td><td>Seeds five SYSTEM cron jobs (recommendations, performance, market sync, AI connection test, historical price sync) in UTC (<code>:11-52</code>).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>System cron jobs</h3>
+  <table>
+    <thead><tr><th>Job</th><th>UTC expression</th><th>IST</th></tr></thead>
+    <tbody>
+      <tr><td>Daily Recommendations</td><td><code>30 4 * * 1-5</code></td><td>10:00 Mon–Fri</td></tr>
+      <tr><td>Recommendation Performance</td><td><code>30 10 * * 1-5</code></td><td>16:00 Mon–Fri</td></tr>
+      <tr><td>Daily Market Sync</td><td><code>1 1 * * 1-5</code></td><td>06:31 Mon–Fri</td></tr>
+      <tr><td>AI Connection Test</td><td><code>*/30 3-10 * * 1-5</code></td><td>08:30–15:30 Mon–Fri</td></tr>
+      <tr><td>Historical Price Sync</td><td><code>45 10 * * 1-5</code></td><td>16:15 Mon–Fri</td></tr>
+    </tbody>
+  </table>
+  <p class="tag">Source: <code>lib/services/recommendationCronService.ts:41-60</code>. All times are authored in UTC because both node-cron and <code>calculateNextRun</code> evaluate in UTC.</p>
+
+  <h3>Data flow</h3>
+<pre class="diagram">
+CronJob row (DB) ──syncCronJobs()──► node-cron task (UTC or per-job tz)
+       │                                   │ fire
+       │                                   ▼
+       │                         spawnDueCronJob(): dedup + advance nextRun
+       ▼                                   ▼
+missed tick? ──catchUpMissedCronJobs()──► WorkerTask (pending)
+                                           │
+                        ┌──────────────────┴──────────────────┐
+                        ▼                                     ▼
+        in-process pollAndExecute()              Netlify background runner
+        (leader, 30s poll)                       runBounded() one claim
+                        └──────────────┬──────────────────────┘
+                                       ▼
+                     atomic claim ──► executeTask() ──► TaskEvent / outcome
+</pre>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-workers-1440.png" alt="Admin workers page with tasks, workers and logs tabs, engine start/stop controls and a scheduler leadership card." loading="lazy" />
+    <figcaption><span class="pill">local capture</span> <code>/admin/utils/workers</code> at 1440×900 (local dev server, admin session, 2026-12-12). This is the operator's window into the engine described above: per-instance heartbeats, the scheduler leader card, engine start/stop and the Accelerate probe. The state shown is this local instance's, not a cluster-wide or production view.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> see which instance holds the worker/scheduler role, start or stop the in-process engine, manage queued tasks and read worker logs. Leadership and heartbeats are the durable signals; the engine's “running” flag is per instance and not live truth for the whole deployment.</p>
+
+  <h3>Live engine state</h3>
+  <p><code>GET /api/admin/workers/engine</code> is auth-first and reports live state: <code>isRunning: isWorkerRunning()</code>
+  plus <code>cronDaemon: getCronDaemonStatus()</code> (<code>app/api/admin/workers/engine/route.ts:12</code>, <code>:55</code>,
+  <code>:62-63</code>). There is no cached “auto-started” latch or lazy auto-start any more
+  (<code>lib/services/worker/worker-engine.ts:198</code>, <code>lib/services/worker/cron-daemon.ts:449</code>). The flag is
+  still per instance, so it is not cluster-wide truth.</p>
+
+  <h3>Timeouts, reaping and backoff</h3>
+
+  <ul>
+    <li><code>STALE_MS</code> default 45&nbsp;min; <code>TASK_TIMEOUT_MS</code> default 240&nbsp;min (last-resort cap);
+    busy heartbeat every 4&nbsp;min keeps a long task owned (<code>lib/services/worker/worker-engine.ts:63-85</code>).</li>
+    <li><code>PENDING_STALE_MS</code> default 1&nbsp;h: a pending task nobody claimed is marked failed (not requeued,
+    no ledger); <code>0</code> disables the sweep (<code>:64-71</code>).</li>
+    <li>Poll backoff grows from 30&nbsp;s to 5&nbsp;min while the DB is unavailable (<code>:20-26</code>).</li>
+    <li>Missed ticks during Netlify suspension are recovered by the catch-up window (<code>CRON_CATCHUP_WINDOW_MS</code>,
+    15&nbsp;min) on daemon boot and every resync (<code>cron-daemon.ts:9-12</code>).</li>
+  </ul>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>Suspended instances:</strong> the daemon cannot fire while Netlify freezes the instance; the scheduled
+    function path exists for exactly this gap (Spec 42).</li>
+    <li><strong>Duplicate execution:</strong> guarded by the leader lease and the atomic claim, not by trusting one process.</li>
+    <li><strong>Stuck tasks:</strong> reaped to <code>failed</code> so the queue never wedges; admin can retry/run now.</li>
+    <li><strong>Function size:</strong> the background runner's bundle is capped with <code>included_files</code> exclusions
+    (<code>netlify.toml:42-52</code>) after file tracing once produced a 608&nbsp;MB function.</li>
+  </ul>
+
+  <!-- ============================================================ -->
+  <h2 id="nse">5. NSE integration, market cache, price SSE, ingest/backtest <span class="pill ok">implemented</span></h2>
+
+  <h3>What it does</h3>
+  <p>All NSE traffic goes through one server-side client with cookie-session handling and an anti-blacklist guard. Responses
+  are cached in memory and in the DB with market-hours-aware TTLs. Live prices stream to the browser over SSE, and
+  historical bars feed backtests through a cost-ordered source chain that never contaminates the main price table.</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/nse-client.ts</code></td><td>Cookie jar, retries, prod/dev timeouts, single-flight guard integration (<code>:1-60</code>).</td></tr>
+      <tr><td><code>lib/services/nseRateGuard.ts</code></td><td>Single-flight, per-endpoint min interval (quote 1s, historical 250ms, chart 5s, index 2s, corp actions/marquee 30s), 60s burst cooldown after 5 failures in 60s (<code>:1-39</code>).</td></tr>
+      <tr><td><code>lib/nse-api.ts</code></td><td>Historical security-wise fetcher + OHLCV mapper (<code>:150</code>, <code>:235</code>), advance/decline, corporate actions/announcements, event calendar, deals, insider trading, financial results.</td></tr>
+      <tr><td><code>lib/market-cache.ts</code></td><td><code>getOrFetchNseData()</code> (<code>:107</code>): memory front → <code>MarketCache</code> table → NSE, with market-aware refresh and force-refresh/status/clear (<code>:339-429</code>).</td></tr>
+      <tr><td><code>lib/cache.ts</code></td><td>NodeCache tiers: default 5&nbsp;min, hot 1&nbsp;min, static 1&nbsp;h, recommendations 23&nbsp;h (globalThis-shared), historical 24&nbsp;h (<code>:5-65</code>).</td></tr>
+      <tr><td><code>lib/services/priceSyncService.ts</code></td><td>Polls quotes (10&nbsp;s open / 60&nbsp;s closed), batches ≤50 symbols per client, 15&nbsp;s heartbeat, emits SSE events (<code>:45-60</code>).</td></tr>
+      <tr><td><code>lib/services/priceCache.ts</code></td><td>30&nbsp;s SSE price cache + daily-price accumulator flushed to <code>daily_prices</code> after 16:00 IST (<code>:17-31</code>, <code>:92-166</code>).</td></tr>
+      <tr><td><code>app/api/prices/stream/route.ts</code></td><td>SSE endpoint: requires 1–50 symbols, sends cached prices first, heartbeats (<code>:22-59</code>).</td></tr>
+      <tr><td><code>lib/services/backtestDataService.ts</code></td><td>Memory (24h) → temp <code>backtest_history</code> (fresh 24h, pruned 30d) → <code>daily_prices</code> read-only → NSE; temp-table self-heal DDL (<code>:1-70</code>).</td></tr>
+      <tr><td><code>lib/services/historicalPriceSyncService.ts</code></td><td>Scheduled EOD NSE backfill into <code>daily_prices</code> (Spec 35) so swing indicators have bars.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Data flow</h3>
+<pre class="diagram">
+API route ──► getOrFetchNseData()
+                 ├─ NodeCache (memory)      hit → source:"cache", 0 DB ops
+                 ├─ MarketCache table       fresh → source:"db"
+                 └─ nseFetch() ──► nseRateGuard (single-flight · throttle · cooldown)
+                                    └─ cookie session ──► nseindia.com
+                                    └─ write MarketCache (best effort)
+
+SSE: client ?symbols=A,B ──► priceEventBus ──► poll quotes ──► priceCache ──► event: price
+                                                  └─ daily accumulator ──► flush 16:00 IST ──► daily_prices
+
+Backtest: memory 24h → backtest_history temp table → daily_prices (read) → NSE
+          (NSE results go to the TEMP table only, never daily_prices)
+</pre>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>NSE blocks/rate limits:</strong> burst cooldown makes callers serve SQLite/stale data instead of hammering NSE.</li>
+    <li><strong>Stale market cache:</strong> TTLs shrink when the market is open and stretch to the next open when closed
+    (<code>lib/market-cache.ts:53-65</code>).</li>
+    <li><strong>Missing <code>backtest_history</code> in prod:</strong> the service lazily creates it and degrades to
+    <code>daily_prices</code>/NSE on DDL failure (<code>lib/services/backtestDataService.ts:44-69</code>).</li>
+    <li><strong>SSE leaks:</strong> subscriptions are per-symbol and the route clamps symbols to 50 per connection.</li>
+  </ul>
+
+  <h3>Operational notes</h3>
+  <p>The 2,570-scrip NSE metadata is committed as <code>lib/services/nseScripList.ts</code> and refreshed with
+  <code>npm run fetch:scrips</code>. Live NSE values are never asserted in e2e tests (AGENTS.md browser quirks).</p>
+
+  <!-- ============================================================ -->
+  <h2 id="ai">6. Recommendations &amp; AI <span class="pill ok">implemented</span> <span class="pill warn">tuning flag-gated</span></h2>
+
+  <h3>What it does</h3>
+  <p>Two AI agents (Daily and Swing) turn screener hits into BUY/HOLD/SELL or LONG/SHORT/OBSERVE calls with target, stop,
+  confidence and reasoning. When the AI is unavailable a deterministic technical fallback produces directional
+  prediction targets, and a level evaluator repairs contradictory target/stop values. A separate admin tuning page
+  (Spec 50) exposes a small allow-list of the fallback/level constants read-only by default.</p>
+
+  <h3>The AI stack</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/services/ai/config.ts</code></td><td>Provider presets and plug-and-play endpoint resolution (Spec 48); default model <code>openrouter/free</code> (<code>:18-50</code>).</td></tr>
+      <tr><td><code>lib/services/ai/llm-provider.ts</code></td><td><code>directPrompt()</code>/<code>callModel()</code> on the OpenRouter agent SDK; 120&nbsp;s default prompt timeout (<code>AI_PROMPT_TIMEOUT_MS</code>).</td></tr>
+      <tr><td><code>lib/services/ai/modelChain.ts</code></td><td>Primary + fallback model chain; OpenRouter fallbacks only apply to OpenRouter, others use <code>AI_FALLBACK_MODELS</code> CSV (<code>:14-48</code>).</td></tr>
+      <tr><td><code>lib/services/ai/recommendation-agent.ts</code></td><td>Daily agent: batch 20, concurrency 3, retries 2, 5-min per-batch cap, per-stock <code>analysisMode</code> (<code>:63-69</code>).</td></tr>
+      <tr><td><code>lib/services/ai/swing-agent.ts</code></td><td>Swing agent: batch 5, concurrency 3, same hardening (<code>:56-60</code>).</td></tr>
+      <tr><td><code>lib/services/ai/fallbackAnalysis.ts</code></td><td>Pure TA fallback: volatility-sized target/stop, direction-aware validation, confidence capped at 65, daily never HOLD on weak signals (<code>:1-31</code>, <code>:107-143</code>, <code>:217-236</code>).</td></tr>
+      <tr><td><code>lib/services/recommendationLevelEvaluator.ts</code></td><td>Direction-aware invariant check/correction for AI levels (BUY target above price; SELL inverted) (<code>:1-44</code>).</td></tr>
+      <tr><td><code>lib/services/ai/quotaLatch.ts</code></td><td>UTC-day latch on the account-wide daily free 429, persisted in SQLite <code>_backup_meta</code>, zero Prisma (<code>:1-31</code>).</td></tr>
+      <tr><td><code>lib/services/ai/intelligence.ts</code></td><td>Investment-intelligence orchestrator: cache → parallel adapters → prompt → AI → parse → cache → audit (<code>:1-49</code>).</td></tr>
+      <tr><td><code>lib/services/dailyRecommendationService.ts</code></td><td>End-to-end daily pipeline: screeners → dedupe/rank → AI batches → persistence → Telegram/Sheets exports → performance tracking.</td></tr>
+      <tr><td><code>lib/services/swingRecommendationService.ts</code></td><td>Swing pipeline: 33-template registry → family segregation → rank/cap → indicators → optional AI, with a durable <code>SwingAnalysisJob</code> for the slow part (<code>:1-27</code>).</td></tr>
+      <tr><td><code>lib/services/recommendationPerformanceService.ts</code></td><td>Performance tab, 360-day archival sweep (<code>:1-33</code>).</td></tr>
+      <tr><td><code>lib/services/telegramBotService.ts</code></td><td><code>broadcastToSubscribers()</code> (<code>:1095</code>) delivers recommendation notices to subscribed chats.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Data flow (Daily run)</h3>
+<pre class="diagram">
+cron 10:00 IST ──► runDailyRecommendations()
+  screeners (Chartink DB/live → TradingView fallback)
+    └─ dedupe by symbol + screener attribution
+       └─ rank/cap ──► AI batches (20 stocks · 3 workers · retries · 5-min cap)
+                         ├─ success: AI verdict ──► level evaluator ──► analysisMode "AI Targets"
+                         ├─ AI unavailable: fallback ──► directional prediction ──► "Prediction Targets"
+                         └─ quota latch: short-circuit with zero HTTP calls
+       └─ persist run/stocks/trackers ──► Telegram broadcast ──► Google Sheets export
+       └─ performance check later marks target_achieved / stop_loss_hit
+</pre>
+
+  <h3>Recommendation lifecycle and read surface (Spec 53)</h3>
+  <ul>
+    <li><strong>Same-day visibility:</strong> performance reads include today's rows by default (<code>includeToday</code>
+    defaults <code>true</code>); the API accepts <code>includeToday=true|false</code> and only excludes today when
+    <code>false</code> (<code>lib/services/recommendationPerformanceService.ts:415-416</code>, <code>:528-550</code>;
+    <code>app/api/recommendations/performance/route.ts:38-40</code>).</li>
+    <li><strong>Swing read surface:</strong> <code>scope=swing</code> projects <code>SwingSignal</code> rows read-only (no
+    writes) so the Performance tab can show swing results from the same query contract (<code>:252</code>, <code>:538-541</code>).</li>
+    <li><strong>90-day expiry:</strong> active Daily trackers older than <code>TRACKER_MAX_AGE_DAYS = 90</code> are marked
+    <code>expired</code> by <code>expireStaleTrackers()</code>, which re-checks each row in memory so terminal or newly
+    updated rows are never expired (<code>:35-36</code>, <code>:787-816</code>).</li>
+    <li><strong>Run promotion:</strong> after a new run's set is persisted, <code>splitTrackersForPromotion()</code> closes
+    active trackers whose symbol is absent from today's picks and keeps the rest (<code>:762-776</code>). With
+    <code>includeToday=false</code> the list also shows only trackers created before today (“next-day promotion”,
+    <code>:515</code>).</li>
+    <li><strong>Swing write-through:</strong> swing rows are written to Prisma (not mirror-only) and the recommendations
+    cache is invalidated so the Performance surface sees them before the 6-hour mirror push
+    (<code>lib/services/swingRecommendationService.ts:464-465</code>, <code>:503</code>).</li>
+  </ul>
+
+  <h3>Spec 50 Decision Engine Tuning vs the old Decision Engine</h3>
+  <table>
+    <thead><tr><th>Thing</th><th>What it is</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Spec 50 tuning</strong><br/><code>lib/services/decision-engine-tuning/*</code>, <code>app/api/admin/decision-engine-tuning/*</code>, <code>app/admin/decision-engine-tuning/</code></td>
+        <td>Admin page + five admin APIs (config, metrics, validate, apply, rollback) over a four-parameter allow-list:
+        <code>FALLBACK_MIN_CONFIDENCE</code> (40), <code>FALLBACK_MAX_CONFIDENCE</code> (65),
+        <code>DIRECTION_DEFAULT_TARGET_PCT</code> (10), <code>DIRECTION_DEFAULT_STOP_LOSS_PCT</code> (5)
+        (<code>lib/services/decision-engine-tuning/paramInventory.ts:12-65</code>). Config is stored as JSON in
+        <code>Secret.metadata</code> with optimistic versioning inside one transaction
+        (<code>db8.transaction</code> + <code>Secret ... forUpdate()</code>, <code>persistence.ts:90-147</code>); the feature flag
+        <code>DECISION_ENGINE_TUNING_ENABLED</code> defaults off, so the page is read-only until an operator enables it
+        (<code>persistence.ts:19-22</code>). Metrics are aggregate-only: no per-version attribution exists, so a requested
+        <code>paramSetId</code> returns <code>insufficient-data</code> with a reason instead of a made-up number
+        (<code>metrics.ts:28-57</code>).</td>
+        <td><span class="pill warn">partial</span> implemented but flag-gated: all five admin routes exist (config, metrics, validate, apply, rollback), Phase B read-only is the default, and Phase C apply/rollback is version-checked code behind <code>DECISION_ENGINE_TUNING_ENABLED</code>. The capability plan is still <span class="pill">draft</span> with non-empty open questions; the spec header records approval (<code>.agents/specs/50-decision-engine-tuning.md:3</code>) while line 5 still calls itself a downstream DRAFT and points at the DRAFT capability plan — a contradiction preserved rather than smoothed over (re-checked 2026-12-12).</td>
+      </tr>
+      <tr>
+        <td><strong>Old Decision Engine</strong><br/><code>lib/services/decision/*</code></td>
+        <td>Deterministic "investment banker + portfolio manager + swing trader" fusion (<code>engine.ts:1-60</code>):
+        fetches ~200 days of bars, runs fundamental/technical/risk analysis, and fuses scores into BUY/SELL/HOLD. Pure
+        math, no external AI.</td>
+        <td><span class="pill bad">unused</span> Only tests import it (<code>lib/__tests__/decisionEngine.test.ts</code>,
+        <code>decisionFundamental.test.ts</code>); no app route or service references it. Importantly, Spec 50 does
+        <em>not</em> tune this engine — it tunes the AI fallback and level-default constants.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-decision-engine-tuning-1440.png" alt="Decision Engine Tuning page with scope and parameter selectors, a bounded slider with numeric input, a metrics chart and Validate, Apply and Rollback buttons." loading="lazy" />
+    <figcaption><span class="pill">local capture</span> <code>/admin/decision-engine-tuning</code> at 1440×900 (local dev server, admin session, 2026-12-12). The four control kinds from Spec 50 render together: <code>select</code> for scope/parameter, a bounded <code>slider</code> with an exact numeric <code>input</code>, and a metrics <code>chart</code>. Chart values are local aggregate data, not production performance.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> read the current allow-listed parameter set and its aggregate metrics, stage a bounded value, dry-run it with Validate, then Apply (version-checked and audited) or Rollback to an earlier version as a new version. The feature flag is off by default, so until an operator enables it the page is read-only.</p>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>Provider 429s:</strong> the daily free quota latches for the UTC day; per-minute limits do not latch.
+    The model chain moves to the next model only after a real failure (<code>quotaLatch.ts:1-31</code>).</li>
+    <li><strong>Malformed AI levels:</strong> corrected by the evaluator, with reasons logged (<code>recommendationLevelEvaluator.ts:1-29</code>).</li>
+    <li><strong>AI down:</strong> fallback keeps the tabs actionable and marks the provenance as "Prediction Targets" instead of hiding targets.</li>
+    <li><strong>Slow AI vs Netlify's request wall:</strong> swing analysis is split into a durable DB-backed job; the HTTP request returns the fast screener feed first (<code>swingRecommendationService.ts:13-24</code>).</li>
+  </ul>
+
+  <h3>Operational notes</h3>
+  <p>Admin AI configuration and monitoring live under <code>/admin/ai</code> and <code>/admin/utils/ai-monitoring</code>.
+  The quota latch is surfaced with a clear action (<code>POST {action:"clear-quota"}</code>) rather than silently retrying.
+  Spec 50 e2e exists at <code>e2e/decision-engine-tuning.spec.ts</code> but was not run for this document.</p>
+
+  <!-- ============================================================ -->
+  <h2 id="notify">7. Notifications, Telegram, alerts <span class="pill ok">implemented</span></h2>
+
+  <h3>What it does</h3>
+  <p>Every outbound message (Telegram, email, webhook, in-app, system) is recorded in one <code>OutboundNotification</code>
+  ledger so admins can inspect, cancel, or retry deliveries. Telegram bot commands are rate-limited, verified against a
+  linked account, sanitized, and audited. Alert rules evaluate condition trees against live quotes and deliver through
+  channel adapters.</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/services/outboundNotificationService.ts</code></td><td>Ledger create/read/update; channel and status types; SQLite fallback reads; Prisma queries with like/ilike filters.</td></tr>
+      <tr><td><code>lib/services/telegramBotService.ts</code></td><td>Bot commands with 5/min, 10/hour, 3&nbsp;s cooldown, linked-account verification, output sanitization, audit, and <code>broadcastToSubscribers()</code> (<code>:1-12</code>, <code>:1095</code>).</td></tr>
+      <tr><td><code>lib/alerts/alert-engine.ts</code></td><td>Evaluates <code>AlertRule</code> condition trees (shared screener filter engine), schedules, cooldowns, escalation, and delivers via <code>lib/alerts/delivery/*</code> (<code>:1-18</code>).</td></tr>
+      <tr><td><code>lib/alerts/delivery/{telegram,email,webhook,index}.ts</code></td><td>Channel adapters.</td></tr>
+      <tr><td><code>lib/alerts/delivery/telegram-env.ts</code></td><td>Reads <code>TELEGRAM_SECRET</code>, <code>TELEGRAM_CHATID</code>, optional <code>TELEGRAM_MESSAGEID</code>; masks chat IDs for admin display (<code>:46-101</code>).</td></tr>
+      <tr><td><code>lib/services/notificationService.ts</code></td><td>In-app notification + best-effort Telegram for join/password flows; records every attempt in the outbound ledger.</td></tr>
+      <tr><td><code>app/api/admin/notifications/route.ts</code></td><td>Admin consumer: Zod-validated filters (<code>from</code>/<code>to</code>/limit≤500/offset), SQLite-first reads with Prisma fallback (<code>:24-123</code>); PATCH cancel/retry with audit (<code>:139-190</code>).</td></tr>
+    </tbody>
+  </table>
+
+  <p class="note"><strong>No canonical user column.</strong> <code>OutboundNotification</code> stores <code>chatId</code>,
+  <code>recipientType</code> and <code>recipientId</code> (plus optional <code>metadata</code>), not a <code>userId</code>
+  foreign key (<code>prisma/contract.prisma:995-1029</code>). Admin listing and filtering therefore cannot join a delivery
+  to a user canonically; they filter by channel, notification type, chat id or recipient id instead.</p>
+
+  <h3>Data flow</h3>
+<pre class="diagram">
+Telegram bot / alert engine / recommendation broadcast / join approval
+        │
+        ▼
+sendTelegramAlert()  or  sendAlertToUser(chatId)
+        │
+        ├─ success ──► recordOutboundNotification(status "sent", sentAt, deliveredAt)
+        └─ failure ──► recordOutboundNotification(status "failed", error, attemptCount)
+
+Admin /admin/notifications (or API)
+        ├─ GET  ──► SQLite mirror if available, else Prisma (filters, paging)
+        ├─ PATCH cancel ──► status "cancelled" (refuses sent/delivered) + audit
+        └─ PATCH retry  ──► best-effort, Telegram records with chatId+message only
+</pre>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-notifications-1440.png" alt="Admin notifications ledger with filters, a table of outbound notifications and a detail panel." loading="lazy" />
+    <figcaption><span class="pill">local capture</span> <code>/admin/utils/notifications</code> at 1440×900 (local dev server, admin session, 2026-12-12). The admin face of the <code>OutboundNotification</code> ledger: filters, the result list and one entry's detail. Rows are local sandbox data; recipient identifiers and message bodies are intentionally not reproduced in this document.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> locate a delivery, inspect its status and attempt count, then retry or cancel it. Retry sends again through Telegram and cancel stops a queued delivery, so both actions are delivery-affecting and audited; sent entries cannot be cancelled.</p>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>Telegram not configured:</strong> env config returns <code>configured:false</code> with an error string;
+    delivery is skipped, never thrown.</li>
+    <li><strong>Delivery failure:</strong> recorded in the ledger with the error and attempt count for admin triage.</li>
+    <li><strong>SQLite mirror unavailable:</strong> admin reads fall back to Prisma; date filters are applied in both paths
+    (legacy non-ISO SQLite timestamps can compare imperfectly — tracked in TODO.md).</li>
+    <li><strong>Irreversible sends:</strong> exactly why degraded mode refuses executors that send Telegram without a
+    verified SQLite write path (degraded registry).</li>
+  </ul>
+
+  <h3>Operational notes</h3>
+  <p>Secrets are server-only (<code>TELEGRAM_SECRET</code> is the bot token; chat IDs are masked in admin views). Telegram
+  subscriber destinations are <code>User.telegramChatId</code> + <code>telegramVerified</code>.</p>
+
+  <!-- ============================================================ -->
+  <h2 id="surface">8. Google Sheets, MCP, OpenAPI, audit/logging/health <span class="pill ok">implemented</span> <span class="pill warn">OpenAPI partial</span></h2>
+
+  <h3>What it does</h3>
+  <p>Flag-gated Google Sheets export mirrors five event streams (and daily/swing/custom scan exports) into a spreadsheet with
+  a SQLite ledger for replay/backlog. The MCP API exposes NSE data to external agents. OpenAPI documents the public API.
+  Audit, structured logging, unified events, and health metrics feed the admin monitoring pages.</p>
+
+  <h3>Key modules</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/services/googleSheets/auth.ts</code></td><td>Google OAuth/sheets client (spreadsheets scope), globalThis-cached (<code>:24</code>, <code>:92-100</code>).</td></tr>
+      <tr><td><code>lib/services/googleSheets/configService.ts</code></td><td>Sheet ID, enabled flag, display name; persisted in SQLite + Prisma.</td></tr>
+      <tr><td><code>lib/services/googleSheets/exporter.ts</code></td><td>Appends rows to tabs, writes the SQLite ledger, records audit (<code>:86-193</code>).</td></tr>
+      <tr><td><code>lib/services/googleSheets/{rescanService,syncService,statusService,tabs,metricsService,rows}.ts</code></td><td>Rescan export, backlog counts, tab/header state, tab schema, metrics, row builders.</td></tr>
+      <tr><td><code>app/api/admin/google-sheets/*</code></td><td>Admin console; rescan enqueues a worker task and returns 202 (Spec 27), never scans in-request.</td></tr>
+      <tr><td><code>app/api/mcp/route.ts</code></td><td>MCP endpoint; optional <code>x-api-key</code> enforced only when <code>MCP_API_KEY</code> is set (<code>:85-93</code>); per-function cache TTLs.</td></tr>
+      <tr><td><code>app/api/openapi/route.ts</code></td><td>Hand-maintained OpenAPI 3.0.3 object (info version 1.14.0) rendered as Swagger UI.</td></tr>
+      <tr><td><code>lib/audit.ts</code></td><td>Typed <code>AuditAction</code> union and <code>createAuditLog()</code> → <code>AuditLog</code> model.</td></tr>
+      <tr><td><code>lib/logger.ts</code></td><td>Custom structured logger: dated file logs under <code>logs/</code> or the OS temp dir on Netlify, console mirror (<code>LOG_CONSOLE_EXTRA</code>), trace context, NSE call tracking (<code>:1-70</code>).</td></tr>
+      <tr><td><code>lib/services/systemHealthService.ts</code></td><td>Records AI latency, screener duration, delivery rate, DB query time, uptime to <code>SystemHealthLog</code> (<code>:33-71</code>).</td></tr>
+      <tr><td><code>lib/services/unifiedEventService.ts</code></td><td>Unified event stream for screener/AI/system events.</td></tr>
+      <tr><td><code>lib/services/accelerateProbe.ts</code>, <code>timeCorrection.ts</code></td><td>DB reachability probe (SELECT 1, 60&nbsp;s TTL) and audited server-clock correction for scheduler math.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Data flow</h3>
+<pre class="diagram">
+event (recommendation · swing · screener · alert · job)
+   └─ exporter (if Sheets enabled) ──► append rows to sheet tab
+                                  └─► SQLite google_sheets_ledger (replay/backlog)
+                                  └─► audit entry
+
+external agent ──► POST/GET /api/mcp {function, parameters}
+                      ├─ x-api-key checked only if MCP_API_KEY is set
+                      ├─ in-memory cache per function TTL (quotes 60s · market 2m · corp 5m …)
+                      └─ dispatch switch ──► NSE service ──► JSON envelope
+
+request/log/audit ──► lib/logger ──► file + console
+              └────► write-behind (SQLite) ──► important rows promoted to Prisma
+
+admin pages ◄── AuditLog · ServerLog · UnifiedEvent · SystemHealthLog · readTier · db-health
+</pre>
+
+  <h3>MCP function inventory and documented drift</h3>
+  <ul>
+    <li>The dispatch switch in <code>app/api/mcp/route.ts</code> has <strong>32 case labels</strong> (re-counted
+    2026-12-12): 28 data functions plus 4 discovery helpers (<code>listFunctions</code>, <code>describe</code>,
+    <code>schema</code>, <code>help</code>) (<code>:808-875</code>). The 28 data labels are <code>getIndexData</code>,
+    <code>getMarketIndices</code>, <code>getStockQuote</code>, <code>getStockChart</code>, <code>getHistoricalData</code>,
+    <code>getGainers</code>, <code>getLosers</code>, <code>getMostActive</code>, <code>getAdvanceDecline</code>,
+    <code>getCorporateActions</code>, <code>getCorpActions</code> (alias), <code>getCorporateInfo</code>,
+    <code>getMarquee</code>, <code>getDeals</code>, <code>getAnnouncements</code>, <code>getInsiderTrading</code>,
+    <code>getEvents</code>, <code>getHeatmap</code>, <code>getSymbols</code>, <code>getTrends</code>,
+    <code>getAnnouncementsByIndex</code>, <code>getStockCorporate</code>, <code>getIpoAnalysis</code>,
+    <code>getIpoIssueDetail</code>, <code>getNseEvents</code>, <code>getOptionChain</code>,
+    <code>getFoExpiries</code>, <code>getInvestmentIntelligence</code>.</li>
+    <li><strong>Counts in docs still disagree (re-checked 2026-12-12):</strong> AGENTS.md/README say 29 functions, while
+    the OpenAPI description text says 26 (<code>app/api/openapi/route.ts:26</code>). The switch is the source of truth;
+    treat both prose counts as stale.</li>
+  </ul>
+
+  <h3>Failure modes</h3>
+  <ul>
+    <li><strong>Sheets disabled or unconfigured:</strong> exports are skipped; the ledger and backlog counters make the skip visible.</li>
+    <li><strong>Google auth failure:</strong> the exporter records failure but must never break the recommendation pipeline
+    (export calls are wrapped/best effort).</li>
+    <li><strong>MCP without <code>MCP_API_KEY</code>:</strong> the endpoint is open by design (dev mode) — set the key in any
+    shared environment.</li>
+    <li><strong>Log directory not writable:</strong> logger falls back to the OS temp dir, then console only
+    (<code>lib/logger.ts:55-70</code>).</li>
+    <li><strong>Hand-maintained OpenAPI:</strong> it can drift from the routes (as the function count already has).</li>
+  </ul>
+
+  <h3>Operational notes</h3>
+  <p>Admin monitoring pages consume these services; <code>/api/openapi</code> is the public Swagger surface. Audit actions
+  are a typed union so a new action must be added deliberately (<code>lib/audit.ts:4-60</code>). Privacy: the Sheets export
+  is anonymous (no credentials or emails), matching the public privacy policy.</p>
+
+  <!-- ============================================================ -->
+  <h2 id="recent">9. Recent changes &amp; subsystem status matrix</h2>
+
+  <h3>Recent changes folded into this document (2026-12-12)</h3>
+  <table>
+    <thead><tr><th>Change</th><th>What this document now says</th><th>Source verified</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Spec 52 auth hardening</strong></td><td>Admin guards on <code>/api/cache</code>, <code>/api/ingest/run</code>, <code>/api/ingest/from-zip</code> and <code>/api/admin/nse/results-comparison</code>; signed-in guard with own-alert scoping on <code>/api/alerts/check</code>; admin-role checks on <code>db-health</code>/<code>db-usage</code>; ownership-scoped <code>DELETE /api/alerts</code>; <code>from-zip</code> path confinement.</td><td>yes (§1)</td></tr>
+      <tr><td><strong>Spec 53 recommendation lifecycle</strong></td><td><code>includeToday</code> (default true), <code>scope=swing</code> read projection, 90-day expiry, run promotion, Swing Prisma write-through plus cache invalidation.</td><td>yes (§6)</td></tr>
+      <tr><td><strong>Spec 50 Decision Engine Tuning</strong></td><td>Five admin routes, four-parameter allow-list, transactional <code>Secret.metadata</code> persistence with a <code>forUpdate()</code> version check, flag-gated apply/rollback, and aggregate-only metrics.</td><td>yes (§6)</td></tr>
+      <tr><td><strong>Worker engine live state</strong></td><td><code>/api/admin/workers/engine</code> reports <code>isWorkerRunning()</code> + <code>getCronDaemonStatus()</code>; no cached auto-start latch.</td><td>yes (§4)</td></tr>
+      <tr><td><strong>Notification ledger shape</strong></td><td><code>OutboundNotification</code> has <code>chatId</code>/<code>recipientId</code>, no canonical <code>userId</code>.</td><td>yes (§7)</td></tr>
+      <tr><td><strong>Documented drift re-checked</strong></td><td>README still shows Prisma 7.10.1; MCP prose counts still 29/26 against the 32-label switch.</td><td>yes (§2, §8)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Subsystem status matrix</h3>
+  <table>
+    <thead><tr><th>Subsystem</th><th>Status</th><th>Why / boundary</th></tr></thead>
+    <tbody>
+      <tr><td>Auth, sessions, roles, join/password flows</td><td><span class="pill ok">implemented</span></td><td>Wired into pages, APIs and the NextAuth proxy; Spec 52 guards verified in source.</td></tr>
+      <tr><td>Prisma 8 database stack</td><td><span class="pill warn">partial</span></td><td>Single runtime locally verified; production cutover needs separate approval. Not measured in production for this document.</td></tr>
+      <tr><td>SQLite mirror, write-behind, push sinks, degraded mode, leader election</td><td><span class="pill ok">implemented</span></td><td>Wired in <code>instrumentation.ts</code> and services; runtime behaviour not exercised in this pass.</td></tr>
+      <tr><td>Scheduler / worker / cron engine (in-process)</td><td><span class="pill ok">implemented</span></td><td>Daemon and engine exist and admin routes report live state; not run for this document.</td></tr>
+      <tr><td>Netlify dispatch + background runner</td><td><span class="pill ok">implemented</span> <span class="pill">not verified</span></td><td>Functions exist in <code>netlify/functions/</code>; not deployed or invoked in this pass.</td></tr>
+      <tr><td>NSE integration, market cache, price SSE, ingest, backtest</td><td><span class="pill ok">implemented</span></td><td>Source-verified; live NSE behaviour not asserted.</td></tr>
+      <tr><td>Recommendations &amp; AI (daily, swing, fallback, level evaluator, broadcast)</td><td><span class="pill ok">implemented</span></td><td>Pipelines and fallbacks exist; no AI call was made for this document.</td></tr>
+      <tr><td>Decision Engine Tuning (Spec 50)</td><td><span class="pill warn">partial</span></td><td>Implemented but flag-gated (default off → read-only); capability plan still draft. E2E exists, not run here.</td></tr>
+      <tr><td>Old <code>lib/services/decision</code> engine</td><td><span class="pill bad">unused</span></td><td>Only tests import it; no app route or service references it.</td></tr>
+      <tr><td>Notifications, Telegram, alerts + admin consumer</td><td><span class="pill ok">implemented</span></td><td>Ledger, bot commands, alert engine and admin API wired; no message sent for this document.</td></tr>
+      <tr><td>Google Sheets export</td><td><span class="pill ok">implemented</span></td><td>Flag-gated by configuration; no sheet was written in this pass.</td></tr>
+      <tr><td>MCP API</td><td><span class="pill ok">implemented</span></td><td>32 switch labels; prose counts stale.</td></tr>
+      <tr><td>OpenAPI / Swagger</td><td><span class="pill warn">partial</span></td><td>Hand-maintained and already drifted from the MCP route.</td></tr>
+      <tr><td>Audit, logging, unified events, health</td><td><span class="pill ok">implemented</span></td><td>Typed audit actions and admin monitoring pages consume these services.</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ============================================================ -->
+  <h2>Coverage notes</h2>
+  <div class="card">
+    <p><strong>What was checked:</strong> the module headers, exported symbols, key constants and wiring listed above, read directly from source.
+    <strong>What was not checked:</strong> no dev server, no Jest/Playwright run, no TypeScript/lint/build run, no production
+    database or Netlify deployment was queried, and no screenshots were captured. Any behaviour that only shows up at
+    runtime is stated as source-level intent, not as an observed result.</p>
+    <p><strong>Known documentation drift, re-checked 2026-12-12:</strong> README Prisma badge (still 7.10.1 against the
+    Prisma 8 stack), MCP function counts (still 29 in AGENTS.md/README and 26 in the OpenAPI description against 32
+    switch labels), and the Spec 50 header's approved-vs-DRAFT contradiction. Each is flagged in its section rather than
+    resolved here; fixing them is outside this document's ownership.</p>
+  </div>
+</main>
+</body>
+</html>

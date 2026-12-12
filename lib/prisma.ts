@@ -11,12 +11,14 @@ import type { SqlMiddleware } from '@prisma/orm-postgres/family-runtime';
 import type { Contract } from '../prisma/generated/contract';
 import contractJson from '../prisma/generated/contract.json';
 import logger from './logger';
+import { isNetlifyRuntime } from './netlify';
 import { otelSetup } from './otel';
 import {
   createDbGuardMiddleware,
   guardPool,
   prisma8UrlRejection,
   resolveDatabaseUrl,
+  resolveDbPoolLimits,
   resolveQueryTimeoutMs,
 } from './db-guard';
 
@@ -119,11 +121,15 @@ function createPrisma8Client() {
     return postgres({ contract, middleware, log: prisma8Log });
   }
 
+  // Cap per-instance pool size on Netlify so lambda fleets cannot exhaust the
+  // role's connection limit (53300). PRISMA_DB_POOL_MAX overrides when set.
+  const { max, min } = resolveDbPoolLimits(process.env, isNetlifyRuntime());
+
   const pool = guardPool(
     new Pool({
       connectionString: databaseUrl,
-      max: 5,
-      min: 1,
+      max,
+      min,
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 5_000,
       // Per-query deadline: middleware cannot abort an in-flight statement,

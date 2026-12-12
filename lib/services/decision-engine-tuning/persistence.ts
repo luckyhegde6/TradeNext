@@ -1,0 +1,180 @@
+// lib/services/decision-engine-tuning/persistence.ts
+// Spec 50 §4C: Secret.metadata KV persistence with optimistic versioning.
+// No schema change; unknown secrets are never read or printed.
+
+import { randomUUID } from "crypto";
+import { db8 } from "@/lib/prisma";
+import logger from "@/lib/logger";
+import { validateParamSet } from "./bounds";
+import { getParamInventory } from "./paramInventory";
+import {
+  TUNING_SECRET_NAME,
+  type ParamSet,
+  type Result,
+  type TuningConfig,
+  type TuningError,
+  type TuningScope,
+} from "./types";
+
+/** Feature flag: default disabled. Read the env at call time (no env file change). */
+export function isTuningEnabled(): boolean {
+  return process.env.DECISION_ENGINE_TUNING_ENABLED === "true";
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function isValidConfig(v: unknown): v is TuningConfig {
+  if (!isRecord(v)) return false;
+  if (typeof v.version !== "number" || !Number.isFinite(v.version)) return false;
+  if (!isRecord(v.values)) return false;
+  if (!isRecord(v.paramSets)) return false;
+  return v.currentParamSetId === null || typeof v.currentParamSetId === "string";
+}
+
+/** Read the tuning config; missing/invalid/unavailable returns null. Never throws. */
+export async function readTuningConfig(): Promise<TuningConfig | null> {
+  try {
+    const row = await db8.orm.public.Secret.where({ name: TUNING_SECRET_NAME }).first();
+    if (!row?.metadata) return null;
+    return isValidConfig(row.metadata) ? row.metadata : null;
+  } catch (error) {
+    logger.error({
+      msg: "Decision tuning config read failed",
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+function emptyConfig(): TuningConfig {
+  return {
+    currentParamSetId: null,
+    paramSets: {},
+    version: 0,
+    values: {},
+    baselineId: null,
+    reason: "",
+    createdBy: 0,
+    createdAt: new Date().toISOString(),
+    status: "empty",
+  };
+}
+
+export interface WriteTuningInput {
+  values: Record<string, unknown>;
+  version: number;
+  reason: string;
+  adminId: number;
+  scope?: TuningScope;
+}
+
+export type WriteError = TuningError[] | "stale" | "disabled" | "read-failed";
+
+/**
+ * Validate + persist a new active param set.
+ * Stale version -> "stale" (known-good config unchanged); flag off -> "disabled".
+ */
+export async function writeTuningConfig(
+  input: WriteTuningInput,
+): Promise<Result<TuningConfig, WriteError>> {
+  if (!isTuningEnabled()) return { ok: false, error: "disabled" };
+  if (!input.reason?.trim()) {
+    return { ok: false, error: [{ field: "reason", message: "A reason is required" }] };
+  }
+
+  const validated = validateParamSet(input.values, getParamInventory(input.scope));
+  if (!validated.ok) return { ok: false, error: validated.error };
+
+  try {
+    // Locked read + write in one transaction: concurrent applies at the same
+    // version cannot both pass the optimistic check (lost update).
+    const outcome = await db8.transaction(async (tx) => {
+      const row = await tx.orm.public.Secret.where({ name: TUNING_SECRET_NAME }).forUpdate().first();
+      const current = row?.metadata && isValidConfig(row.metadata) ? row.metadata : emptyConfig();
+      if (input.version !== current.version) return { stale: true as const };
+
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const nextVersion = current.version + 1;
+      const paramSet: ParamSet = {
+        id,
+        version: nextVersion,
+        values: validated.value,
+        baselineId: current.currentParamSetId,
+        reason: input.reason.trim(),
+        createdBy: input.adminId,
+        createdAt: now,
+        status: "active",
+      };
+      const previous = current.currentParamSetId
+        ? { ...current.paramSets[current.currentParamSetId], status: "superseded" as const }
+        : null;
+      const next: TuningConfig = {
+        currentParamSetId: id,
+        paramSets: {
+          ...current.paramSets,
+          ...(previous ? { [previous.id]: previous } : {}),
+          [id]: paramSet,
+        },
+        version: nextVersion,
+        values: validated.value,
+        baselineId: paramSet.baselineId,
+        reason: paramSet.reason,
+        createdBy: input.adminId,
+        createdAt: now,
+        status: "active",
+      };
+
+      if (row) {
+        await tx.orm.public.Secret.where({ id: row.id }).update({
+          metadata: next as never,
+          updatedAt: new Date(),
+        });
+      } else {
+        await tx.orm.public.Secret.create({
+          name: TUNING_SECRET_NAME,
+          type: "config",
+          value: "stored_in_metadata",
+          hint: "Decision Engine Tuning runtime parameters",
+          metadata: next as never,
+        });
+      }
+      return { stale: false as const, value: next };
+    });
+
+    return outcome.stale ? { ok: false, error: "stale" } : { ok: true, value: outcome.value };
+  } catch (error) {
+    logger.error({
+      msg: "Decision tuning config write failed",
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { ok: false, error: "read-failed" };
+  }
+}
+
+export interface RollbackInput {
+  targetParamSetId: string;
+  version: number;
+  reason: string;
+  adminId: number;
+}
+
+/** Restore a previous known-good param set as a NEW version (no historical rewrite). */
+export async function rollbackTuningConfig(
+  input: RollbackInput,
+): Promise<Result<TuningConfig, WriteError>> {
+  const existing = await readTuningConfig();
+  if (!existing) return { ok: false, error: "stale" };
+  const target = existing.paramSets[input.targetParamSetId];
+  if (!target) {
+    return { ok: false, error: [{ field: "targetParamSetId", message: "Unknown param set" }] };
+  }
+  return writeTuningConfig({
+    values: target.values,
+    version: input.version,
+    reason: input.reason || `Rollback to ${target.id}`,
+    adminId: input.adminId,
+  });
+}

@@ -219,6 +219,25 @@ export function resolveQueryTimeoutMs(
   return Number(env.PRISMA_QUERY_TIMEOUT_MS) || 120_000;
 }
 
+// ─── pg pool size cap (serverless connection-limit guard) ─────────────────
+// Each Netlify lambda instance creates its own pg pool; with max: 5 the fleet
+// exhausts the role's connection limit (53300). Cap per-instance size on
+// Netlify; PRISMA_DB_POOL_MAX overrides the computed max when it is a positive
+// integer so operators can tune without a code change.
+export interface DbPoolLimits {
+  readonly max: number;
+  readonly min: number;
+}
+
+export function resolveDbPoolLimits(
+  env: Record<string, string | undefined> = process.env,
+  isServerless = false,
+): DbPoolLimits {
+  const override = Number(env.PRISMA_DB_POOL_MAX);
+  const max = Number.isInteger(override) && override > 0 ? override : isServerless ? 2 : 5;
+  return { max, min: isServerless ? 0 : 1 };
+}
+
 // ─── SQL statement classification ─────────────────────────────────────────
 const WRITE_KEYWORDS = new Set([
   "insert",

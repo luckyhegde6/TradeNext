@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { resilientAdminFetch } from "@/lib/admin/resilientFetch";
+import { ResilientPanel, type PanelState } from "@/app/components/admin/worker-console/ResilientPanel";
 
 // ---------------------------------------------------------------------------
 // Type definitions
@@ -59,6 +61,11 @@ interface CategoryStats {
   running: number;
   completed: number;
   failed: number;
+}
+
+interface TasksResponse {
+  tasks?: WorkerTask[];
+  taskStats?: { stats?: Record<string, CategoryStats> };
 }
 
 // ---------------------------------------------------------------------------
@@ -140,10 +147,17 @@ type Category = keyof typeof CATEGORY_CONFIG;
 
 function TasksContent() {
   const { data: session, status: authStatus } = useSession();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
   const [cronJobs, setCronJobs] = useState<CronJob[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Independent panel state: one failed source never blanks the other panel.
+  const [tasksLoading, setTasksLoading] = useState(true);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [tasksAuthExpired, setTasksAuthExpired] = useState(false);
+  const [cronLoading, setCronLoading] = useState(false);
+  const [cronError, setCronError] = useState<string | null>(null);
+  const [cronAuthExpired, setCronAuthExpired] = useState(false);
   const [activeCategory, setActiveCategory] = useState<Category>(
     (searchParams.get("category") as Category) || "cron"
   );
@@ -176,33 +190,47 @@ function TasksContent() {
 
   // ---- Data fetching ----
 
-  const fetchTasks = useCallback(async () => {
-    try {
-      setLoading(true);
-      const statusParam = filter === "all" ? "" : filter;
-      const [tasksRes, cronRes] = await Promise.all([
-        fetch(`/api/admin/workers?taskCategory=${activeCategory}&status=${statusParam}&limit=100`),
-        activeCategory === "cron" ? fetch("/api/admin/cron") : Promise.resolve(null),
-      ]);
-
-      if (tasksRes.ok) {
-        const data = await tasksRes.json();
-        setTasks(data.tasks || []);
-        if (data.taskStats?.stats) {
-          setCategoryStats(data.taskStats.stats);
-        }
+  const loadTasks = useCallback(async () => {
+    setTasksLoading(true);
+    setTasksError(null);
+    setTasksAuthExpired(false);
+    const statusParam = filter === "all" ? "" : filter;
+    const res = await resilientAdminFetch<TasksResponse>(
+      `/api/admin/workers?taskCategory=${activeCategory}&status=${statusParam}&limit=100`
+    );
+    if (res.status === "ok" && res.data) {
+      setTasks(res.data.tasks || []);
+      if (res.data.taskStats?.stats) {
+        setCategoryStats(res.data.taskStats.stats);
       }
-
-      if (cronRes && cronRes.ok) {
-        const cronData = await cronRes.json();
-        setCronJobs(cronData || []);
-      }
-    } catch (error) {
-      console.error("Failed to fetch tasks:", error);
-    } finally {
-      setLoading(false);
+    } else {
+      // Keep last-known tasks; the panel shows the error with retry over them.
+      setTasksError(res.error || "Could not load tasks");
+      setTasksAuthExpired(Boolean(res.authExpired));
     }
+    setTasksLoading(false);
   }, [activeCategory, filter]);
+
+  const loadCronJobs = useCallback(async () => {
+    if (activeCategory !== "cron") return;
+    setCronLoading(true);
+    setCronError(null);
+    setCronAuthExpired(false);
+    const res = await resilientAdminFetch<CronJob[]>("/api/admin/cron");
+    if (res.status === "ok" && res.data) {
+      setCronJobs(res.data);
+    } else {
+      // Keep last-known cron jobs; the panel shows the error with retry.
+      setCronError(res.error || "Could not load cron jobs");
+      setCronAuthExpired(Boolean(res.authExpired));
+    }
+    setCronLoading(false);
+  }, [activeCategory]);
+
+  const fetchTasks = useCallback(() => {
+    void loadTasks();
+    void loadCronJobs();
+  }, [loadTasks, loadCronJobs]);
 
   useEffect(() => {
     if (authStatus === "authenticated") {
@@ -231,6 +259,13 @@ function TasksContent() {
         .catch(console.error);
     }
   }, [searchParams, authStatus]);
+
+  // Spec 51 Q7: an expired admin session sends the user back to sign-in.
+  useEffect(() => {
+    if (tasksAuthExpired || cronAuthExpired) {
+      router.push("/auth/signin?expired=1");
+    }
+  }, [tasksAuthExpired, cronAuthExpired, router]);
 
   // ---- Task Detail ----
 
@@ -416,6 +451,15 @@ function TasksContent() {
   }
 
   const catConfig = CATEGORY_CONFIG[activeCategory];
+  const authExpired = tasksAuthExpired || cronAuthExpired;
+  const tasksPanelState: PanelState = tasksError ? "error" : tasksLoading ? "loading" : "ok";
+  const cronPanelState: PanelState = cronError
+    ? "error"
+    : cronLoading
+      ? "loading"
+      : cronJobs.length === 0
+        ? "empty"
+        : "ok";
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
@@ -445,6 +489,14 @@ function TasksContent() {
             + Create Task
           </button>
         </div>
+
+        {/* Session-expiry re-auth action (401 from either panel) */}
+        {authExpired && (
+          <div className="mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800/50 dark:bg-amber-900/20">
+            <span className="font-semibold text-amber-700 dark:text-amber-400">Login expired.</span>
+            <span className="text-amber-700 dark:text-amber-400">Redirecting to sign in…</span>
+          </div>
+        )}
 
         {/* Summary Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
@@ -511,56 +563,55 @@ function TasksContent() {
           </div>
         </div>
 
-        {/* Cron Jobs Panel (only on cron tab) */}
-        {activeCategory === "cron" && cronJobs.length > 0 && (
-          <div className="mb-6 bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 overflow-hidden">
-            <div className="px-6 py-4 bg-blue-50/50 dark:bg-blue-900/10 border-b border-gray-200 dark:border-slate-800">
-              <h3 className="text-sm font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">
-                ⏰ Configured Cron Jobs
-              </h3>
-            </div>
-            <div className="divide-y divide-gray-100 dark:divide-slate-800">
-              {cronJobs.map((cj) => (
-                <div key={cj.id} className="px-6 py-4 flex items-center justify-between hover:bg-gray-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`w-2 h-2 rounded-full ${cj.isActive ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.4)]" : "bg-gray-400"}`} />
-                      <span className="text-sm font-bold text-gray-900 dark:text-white">{cj.name}</span>
-                      <code className="text-[10px] px-1.5 py-0.5 bg-gray-100 dark:bg-slate-800 rounded font-mono text-gray-500 dark:text-slate-400">
-                        {cj.cronExpression}
-                      </code>
+        {/* Cron Jobs Panel (only on cron tab) — independent of the tasks list */}
+        {activeCategory === "cron" && (
+          <div className="mb-6">
+            <ResilientPanel
+              title="⏰ Configured Cron Jobs"
+              state={cronPanelState}
+              error={cronError}
+              onRetry={loadCronJobs}
+            >
+              <div className="divide-y divide-gray-100 dark:divide-slate-800">
+                {cronJobs.map((cj) => (
+                  <div key={cj.id} className="px-2 py-4 flex items-center justify-between hover:bg-gray-50/50 dark:hover:bg-slate-800/30 transition-colors">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`w-2 h-2 rounded-full ${cj.isActive ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.4)]" : "bg-gray-400"}`} />
+                        <span className="text-sm font-bold text-gray-900 dark:text-white">{cj.name}</span>
+                        <code className="text-[10px] px-1.5 py-0.5 bg-gray-100 dark:bg-slate-800 rounded font-mono text-gray-500 dark:text-slate-400">
+                          {cj.cronExpression}
+                        </code>
+                      </div>
+                      <div className="flex gap-4 text-[11px] font-semibold text-gray-500 dark:text-slate-500">
+                        <span>Type: {getTypeInfo(cj.taskType).label}</span>
+                        <span>Runs: {cj.runCount}</span>
+                        {cj.lastRun && <span>Last: {timeAgo(cj.lastRun, now)}</span>}
+                        {cj.nextRun && <span>Next: {new Date(cj.nextRun).toLocaleString()}</span>}
+                      </div>
                     </div>
-                    <div className="flex gap-4 text-[11px] font-semibold text-gray-500 dark:text-slate-500">
-                      <span>Type: {getTypeInfo(cj.taskType).label}</span>
-                      <span>Runs: {cj.runCount}</span>
-                      {cj.lastRun && <span>Last: {timeAgo(cj.lastRun, now)}</span>}
-                      {cj.nextRun && <span>Next: {new Date(cj.nextRun).toLocaleString()}</span>}
-                    </div>
+                    <button
+                      onClick={() => handleTriggerCron(cj.id)}
+                      disabled={triggering === cj.id}
+                      className="px-3 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all disabled:opacity-50 shadow-sm hover:shadow-md"
+                    >
+                      {triggering === cj.id ? "Running..." : "▶ Run Now"}
+                    </button>
                   </div>
-                  <button
-                    onClick={() => handleTriggerCron(cj.id)}
-                    disabled={triggering === cj.id}
-                    className="px-3 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all disabled:opacity-50 shadow-sm hover:shadow-md"
-                  >
-                    {triggering === cj.id ? "Running..." : "▶ Run Now"}
-                  </button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </ResilientPanel>
           </div>
         )}
 
         {/* Tasks List */}
-        {loading ? (
-          <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-white dark:bg-slate-900 rounded-xl p-5 animate-pulse border border-gray-100 dark:border-slate-800">
-                <div className="h-4 bg-gray-200 dark:bg-slate-800 rounded w-1/3 mb-3"></div>
-                <div className="h-3 bg-gray-200 dark:bg-slate-800 rounded w-1/2"></div>
-              </div>
-            ))}
-          </div>
-        ) : tasks.length === 0 ? (
+        <ResilientPanel
+          title={catConfig.label}
+          state={tasksPanelState}
+          error={tasksError}
+          onRetry={loadTasks}
+        >
+          {tasks.length === 0 && !tasksError ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl p-16 text-center border border-gray-100 dark:border-slate-800">
             <div className="text-5xl mb-4">{catConfig.icon}</div>
             <p className="text-gray-500 dark:text-gray-400 mb-2 font-semibold">
@@ -574,7 +625,7 @@ function TasksContent() {
               Create First Task
             </button>
           </div>
-        ) : (
+        ) : tasks.length > 0 ? (
           <div className="space-y-2">
             {tasks.map((task) => {
               const typeInfo = getTypeInfo(task.taskType);
@@ -646,7 +697,8 @@ function TasksContent() {
               );
             })}
           </div>
-        )}
+        ) : null}
+        </ResilientPanel>
 
         {/* ============ Task Detail Drawer ============ */}
         {showDetail && (

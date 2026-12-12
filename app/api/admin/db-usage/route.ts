@@ -12,6 +12,9 @@ export async function GET() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (session.user.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const budget = Number(process.env.DB_WRITE_BUDGET) || 8_000;
   const exceeded = isDbWriteBudgetExceeded();

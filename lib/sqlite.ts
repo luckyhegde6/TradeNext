@@ -731,6 +731,8 @@ export interface SqliteFallback {
     recipientId?: string;
     source?: string;
     q?: string;
+    from?: string;
+    to?: string;
     limit?: number;
     offset?: number;
   }): Array<Record<string, unknown>>;
@@ -744,6 +746,8 @@ export interface SqliteFallback {
     recipientId?: string;
     source?: string;
     q?: string;
+    from?: string;
+    to?: string;
   }): number;
   /** Mirror read: one outbound notification by id, or null. */
   getOutboundNotificationById(id: string): Record<string, unknown> | null;
@@ -6776,6 +6780,8 @@ function createFallback(db: Database): SqliteFallback {
       recipientId?: string;
       source?: string;
       q?: string;
+      from?: string;
+      to?: string;
       limit?: number;
       offset?: number;
     }): Array<Record<string, unknown>> {
@@ -6797,6 +6803,14 @@ function createFallback(db: Database): SqliteFallback {
         if (opts?.batchId) { conds.push("batch_id = ?"); params.push(String(opts.batchId)); }
         if (opts?.recipientId) { conds.push("recipient_id = ?"); params.push(String(opts.recipientId)); }
         if (opts?.source) { conds.push("source = ?"); params.push(String(opts.source)); }
+        if (opts?.from && !Number.isNaN(new Date(opts.from).getTime())) {
+          conds.push("created_at >= ?");
+          params.push(new Date(opts.from).toISOString());
+        }
+        if (opts?.to && !Number.isNaN(new Date(opts.to).getTime())) {
+          conds.push("created_at <= ?");
+          params.push(new Date(opts.to).toISOString());
+        }
         if (opts?.q && opts.q.trim()) {
           const like = `%${opts.q.trim().toLowerCase()}%`;
           conds.push("(lower(coalesce(title,'')) LIKE ? OR lower(coalesce(message,'')) LIKE ? OR lower(coalesce(message_preview,'')) LIKE ? OR lower(coalesce(chat_id,'')) LIKE ? OR lower(coalesce(notification_type,'')) LIKE ?)");
@@ -6853,6 +6867,8 @@ function createFallback(db: Database): SqliteFallback {
       recipientId?: string;
       source?: string;
       q?: string;
+      from?: string;
+      to?: string;
     }): number {
       if (!db) return 0;
       try {
@@ -6872,6 +6888,14 @@ function createFallback(db: Database): SqliteFallback {
         if (opts?.batchId) { conds.push("batch_id = ?"); params.push(String(opts.batchId)); }
         if (opts?.recipientId) { conds.push("recipient_id = ?"); params.push(String(opts.recipientId)); }
         if (opts?.source) { conds.push("source = ?"); params.push(String(opts.source)); }
+        if (opts?.from && !Number.isNaN(new Date(opts.from).getTime())) {
+          conds.push("created_at >= ?");
+          params.push(new Date(opts.from).toISOString());
+        }
+        if (opts?.to && !Number.isNaN(new Date(opts.to).getTime())) {
+          conds.push("created_at <= ?");
+          params.push(new Date(opts.to).toISOString());
+        }
         if (opts?.q && opts.q.trim()) {
           const like = `%${opts.q.trim().toLowerCase()}%`;
           conds.push("(lower(coalesce(title,'')) LIKE ? OR lower(coalesce(message,'')) LIKE ? OR lower(coalesce(message_preview,'')) LIKE ? OR lower(coalesce(chat_id,'')) LIKE ? OR lower(coalesce(notification_type,'')) LIKE ?)");

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { or } from "@prisma/orm-postgres/orm-client";
@@ -18,10 +19,29 @@ function isAdmin(session: any) {
   return session?.user?.role === "admin";
 }
 
-function toInt(v: string | null, d: number) {
-  const n = v ? Number(v) : NaN;
-  return Number.isFinite(n) ? n : d;
-}
+const dateString = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "Invalid date");
+
+const listQuerySchema = z.object({
+  id: z.string().min(1).optional(),
+  channel: z.string().min(1).optional(),
+  status: z.string().min(1).optional(),
+  notificationType: z.string().min(1).optional(),
+  type: z.string().min(1).optional(),
+  source: z.string().min(1).optional(),
+  chatId: z.string().min(1).optional(),
+  search: z.string().optional(),
+  q: z.string().optional(),
+  from: dateString.optional(),
+  to: dateString.optional(),
+  limit: z.coerce.number().int().min(1).transform((n) => Math.min(500, n)).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const patchBodySchema = z.object({
+  action: z.string().transform((v) => v.toLowerCase()).optional(),
+  id: z.string().min(1).optional(),
+  ids: z.array(z.string().min(1)).optional(),
+});
 
 export async function GET(req: NextRequest) {
   try {
@@ -31,24 +51,28 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const id = searchParams.get("id");
-    if (id) {
-      const item = await getOutboundNotificationById(id);
+    const parsedQuery = listQuerySchema.safeParse(Object.fromEntries(searchParams.entries()));
+    if (!parsedQuery.success) {
+      return NextResponse.json({ error: "Invalid query parameters" }, { status: 400 });
+    }
+    const query = parsedQuery.data;
+    if (query.id) {
+      const item = await getOutboundNotificationById(query.id);
       if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
       return NextResponse.json({ item });
     }
 
     const filters = {
-      channel: searchParams.get("channel") || undefined,
-      status: searchParams.get("status") || undefined,
-      notificationType: searchParams.get("notificationType") || searchParams.get("type") || undefined,
-      source: searchParams.get("source") || undefined,
-      chatId: searchParams.get("chatId") || undefined,
-      search: searchParams.get("search") || searchParams.get("q") || undefined,
-      from: searchParams.get("from") || undefined,
-      to: searchParams.get("to") || undefined,
-      limit: Math.min(500, Math.max(1, toInt(searchParams.get("limit"), 100))),
-      offset: Math.max(0, toInt(searchParams.get("offset"), 0)),
+      channel: query.channel,
+      status: query.status,
+      notificationType: query.notificationType ?? query.type,
+      source: query.source,
+      chatId: query.chatId,
+      search: query.search ?? query.q,
+      from: query.from,
+      to: query.to,
+      limit: query.limit,
+      offset: query.offset,
     };
 
     const sqlite = getSqliteFallback();
@@ -120,11 +144,15 @@ export async function PATCH(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const action = String(body?.action || "").toLowerCase();
-    const ids: string[] = Array.isArray(body?.ids)
-      ? body.ids.map((x: any) => String(x)).filter(Boolean)
-      : body?.id
-        ? [String(body.id)]
+    const parsedBody = patchBodySchema.safeParse(body);
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+    const action = parsedBody.data.action;
+    const ids: string[] = parsedBody.data.ids?.length
+      ? parsedBody.data.ids
+      : parsedBody.data.id
+        ? [parsedBody.data.id]
         : [];
 
     if (!action) return NextResponse.json({ error: "action is required" }, { status: 400 });

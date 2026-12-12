@@ -28,6 +28,45 @@
 
 ## Quick Reference
 
+### Spec 51 admin worker-console resilience (v3.64.14 draft; 2026-12-13)
+- [x] Foundation `resilientAdminFetch` + `ResilientPanel`/`StatusBadge`; independent panels on tasks/workers/cron; per-panel retry + last-known; live engine badge; two-step controls; explicit daemon states; 401 redirect to `/auth/signin?expired=1` + "Login expired".
+- [x] Q4 async Run Now: requeue + **202 `{queued:true}`**, no in-request `executeTask`; worker suites 4/4.
+- [x] Q5 baseline mirror fallback on DB-unavailable (fresh 5-min mirror; source/age headers; no zero-as-truth); Q6 no aggregate endpoint; Q8 workers backoff preserved; Q9 literal badge kinds.
+- [x] Verified Jest **163/163 (2259+4; 0 fail)**; `tsc` clean; lint 0 errors; quickbuild 204/204.
+- [ ] **Q1 idle semantics** still open (neutral states). Q3 leader freshness not combined. Workers page has no component test. `X-Data-Age-Ms` is 0 because freshness API is boolean-only. Mirror date fields may be strings.
+
+### Spec 50 implementation + Performance tab fixes + explainer docs (v3.64.13 draft; 2026-12-12)
+- [x] Decision Engine Tuning implemented: `lib/services/decision-engine-tuning/*`; 5 admin routes; audit tags; `/admin/decision-engine-tuning` UI with `select`/`slider`/`input`/`chart`; Chrome e2e **3 passed**; screenshots + explainer; WebMCP read-only tools. Persistence transactional `forUpdate` version check; stale → 409; flag default disabled; rollback as new version. Verified core unit **23/23**, routes **19/19**, Jest **154/154**, tsc, lint 0 errors, quickbuild **204/204**. No schema/package/env/prod; no production write.
+- [x] Performance tab bugfixes: rounded confidence; `analysisMode` column + chip; `tracking` filter queries `active` + `tracking`; `active`/`expired` badges; admin active count; swing tracker cache invalidation. TDD RED→GREEN; targeted **97/97**; full gates green.
+- [x] Explainer documentation: `docs/explainers/user-pages-and-apis.html` (37 pages/128 routes), `admin-pages-and-apis.html` (35 pages/78 admin route files), `platform-capabilities.html` (8 groups), `index.html`. Source-verified; no fabricated screenshots.
+- [x] **Behavior changes:** Spec 53 approved + implemented (same-day `includeToday`, per-run promotion, 90-day expiry, `scope=swing` read surface).
+- [x] **Spec 52 auth hardening:** admin guard `/api/cache`,`/api/ingest/run`,`/api/ingest/from-zip`,`/api/admin/nse/results-comparison`; signed-in guard `/api/alerts/check`; admin-role `db-health`,`db-usage`; analytics tab graceful denial. Targeted **41/41**; full Jest **155/155 (2200+4)**; tsc clean; lint 0 errors.
+- [x] **Round 3 security fixes:** `DELETE /api/alerts`; `from-zip` path confinement; `workers/engine` auth-first + live state; `/api/alerts/check` per-user scoping (admin global). Targeted **5 suites/131**; full Jest **157/157 (2229+4;0 fail)**; tsc clean; lint 0 errors; quickbuild **204/204**.
+- [x] **Spec 53 lifecycle/Swing surface:** same-day rows (`includeToday`), `scope=swing`, 90-day expiry, run promotion, Swing write-through, Performance scope selector/badges. TDD caveat: no RED observed in lifecycle stream.
+- [ ] Remaining: symlink/realpath escape hardening for from-zip (lexical confinement only); `/api/alerts/check` still processes the user's own alerts globally for that user.
+- [x] Full-page screenshot refresh: 35/35 admin + 36/37 user pages captured with compile/skeleton waits; images moved to tracked `docs/explainers/images/`; 78 references verified. `/posts/[id]` not captured (no local post).
+- [x] `/portfolio/new` hook-order crash fixed: regression test RED then `useEffect` GREEN; full Jest **158/158 (2231+4)**; quickbuild **204/204**.
+
+### Notification admin Zod/date filters + Spec50 DRAFTs (v3.64.13 draft; 2026-12-12)
+- [x] `GET/PATCH /api/admin/notifications` Zod validation; invalid `from`/`to`/`limit`/body → 400; admin auth + shapes preserved. SQLite + Prisma `from`/`to` filters applied; invalid dates ignored. TDD RED→GREEN, 3 new suites, targeted 11/11; full Jest 149/149 (2129+4;0 fail); tsc clean; lint 0 errors; quickbuild 198/198; diff check. No schema/package/env/prod.
+- [x] Authenticated local admin UI verified: 7 pages, 0 console errors/4xx/5xx, 0 overflow 375/1440, dark/light OK; one dev-only React canary `/` error, not on admin pages.
+- [x] Spec50 `.agents/specs/50-decision-engine-tuning.md` + `.agents/plans/50-decision-engine-tuning.md` DRAFT with PROPOSED defaults, OPEN QUESTIONS, human gates; no implementation.
+- [ ] Decision Engine implementation blocked on human approval of capability + spec + plan; schema/package/env/prod still need permission.
+- [ ] Notification SQLite legacy non-ISO `created_at` ISO-comparison caveat not repaired; no actual row data modified.
+
+### `spec-driven-development` skill + Spec 50 capability DRAFT (v3.64.12 draft; 2026-12-11)
+- [ ] **Requested rendering `[not implemented; scope pending]`:** config + tuning page `select`, `slider`, numeric `input`, `chart`; no params/bounds/eval/chart data/route/schema invented; requires approved capability + spec + plan.
+- [x] Check canonical + legacy + `.opencode` + `.claude` + Superpowers; add canonical `.agents/skills/spec-driven-development/SKILL.md`; no `.opencode/skills`; no duplicate. Register `.agents/AGENT-SKILL-MATRIX.md`. Verified `skill` **RED→GREEN** + discovery; `check-doc-sizes` + `git diff --check`. No app verification; no package/schema/env/prod.
+- [ ] **Spec50 Decision Engine Tuning + notification gaps:** `.agents/specs/50-decision-engine-tuning-capability.md` DRAFT created; needs clarification + human approval. User scope production Daily + Swing; Phase B read-only analytics + sensitivity → Phase C runtime manual tuning; verified existing `OutboundNotification`, notification gaps; no schema. `OPEN QUESTIONS` blocks.
+- [ ] `spec-driven-development` `.agents/specs/50-decision-engine-tuning.md`; human approval.
+- [ ] `writing-plans` `.agents/plans/50-decision-engine-tuning.md`; human approval.
+- [ ] **Blocked** `skill-host-compat`: `scripts/ci/validate-skill-host-compat.js` absent; no repo-native replacement; no package install.
+
+### Scheduler timezone rescheduling (v3.64.11 draft; 2026-12-11)
+- [x] `lib/services/worker/cron-daemon.ts` `syncCronJobs` `RegisteredTask.timezone`; re-register iff expression OR timezone changes; `task.destroy()` + re-schedule; default UTC; per-job `config.timezone`; system-managed non-UTC warning. Daily Recommendations `30 4 * * 1-5` UTC = `10:00 AM IST` Mon-Fri unchanged. No `catchUpMissedCronJobs`, `ensureDailyRecommendationRan`, `spawnDueCronJob`, worker, SQLite, API, telegram, schedule-value change. Regression `lib/__tests__/cron-daemon.test.ts` `re-registers when schedule timezone changes even when expression unchanged`.
+- [x] Verified scheduler **57 passed**; Jest **146/146 (2118 passed /4 skipped; 0 failed)**; `npx tsc --noEmit`; `npm run lint` **0 errors**; `npm run quickbuild` **198/198**; `git diff --check`. No schema/package/env/prod; no API/OpenAPI; no production change.
+- [ ] **Blocked:** production `outbound_notifications`, `cron_jobs`, `worker_tasks` query + schedule drift + triggering checks need read-only approval; approval expired undecided. Late catch-up can cause non-morning delivery; user selected only schedule correction. No production check; no production change.
+
 ### Prisma-8 `User` + production migration learnings + two verified repo fixes (v3.64.9 draft; 2026-12-10)
 - [x] Append `.agents/docs/prisma-8-prod-migration.md` §12 + §13; preserve existing; no source/schema/package/env/prod; no secrets/PII; no auto git.
 - [x] Update `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `HANDOFF.md`, `Lessons.md`, `.agents/session-todos.md`, `.agents/handoffs/active/latest.md`, `.agents/master-todo.md`, session `.agents/sessions/2026-12-10-a954e60c`.

@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { resilientAdminFetch } from "@/lib/admin/resilientFetch";
+import { ResilientPanel, StatusBadge } from "@/app/components/admin/worker-console/ResilientPanel";
+import type { BadgeKind, PanelState } from "@/app/components/admin/worker-console/ResilientPanel";
 
 interface CronJob {
   id: string;
@@ -41,6 +45,28 @@ interface DaemonStatus {
   lastHeartbeatAgeMs: number | null;
 }
 
+type DaemonState = "running" | "stale" | "stopped" | "unknown";
+
+// PROPOSED: mirrors the server's DAEMON_HEARTBEAT_WINDOW_MS (2 × 15 min heartbeat).
+// Kept as a literal because cron-daemon.ts is server-only and cannot be imported into a client component.
+const DAEMON_STALE_AFTER_MS = 30 * 60_000;
+
+const DAEMON_PRESENTATION: Record<DaemonState, { label: string; badge: BadgeKind }> = {
+  running: { label: "Scheduler running", badge: "running" },
+  stale: { label: "Scheduler stale", badge: "stale" },
+  stopped: { label: "Scheduler stopped", badge: "idle" },
+  unknown: { label: "Scheduler unknown", badge: "unknown" },
+};
+
+function deriveDaemonState(status: DaemonStatus | null, failed: boolean): DaemonState {
+  if (failed || status === null) return "unknown";
+  const age = status.lastHeartbeatAgeMs;
+  const fresh = age !== null && age <= DAEMON_STALE_AFTER_MS;
+  if (status.running && (age === null || fresh)) return "running";
+  if (status.lastHeartbeatAt !== null && !fresh) return "stale";
+  return status.running ? "running" : "stopped";
+}
+
 const CRON_PRESETS = [
   { label: "Every 5 minutes", value: "*/5 * * * *" },
   { label: "Every 15 minutes", value: "*/15 * * * *" },
@@ -55,12 +81,18 @@ const CRON_PRESETS = [
 
 export default function CronConfigPage() {
   const { data: session, status } = useSession();
+  const router = useRouter();
   const [cronJobs, setCronJobs] = useState<CronJob[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [cronPanel, setCronPanel] = useState<PanelState>("loading");
+  const [cronError, setCronError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editingJob, setEditingJob] = useState<CronJob | null>(null);
   const [saving, setSaving] = useState(false);
   const [daemonStatus, setDaemonStatus] = useState<DaemonStatus | null>(null);
+  const [daemonPanel, setDaemonPanel] = useState<PanelState>("loading");
+  const [daemonError, setDaemonError] = useState<string | null>(null);
+  const [authExpired, setAuthExpired] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -71,42 +103,51 @@ export default function CronConfigPage() {
     config: {},
   });
 
+  const fetchDaemonStatus = useCallback(async () => {
+    const res = await resilientAdminFetch<DaemonStatus>("/api/admin/cron/daemon");
+    if (res.status === "ok" && res.data) {
+      setDaemonStatus(res.data);
+      setDaemonError(null);
+      setDaemonPanel("ok");
+      return;
+    }
+    if (res.authExpired) setAuthExpired(true);
+    setDaemonError(res.authExpired ? "Session expired (401)" : res.error ?? "Could not load daemon status");
+    setDaemonPanel("error");
+  }, []);
+
+  const fetchCronJobs = useCallback(async (silent = false) => {
+    if (!silent) setCronPanel("loading");
+    const res = await resilientAdminFetch<CronJob[]>("/api/admin/cron");
+    if (res.status === "ok") {
+      setCronJobs(Array.isArray(res.data) ? res.data : []);
+      setCronError(null);
+      setCronPanel("ok");
+      return;
+    }
+    if (res.authExpired) setAuthExpired(true);
+    setCronError(res.authExpired ? "Session expired (401)" : res.error ?? "Could not load cron jobs");
+    setCronPanel("error");
+  }, []);
+
   useEffect(() => {
     if (status === "authenticated") {
       fetchCronJobs();
       fetchDaemonStatus();
     }
-  }, [status]);
+  }, [status, fetchCronJobs, fetchDaemonStatus]);
 
-  const fetchDaemonStatus = async () => {
-    try {
-      const res = await fetch("/api/admin/cron/daemon");
-      if (res.ok) {
-        setDaemonStatus(await res.json());
-      }
-    } catch (error) {
-      console.error("Failed to fetch daemon status:", error);
+  // Spec 51 Q7: an expired admin session sends the user back to sign-in.
+  useEffect(() => {
+    if (authExpired) {
+      router.push("/auth/signin?expired=1");
     }
-  };
-
-  const fetchCronJobs = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch("/api/admin/cron");
-      if (res.ok) {
-        const data = await res.json();
-        setCronJobs(data);
-      }
-    } catch (error) {
-      console.error("Failed to fetch cron jobs:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [authExpired, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setNotice(null);
 
     try {
       const url = editingJob ? `/api/admin/cron?id=${editingJob.id}` : "/api/admin/cron";
@@ -119,12 +160,16 @@ export default function CronConfigPage() {
       });
 
       if (res.ok) {
-        fetchCronJobs();
+        fetchCronJobs(true);
         setShowModal(false);
         resetForm();
+      } else if (res.status === 401) {
+        setAuthExpired(true);
+      } else {
+        setNotice(`Could not save cron job (HTTP ${res.status})`);
       }
-    } catch (error) {
-      console.error("Failed to save cron job:", error);
+    } catch {
+      setNotice("Network error while saving cron job");
     } finally {
       setSaving(false);
     }
@@ -132,30 +177,45 @@ export default function CronConfigPage() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this cron job?")) return;
+    setNotice(null);
 
     try {
-      await fetch(`/api/admin/cron?id=${id}`, { method: "DELETE" });
-      fetchCronJobs();
-    } catch (error) {
-      console.error("Failed to delete cron job:", error);
+      const res = await fetch(`/api/admin/cron?id=${id}`, { method: "DELETE" });
+      if (res.ok) {
+        fetchCronJobs(true);
+      } else if (res.status === 401) {
+        setAuthExpired(true);
+      } else {
+        setNotice(`Could not delete cron job (HTTP ${res.status})`);
+      }
+    } catch {
+      setNotice("Network error while deleting cron job");
     }
   };
 
   const handleToggle = async (job: CronJob) => {
+    setNotice(null);
     try {
-      await fetch(`/api/admin/cron?id=${job.id}`, {
+      const res = await fetch(`/api/admin/cron?id=${job.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !job.isActive }),
       });
-      fetchCronJobs();
-    } catch (error) {
-      console.error("Failed to toggle cron job:", error);
+      if (res.ok) {
+        fetchCronJobs(true);
+      } else if (res.status === 401) {
+        setAuthExpired(true);
+      } else {
+        setNotice(`Could not update cron job (HTTP ${res.status})`);
+      }
+    } catch {
+      setNotice("Network error while updating cron job");
     }
   };
 
   const handleRunNow = async (job: CronJob) => {
     if (!confirm(`Run "${job.name}" now?`)) return;
+    setNotice(null);
 
     try {
       const res = await fetch("/api/admin/workers/trigger", {
@@ -165,13 +225,15 @@ export default function CronConfigPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        fetchCronJobs();
+        fetchCronJobs(true);
         alert(`Task created: ${data.task.name}\nView it in Tasks → Cron tab`);
+      } else if (res.status === 401) {
+        setAuthExpired(true);
       } else {
         alert("Failed to trigger cron job");
       }
-    } catch (error) {
-      console.error("Failed to run cron job:", error);
+    } catch {
+      setNotice("Network error while triggering cron job");
     }
   };
 
@@ -214,7 +276,10 @@ export default function CronConfigPage() {
     if (status !== "authenticated") return;
     const t = setInterval(fetchDaemonStatus, 60_000);
     return () => clearInterval(t);
-  }, [status]);
+  }, [status, fetchDaemonStatus]);
+
+  const daemonState = deriveDaemonState(daemonStatus, daemonPanel === "error");
+  const daemonPresentation = DAEMON_PRESENTATION[daemonState];
 
   if (status === "loading") {
     return (
@@ -246,31 +311,12 @@ export default function CronConfigPage() {
           <Link href="/admin/utils/workers" className="px-3 py-1.5 text-xs font-bold text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors">⚙️ Workers</Link>
         </div>
 
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex justify-between items-center mb-6">
           <div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Cron Configurations</h1>
             <p className="text-gray-600 dark:text-gray-400 mt-1">
               Manage scheduled tasks and automated jobs
             </p>
-            {/* v3.11.0: daemon liveness chip — the in-process node-cron scheduler */}
-            <div className="flex items-center gap-2 mt-3">
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full ${daemonStatus?.running ? "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300"}`}>
-                <span className={`w-2 h-2 rounded-full ${daemonStatus?.running ? "bg-green-500 animate-pulse" : "bg-red-500"}`}></span>
-                Scheduler {daemonStatus === null ? "…" : daemonStatus.running ? "Live" : "Stopped"}
-              </span>
-              {daemonStatus?.running && (
-                <span className="text-xs text-gray-500 dark:text-gray-400">
-                  {daemonStatus.registeredJobs} job(s) · {daemonStatus.daemonId}
-                  {daemonStatus.lastHeartbeatAgeMs !== null &&
-                    ` · heartbeat ${Math.round(daemonStatus.lastHeartbeatAgeMs / 1000)}s ago`}
-                </span>
-              )}
-              {daemonStatus !== null && !daemonStatus.running && (
-                <span className="text-xs text-gray-500 dark:text-gray-400">
-                  Runs in-process — see Workers page to start it
-                </span>
-              )}
-            </div>
           </div>
           <button
             onClick={() => { resetForm(); setShowModal(true); }}
@@ -280,42 +326,99 @@ export default function CronConfigPage() {
           </button>
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
-            <div className="text-2xl font-bold text-gray-900 dark:text-white">{cronJobs.length}</div>
-            <div className="text-sm text-gray-500">Total Jobs</div>
+        {authExpired && (
+          <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+            Login expired. Redirecting to sign in…
           </div>
-          <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
-            <div className="text-2xl font-bold text-green-600">{cronJobs.filter((j) => j.isActive).length}</div>
-            <div className="text-sm text-gray-500">Active</div>
+        )}
+
+        {notice && (
+          <div role="alert" className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200">
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} className="font-semibold">
+              Dismiss
+            </button>
           </div>
-          <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
-            <div className="text-2xl font-bold text-blue-600">
-              {cronJobs.reduce((sum, j) => sum + j.runCount, 0)}
+        )}
+
+        {/* Daemon panel: independent from the cron job list below. */}
+        <div className="mb-6">
+          <ResilientPanel
+            title="Cron daemon"
+            state={daemonPanel}
+            error={daemonError}
+            onRetry={fetchDaemonStatus}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge kind={daemonPresentation.badge} />
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                {daemonPresentation.label}
+              </span>
+              {daemonState === "running" && daemonStatus && (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {daemonStatus.registeredJobs} job(s) · {daemonStatus.daemonId}
+                  {daemonStatus.lastHeartbeatAgeMs !== null &&
+                    ` · heartbeat ${Math.round(daemonStatus.lastHeartbeatAgeMs / 1000)}s ago`}
+                </span>
+              )}
+              {daemonState === "stale" && daemonStatus && (
+                <span className="text-xs text-amber-700 dark:text-amber-400">
+                  last heartbeat{" "}
+                  {daemonStatus.lastHeartbeatAgeMs !== null
+                    ? `${Math.round(daemonStatus.lastHeartbeatAgeMs / 1000)}s ago`
+                    : "unknown"}{" "}
+                  · <Link href="/admin/utils/workers" className="underline">check Workers</Link>
+                </span>
+              )}
+              {daemonState === "stopped" && (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  Runs in-process — <Link href="/admin/utils/workers" className="underline">see Workers page to start it</Link>
+                </span>
+              )}
+              {daemonState === "unknown" && (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  Status unavailable{daemonStatus ? " (showing last known)" : ""}
+                </span>
+              )}
             </div>
-            <div className="text-sm text-gray-500">Total Runs</div>
-          </div>
-          <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
-            <div className="text-2xl font-bold text-red-600">
-              {cronJobs.reduce((sum, j) => sum + j.failureCount, 0)}
-            </div>
-            <div className="text-sm text-gray-500">Failures</div>
-          </div>
+          </ResilientPanel>
         </div>
 
-        {/* Cron Jobs List */}
-        {loading ? (
-          <div className="space-y-4">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-white dark:bg-slate-900 rounded-lg p-6 animate-pulse">
-                <div className="h-4 bg-gray-200 dark:bg-slate-800 rounded w-1/3 mb-4"></div>
-                <div className="h-3 bg-gray-200 dark:bg-slate-800 rounded w-1/2"></div>
+        {/* Cron jobs panel: independent from the daemon panel above. */}
+        <ResilientPanel
+          title="Cron jobs"
+          state={cronPanel}
+          error={cronError}
+          onRetry={() => fetchCronJobs()}
+        >
+          {/* Stats Cards */}
+          {(cronPanel === "ok" || cronJobs.length > 0) && (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+              <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
+                <div className="text-2xl font-bold text-gray-900 dark:text-white">{cronJobs.length}</div>
+                <div className="text-sm text-gray-500">Total Jobs</div>
               </div>
-            ))}
-          </div>
-        ) : cronJobs.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900 rounded-lg p-12 text-center">
+              <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
+                <div className="text-2xl font-bold text-green-600">{cronJobs.filter((j) => j.isActive).length}</div>
+                <div className="text-sm text-gray-500">Active</div>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
+                <div className="text-2xl font-bold text-blue-600">
+                  {cronJobs.reduce((sum, j) => sum + j.runCount, 0)}
+                </div>
+                <div className="text-sm text-gray-500">Total Runs</div>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
+                <div className="text-2xl font-bold text-red-600">
+                  {cronJobs.reduce((sum, j) => sum + j.failureCount, 0)}
+                </div>
+                <div className="text-sm text-gray-500">Failures</div>
+              </div>
+            </div>
+          )}
+
+          {cronPanel === "ok" && cronJobs.length === 0 ? (
+            <div className="p-12 text-center">
             <svg className="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
@@ -327,8 +430,8 @@ export default function CronConfigPage() {
               Create First Cron Job
             </button>
           </div>
-        ) : (
-          <div className="space-y-4">
+          ) : cronJobs.length > 0 ? (
+            <div className="space-y-4">
             {cronJobs.map((job) => (
               <div
                 key={job.id}
@@ -400,7 +503,8 @@ export default function CronConfigPage() {
               </div>
             ))}
           </div>
-        )}
+          ) : null}
+        </ResilientPanel>
 
         {/* Modal */}
         {showModal && (

@@ -340,11 +340,17 @@ export async function getOutboundNotificationById(
   }
 }
 
+function validDateFilter(v: string | undefined): string | undefined {
+  return v && !Number.isNaN(Date.parse(v)) ? v : undefined;
+}
+
 export async function getOutboundNotifications(
   filters: OutboundNotificationQuery = {},
 ): Promise<Record<string, unknown>[]> {
   const limit = Math.min(500, Math.max(1, Number(filters.limit ?? 100)));
   const offset = Math.max(0, Number(filters.offset ?? 0));
+  const from = validDateFilter(filters.from);
+  const to = validDateFilter(filters.to);
   try {
     const sqlite = getSqliteFallback();
     if (sqlite) {
@@ -357,6 +363,8 @@ export async function getOutboundNotifications(
         recipientId: filters.recipientId,
         source: filters.source,
         q: filters.q ?? filters.search,
+        from,
+        to,
         limit,
         offset,
       } as any) as unknown as Record<string, unknown>[];
@@ -374,8 +382,8 @@ export async function getOutboundNotifications(
     if (filters.chatId) query = query.where((r) => r.chatId.like(`%${filters.chatId}%`));
     if (filters.batchId) query = query.where({ batchId: filters.batchId });
     if (filters.recipientId) query = query.where({ recipientId: filters.recipientId });
-    if (filters.from) query = query.where((r) => r.createdAt.gte(new Date(filters.from!)));
-    if (filters.to) query = query.where((r) => r.createdAt.lte(new Date(filters.to!)));
+    if (from) query = query.where((r) => r.createdAt.gte(new Date(from)));
+    if (to) query = query.where((r) => r.createdAt.lte(new Date(to)));
     const search = filters.search ?? filters.q;
     if (search) {
       const pattern = `%${search}%`;

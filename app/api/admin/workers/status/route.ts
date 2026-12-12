@@ -9,6 +9,12 @@ import { z } from "zod";
 
 export const runtime = "nodejs";
 
+// Spec 51 Q5 (baseline): trust the SQLite control mirror only while fresh.
+// PROPOSED max age; isControlMirrorFresh exposes a boolean, so age is unknown.
+const CONTROL_TTL_MS = 5 * 60_000;
+const PRISMA_HEADERS = { "X-Data-Source": "prisma" } as const;
+const MIRROR_HEADERS = { "X-Data-Source": "mirror", "X-Data-Age-Ms": "0" } as const;
+
 // Worker heartbeat validation
 const heartbeatSchema = z.object({
   workerId: z.string(),
@@ -105,17 +111,20 @@ export async function GET(req: Request) {
         .orderBy((w) => w.lastHeartbeat.desc())
         .limit(take)
         .all();
-      return NextResponse.json(filterWorkers(workers, includeOffline));
+      return NextResponse.json(filterWorkers(workers, includeOffline), { headers: PRISMA_HEADERS });
     } catch (error) {
       if (!isDbUnavailableError(error)) throw error;
 
-      // Plan-limit hold / DB outage — serve the SQLite worker_status mirror.
+      // Plan-limit hold / DB outage — serve the SQLite worker_status mirror,
+      // but only while it is fresh (Spec 51 Q5 baseline). No mirror at all keeps
+      // the legacy empty-array response (BUGS 17); a stale/empty one is not
+      // presented as truth.
       const sqlite = getSqliteFallback();
-      const mirrored = sqlite?.isReady()
-        ? sqlite.getWorkerStatuses().map(mapMirrorWorkerStatus)
-        : [];
-      logger.warn({ msg: "Workers status: DB unavailable — serving SQLite mirror", count: mirrored.length });
-      return NextResponse.json(filterWorkers(mirrored, includeOffline));
+      if (!sqlite) return NextResponse.json([]);
+      if (!sqlite.isReady() || !sqlite.isControlMirrorFresh("worker_status", CONTROL_TTL_MS)) throw error;
+      const mirrored = sqlite.getWorkerStatuses().map(mapMirrorWorkerStatus);
+      logger.warn({ msg: "Workers status: DB unavailable — serving SQLite mirror", source: "mirror", ageMs: 0 });
+      return NextResponse.json(filterWorkers(mirrored, includeOffline), { headers: MIRROR_HEADERS });
     }
   } catch (error) {
     logger.error({ msg: "Failed to fetch workers", error });

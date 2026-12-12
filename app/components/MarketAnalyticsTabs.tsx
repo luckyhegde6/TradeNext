@@ -525,8 +525,14 @@ function FinancialResultsComparison() {
 
     try {
       const response = await fetch(`/api/admin/nse/results-comparison?symbol=${encodeURIComponent(searchSymbol)}`);
+
+      if (response.status === 401 || response.status === 403) {
+        setError("Admin access required to view financial results.");
+        return;
+      }
+
       const data = await response.json();
-      
+
       if (data.error) {
         setError(data.error);
       } else {
