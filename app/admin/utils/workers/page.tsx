@@ -3,6 +3,15 @@
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import logger from "@/lib/logger";
+import { resilientAdminFetch, type ResilientResult } from "@/lib/admin/resilientFetch";
+import {
+  ResilientPanel,
+  StatusBadge,
+  type PanelState,
+  type BadgeKind,
+} from "@/app/components/admin/worker-console/ResilientPanel";
 
 interface WorkerTask {
   id: string;
@@ -72,8 +81,74 @@ const PROBE_BADGE: Record<AccelerateProbe["state"], string> = {
   unknown: "bg-gray-100 text-gray-600",
 };
 
+// Spec 51 §4C/§8: live engine state returned by GET /api/admin/workers/engine.
+interface CronDaemonState {
+  running: boolean;
+  registeredJobs: number;
+  daemonId: string;
+  lastHeartbeatAt: string | null;
+}
+
+interface EngineState {
+  isRunning: boolean;
+  cronDaemon: CronDaemonState | null;
+  workerId?: number;
+}
+
+interface LogFile {
+  taskId: string;
+  path: string;
+  size: number;
+  created: string;
+}
+
+interface PanelMeta {
+  state: PanelState;
+  error: string | null;
+  authExpired: boolean;
+  lastOkAt: number | null;
+}
+
+const PANEL_LOADING: PanelMeta = { state: "loading", error: null, authExpired: false, lastOkAt: null };
+const HEARTBEAT_FRESH_MS = 10 * 60_000;
+
+function logClientError(message: string, error: unknown): void {
+  logger.error({ msg: message, error: error instanceof Error ? error.message : String(error) });
+}
+
+function panelFromResult<T>(res: ResilientResult<T>, prev: PanelMeta): PanelMeta {
+  if (res.status === "ok") {
+    return { state: "ok", error: null, authExpired: false, lastOkAt: Date.now() };
+  }
+  return {
+    // Keep last-known data visible: error with prior data degrades to "stale".
+    state: res.status === "unavailable" ? "unavailable" : prev.lastOkAt ? "stale" : "error",
+    error: res.error ?? "Request failed",
+    authExpired: res.authExpired ?? false,
+    lastOkAt: prev.lastOkAt,
+  };
+}
+
+function freshnessOf(meta: PanelMeta): number | null {
+  return meta.lastOkAt ? Date.now() - meta.lastOkAt : null;
+}
+
+// PROPOSED mapping (Spec 51 §8 OPEN QUESTION): neutral tones for idle/standby/not-started.
+function engineBadge(engine: EngineState | null, explicitlyStopped: boolean): BadgeKind {
+  if (!engine) return "unknown";
+  if (engine.isRunning) return "running";
+  const daemon = engine.cronDaemon;
+  if (daemon?.running) return "standby";
+  if (daemon?.lastHeartbeatAt) {
+    const age = Date.now() - new Date(daemon.lastHeartbeatAt).getTime();
+    if (Number.isFinite(age) && age >= 0 && age < HEARTBEAT_FRESH_MS) return "standby";
+  }
+  return explicitlyStopped ? "idle" : "not-started";
+}
+
 export default function WorkersPage() {
   const { data: session, status } = useSession();
+  const router = useRouter();
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
   const [now] = useState(() => Date.now());
   const [workers, setWorkers] = useState<WorkerStatus[]>([]);
@@ -84,7 +159,6 @@ export default function WorkersPage() {
   // them out of the Active Workers grid.
   const leaderWorkers = workers.filter((w) => w.workerId.startsWith("leader-"));
   const activeWorkers = workers.filter((w) => !w.workerId.startsWith("leader-"));
-  const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<"all" | "pending" | "running" | "completed" | "failed">("all");
@@ -92,9 +166,8 @@ export default function WorkersPage() {
   const [activeTab, setActiveTab] = useState<"tasks" | "workers" | "logs">("tasks");
 
   // Logs state
-  const [logFiles, setLogFiles] = useState<{ taskId: string; path: string; size: number; created: Date }[]>([]);
+  const [logFiles, setLogFiles] = useState<LogFile[]>([]);
   const [selectedLog, setSelectedLog] = useState<{ taskId: string; content: string } | null>(null);
-  const [loadingLogs, setLoadingLogs] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -104,28 +177,135 @@ export default function WorkersPage() {
     payload: {},
   });
 
-  const [engineStatus, setEngineStatus] = useState({ isRunning: false, loading: false });
+  const [engineState, setEngineState] = useState<EngineState | null>(null);
+  const [engineExplicitStop, setEngineExplicitStop] = useState(false);
+  const [engineConfirm, setEngineConfirm] = useState<"start" | "stop" | null>(null);
+  const [enginePending, setEnginePending] = useState(false);
+  const [engineMessage, setEngineMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pollPaused, setPollPaused] = useState(false);
   const pollFailureRef = useRef(0);
+  const aliveRef = useRef(true);
+
+  // Spec 51: per-panel state so one failed source never blanks the others.
+  const [tasksPanel, setTasksPanel] = useState<PanelMeta>(PANEL_LOADING);
+  const [workersPanel, setWorkersPanel] = useState<PanelMeta>(PANEL_LOADING);
+  const [enginePanel, setEnginePanel] = useState<PanelMeta>(PANEL_LOADING);
+  const [logsPanel, setLogsPanel] = useState<PanelMeta>(PANEL_LOADING);
+  const [probePanel, setProbePanel] = useState<PanelMeta>(PANEL_LOADING);
 
   // v3.49.0 (Spec 28) — Accelerate connectivity probe (the reaper's skip gate).
   const [probe, setProbe] = useState<AccelerateProbe | null>(null);
   const [probeLoading, setProbeLoading] = useState(false);
 
+  const loadTasks = async (): Promise<boolean> => {
+    const statusParam = filter === "all" ? "" : filter;
+    const categoryParam = categoryFilter === "all" ? "" : categoryFilter;
+    const res = await resilientAdminFetch<{ tasks?: WorkerTask[] } | WorkerTask[]>(
+      `/api/admin/workers?status=${statusParam}&taskCategory=${categoryParam}&limit=50`,
+    );
+    if (aliveRef.current) {
+      if (res.status === "ok" && res.data) {
+        setTasks(Array.isArray(res.data) ? res.data : res.data.tasks ?? []);
+      }
+      setTasksPanel((prev) => panelFromResult(res, prev));
+    }
+    return res.status === "ok";
+  };
+
+  const loadWorkers = async (): Promise<boolean> => {
+    const res = await resilientAdminFetch<WorkerStatus[]>("/api/admin/workers/status");
+    if (aliveRef.current) {
+      if (res.status === "ok" && Array.isArray(res.data)) setWorkers(res.data);
+      setWorkersPanel((prev) => panelFromResult(res, prev));
+    }
+    return res.status === "ok";
+  };
+
+  const loadEngine = async (): Promise<boolean> => {
+    const res = await resilientAdminFetch<EngineState>("/api/admin/workers/engine");
+    if (aliveRef.current) {
+      if (res.status === "ok" && res.data) setEngineState(res.data);
+      setEnginePanel((prev) => panelFromResult(res, prev));
+    }
+    return res.status === "ok";
+  };
+
+  const loadLogs = async (): Promise<boolean> => {
+    setLogsPanel((prev) => ({ ...prev, state: "loading" }));
+    const res = await resilientAdminFetch<{ files?: LogFile[] }>("/api/admin/workers/logs");
+    if (aliveRef.current) {
+      if (res.status === "ok" && res.data) setLogFiles(res.data.files ?? []);
+      setLogsPanel((prev) => panelFromResult(res, prev));
+    }
+    return res.status === "ok";
+  };
+
+  const refreshCore = async (): Promise<void> => {
+    await Promise.all([loadTasks(), loadWorkers(), loadEngine()]);
+  };
+
+  // v3.49.0 (Spec 28): probe Accelerate reachability. `force` bypasses the
+  // server TTL cache ("Test now"). The probe route never 5xxes on an
+  // unreachable proxy — it returns `state:"unreachable"` — so failures here
+  // are network-level page errors only.
+  const loadProbe = async (force = false): Promise<void> => {
+    if (force) setProbeLoading(true);
+    const res = await resilientAdminFetch<{ probe?: AccelerateProbe | null }>(
+      `/api/admin/accelerate/probe${force ? "?force=1" : ""}`,
+    );
+    if (aliveRef.current) {
+      if (res.status === "ok" && res.data) setProbe(res.data.probe ?? null);
+      setProbePanel((prev) => panelFromResult(res, prev));
+    }
+    setProbeLoading(false);
+  };
+
+  const requestEngineToggle = () => {
+    setEngineConfirm(engineState?.isRunning ? "stop" : "start");
+  };
+
+  const performEngineToggle = async (action: "start" | "stop"): Promise<void> => {
+    setEnginePending(true);
+    setEngineMessage(null);
+    const res = await resilientAdminFetch<{ success?: boolean; message?: string }>(
+      "/api/admin/workers/engine",
+      { method: "POST", body: { action } },
+    );
+    if (res.status === "ok") {
+      setEngineMessage({
+        tone: "ok",
+        text: res.data?.message ?? `Services ${action === "start" ? "started" : "stopped"}`,
+      });
+      setEngineExplicitStop(action === "stop");
+      setEngineConfirm(null);
+      await loadEngine();
+    } else {
+      setEngineMessage({ tone: "error", text: res.error ?? "Engine control failed" });
+      setEnginePanel((prev) => ({
+        ...prev,
+        state: res.authExpired ? "unavailable" : "error",
+        error: res.error ?? "Engine control failed",
+        authExpired: res.authExpired ?? false,
+      }));
+    }
+    setEnginePending(false);
+  };
+
   useEffect(() => {
     if (status !== "authenticated") return;
+    aliveRef.current = true;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
 
     // Self-scheduling poll with backoff: 10s when healthy, then 20s → 40s → 60s
-    // (cap) while requests keep failing. Prevents the ~2s 500-loop / console-error
-    // storm seen when the admin APIs were Prisma-only under the P6003 hold (BUGS 17).
+    // (cap) while requests keep failing. Sources load independently; the backoff
+    // only reacts to whether any core source is reachable.
     const tick = async () => {
-      const ok = await fetchData();
-      if (activeTab === "logs") await fetchLogs();
+      const results = await Promise.all([loadTasks(), loadWorkers(), loadEngine()]);
+      if (activeTab === "logs") await loadLogs();
       if (cancelled) return;
 
-      pollFailureRef.current = ok ? 0 : pollFailureRef.current + 1;
+      pollFailureRef.current = results.some(Boolean) ? 0 : pollFailureRef.current + 1;
       const failures = pollFailureRef.current;
       setPollPaused(failures >= 3);
       const delay =
@@ -133,81 +313,16 @@ export default function WorkersPage() {
       timer = setTimeout(tick, delay);
     };
 
-    checkEngineStatus();
     void loadProbe();
     void tick();
 
     return () => {
       cancelled = true;
+      aliveRef.current = false;
       clearTimeout(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, filter, activeTab]);
-
-  const checkEngineStatus = async () => {
-    try {
-      const res = await fetch("/api/admin/workers/engine");
-      if (res.ok) {
-        const data = await res.json();
-        setEngineStatus(prev => ({ ...prev, isRunning: data.isRunning }));
-      }
-    } catch (error) {
-      console.error("Failed to check engine status:", error);
-    }
-  };
-
-  // v3.49.0 (Spec 28): probe Accelerate reachability. `force` bypasses the
-  // server TTL cache ("Test now"). The probe route never 5xxes on an
-  // unreachable proxy — it returns `state:"unreachable"` — so failures here
-  // are network-level page errors only.
-  const loadProbe = async (force = false) => {
-    try {
-      if (force) setProbeLoading(true);
-      const res = await fetch(`/api/admin/accelerate/probe${force ? "?force=1" : ""}`);
-      if (res.ok) {
-        const data = await res.json();
-        setProbe(data.probe ?? null);
-      }
-    } catch (error) {
-      console.error("Failed to load Accelerate probe:", error);
-    } finally {
-      setProbeLoading(false);
-    }
-  };
-
-  const handleToggleEngine = async () => {
-    setEngineStatus(prev => ({ ...prev, loading: true }));
-    try {
-      const action = engineStatus.isRunning ? "stop" : "start";
-      const res = await fetch("/api/admin/workers/engine", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-
-      if (res.ok) {
-        setEngineStatus(prev => ({ ...prev, isRunning: !prev.isRunning }));
-      }
-    } catch (error) {
-      console.error("Failed to toggle engine:", error);
-    } finally {
-      setEngineStatus(prev => ({ ...prev, loading: false }));
-    }
-  };
-
-  const fetchLogs = async () => {
-    try {
-      setLoadingLogs(true);
-      const res = await fetch("/api/admin/workers/logs");
-      if (res.ok) {
-        const data = await res.json();
-        setLogFiles(data.files || []);
-      }
-    } catch (error) {
-      console.error("Failed to fetch logs:", error);
-    } finally {
-      setLoadingLogs(false);
-    }
-  };
 
   const fetchLogContent = async (taskId: string) => {
     try {
@@ -217,7 +332,7 @@ export default function WorkersPage() {
         setSelectedLog({ taskId, content: data.content });
       }
     } catch (error) {
-      console.error("Failed to fetch log content:", error);
+      logClientError("Failed to fetch log content:", error);
     }
   };
 
@@ -225,41 +340,12 @@ export default function WorkersPage() {
     if (!confirm("Are you sure you want to delete this log?")) return;
     try {
       await fetch(`/api/admin/workers/logs?taskId=${taskId}`, { method: "DELETE" });
-      fetchLogs();
+      void loadLogs();
       if (selectedLog?.taskId === taskId) {
         setSelectedLog(null);
       }
     } catch (error) {
-      console.error("Failed to delete log:", error);
-    }
-  };
-
-  const fetchData = async (): Promise<boolean> => {
-    try {
-      const statusParam = filter === "all" ? "" : filter;
-      const categoryParam = categoryFilter === "all" ? "" : categoryFilter;
-      const [tasksRes, workersRes] = await Promise.all([
-        fetch(`/api/admin/workers?status=${statusParam}&taskCategory=${categoryParam}&limit=50`),
-        fetch("/api/admin/workers/status"),
-      ]);
-
-      if (tasksRes.ok) {
-        const tasksData = await tasksRes.json();
-        setTasks(tasksData.tasks || tasksData);
-      }
-
-      if (workersRes.ok) {
-        const workersData = await workersRes.json();
-        setWorkers(workersData);
-      }
-
-      // "Reachable" if either endpoint answered — used only to drive poll backoff.
-      return tasksRes.ok || workersRes.ok;
-    } catch (error) {
-      console.error("Failed to fetch data:", error);
-      return false;
-    } finally {
-      setLoading(false);
+      logClientError("Failed to delete log:", error);
     }
   };
 
@@ -275,7 +361,7 @@ export default function WorkersPage() {
       });
 
       if (res.ok) {
-        fetchData();
+        void refreshCore();
         setShowModal(false);
         setFormData({
           name: "",
@@ -286,7 +372,7 @@ export default function WorkersPage() {
         });
       }
     } catch (error) {
-      console.error("Failed to create task:", error);
+      logClientError("Failed to create task:", error);
     } finally {
       setSaving(false);
     }
@@ -301,9 +387,9 @@ export default function WorkersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete", taskId: id }),
       });
-      fetchData();
+      void refreshCore();
     } catch (error) {
-      console.error("Failed to delete task:", error);
+      logClientError("Failed to delete task:", error);
     }
   };
 
@@ -316,9 +402,9 @@ export default function WorkersPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "cancel", taskId: id }),
       });
-      fetchData();
+      void refreshCore();
     } catch (error) {
-      console.error("Failed to cancel task:", error);
+      logClientError("Failed to cancel task:", error);
     }
   };
 
@@ -343,9 +429,9 @@ export default function WorkersPage() {
         const data = await res.json();
         alert(`Failed to run task: ${data.error}`);
       }
-      fetchData();
+      void refreshCore();
     } catch (error) {
-      console.error("Failed to run task:", error);
+      logClientError("Failed to run task:", error);
       alert("Failed to run task");
     }
   };
@@ -371,9 +457,9 @@ export default function WorkersPage() {
         const data = await res.json();
         alert(`Failed to retry task: ${data.error}`);
       }
-      fetchData();
+      void refreshCore();
     } catch (error) {
-      console.error("Failed to retry task:", error);
+      logClientError("Failed to retry task:", error);
       alert("Failed to retry task");
     }
   };
@@ -392,6 +478,20 @@ export default function WorkersPage() {
         return <span className="text-gray-500">-</span>;
     }
   };
+
+  // Spec 51 Q7: an expired admin session sends the user back to sign-in.
+  const authExpired =
+    tasksPanel.authExpired ||
+    workersPanel.authExpired ||
+    enginePanel.authExpired ||
+    logsPanel.authExpired ||
+    probePanel.authExpired;
+
+  useEffect(() => {
+    if (authExpired) {
+      router.push("/auth/signin?expired=1");
+    }
+  }, [authExpired, router]);
 
   if (status === "loading") {
     return (
@@ -412,6 +512,8 @@ export default function WorkersPage() {
     );
   }
 
+  const engineBadgeKind = engineBadge(engineState, engineExplicitStop);
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -422,6 +524,12 @@ export default function WorkersPage() {
           <Link href="/admin/utils/tasks" className="px-3 py-1.5 text-xs font-bold text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors">📋 Tasks</Link>
           <span className="px-3 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-lg">⚙️ Workers</span>
         </div>
+
+        {authExpired && (
+          <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+            Login expired. Redirecting to sign in…
+          </div>
+        )}
 
         {pollPaused && (
           <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -438,26 +546,80 @@ export default function WorkersPage() {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={handleToggleEngine}
-              disabled={engineStatus.loading}
-              className={`px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-all shadow-sm ${engineStatus.isRunning
-                ? "bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
-                : "bg-green-50 text-green-600 border border-green-200 hover:bg-green-100"
-                }`}
-            >
-              {engineStatus.loading ? (
-                <span className="animate-spin text-sm px-4">⟳</span>
-              ) : (
-                <span>{engineStatus.isRunning ? "🛑 Stop Services" : "▶ Start Services"}</span>
-              )}
-            </button>
-            <button
               onClick={() => setShowModal(true)}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium shadow-sm transition-all active:scale-95"
             >
               Add Task
             </button>
           </div>
+        </div>
+
+        <div className="mb-6">
+          <ResilientPanel
+            title="Engine"
+            state={enginePanel.state}
+            error={enginePanel.error}
+            freshnessMs={freshnessOf(enginePanel)}
+            onRetry={() => void loadEngine()}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <StatusBadge kind={engineBadgeKind} />
+              {engineState?.cronDaemon ? (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  cron daemon {engineState.cronDaemon.running ? "running" : "stopped"} ·{" "}
+                  {engineState.cronDaemon.registeredJobs} jobs
+                </span>
+              ) : (
+                <span className="text-xs text-gray-500 dark:text-gray-400">cron daemon unknown</span>
+              )}
+
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {engineConfirm ? (
+                  <>
+                    <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                      Confirm {engineConfirm} services?
+                    </span>
+                    <button
+                      onClick={() => void performEngineToggle(engineConfirm)}
+                      disabled={enginePending}
+                      className="px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {enginePending ? "⟳ Working…" : "Confirm"}
+                    </button>
+                    <button
+                      onClick={() => setEngineConfirm(null)}
+                      disabled={enginePending}
+                      className="px-3 py-1.5 text-xs font-bold rounded-lg border border-gray-300 dark:border-slate-700 text-gray-600 dark:text-slate-300 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={requestEngineToggle}
+                    disabled={enginePending || enginePanel.state === "loading"}
+                    className={`px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition-all shadow-sm disabled:opacity-50 ${engineState?.isRunning
+                      ? "bg-red-50 text-red-600 border border-red-200 hover:bg-red-100"
+                      : "bg-green-50 text-green-600 border border-green-200 hover:bg-green-100"
+                      }`}
+                  >
+                    {enginePending ? (
+                      <span className="animate-spin text-sm px-4">⟳</span>
+                    ) : (
+                      <span>{engineState?.isRunning ? "🛑 Stop Services" : "▶ Start Services"}</span>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+            {engineMessage && (
+              <p
+                className={`mt-2 text-xs font-medium ${engineMessage.tone === "ok" ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+              >
+                {engineMessage.text}
+              </p>
+            )}
+          </ResilientPanel>
         </div>
 
         {/* Tabs */}
@@ -481,7 +643,7 @@ export default function WorkersPage() {
             Workers
           </button>
           <button
-            onClick={() => { setActiveTab("logs"); fetchLogs(); }}
+            onClick={() => { setActiveTab("logs"); void loadLogs(); }}
             className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "logs"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-gray-500 hover:text-gray-700"
@@ -493,14 +655,14 @@ export default function WorkersPage() {
 
         {/* Logs Tab Content */}
         {activeTab === "logs" && (
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 p-6">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Worker Logs</h2>
-
-            {loadingLogs ? (
-              <div className="flex justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              </div>
-            ) : logFiles.length === 0 ? (
+          <ResilientPanel
+            title="Worker Logs"
+            state={logsPanel.state}
+            error={logsPanel.error}
+            freshnessMs={freshnessOf(logsPanel)}
+            onRetry={() => void loadLogs()}
+          >
+            {logFiles.length === 0 ? (
               <p className="text-gray-500 dark:text-gray-400">No log files found</p>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -571,13 +733,19 @@ export default function WorkersPage() {
                 </div>
               </div>
             )}
-          </div>
+          </ResilientPanel>
         )}
 
         {/* Worker Nodes - Show for tasks and workers tabs */}
         {(activeTab === "tasks" || activeTab === "workers") && (
           <div className="mb-8">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Active Workers</h2>
+            <ResilientPanel
+              title="Active Workers"
+              state={workersPanel.state}
+              error={workersPanel.error}
+              freshnessMs={freshnessOf(workersPanel)}
+              onRetry={() => void loadWorkers()}
+            >
             {leaderWorkers.length > 0 && (
               <div className="mb-4">
                 <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">Scheduler Leadership</h3>
@@ -635,23 +803,29 @@ export default function WorkersPage() {
                 ))}
               </div>
             )}
+            </ResilientPanel>
           </div>
         )}
 
         {/* v3.49.0 (Spec 28) — Accelerate connectivity probe */}
         {(activeTab === "tasks" || activeTab === "workers") && (
           <div className="mb-8">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Accelerate Connectivity</h2>
-              <button
-                onClick={() => loadProbe(true)}
-                disabled={probeLoading}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-gray-300 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
-              >
-                {probeLoading ? "Testing…" : "⚡ Test now"}
-              </button>
-            </div>
-            <div className="bg-white dark:bg-slate-900 rounded-lg p-4 border border-gray-200 dark:border-slate-800">
+            <ResilientPanel
+              title="Accelerate Connectivity"
+              state={probePanel.state}
+              error={probePanel.error}
+              freshnessMs={freshnessOf(probePanel)}
+              onRetry={() => void loadProbe(true)}
+            >
+              <div className="mb-3 flex justify-end">
+                <button
+                  onClick={() => void loadProbe(true)}
+                  disabled={probeLoading}
+                  className="px-3 py-1.5 text-xs font-bold rounded-lg border border-gray-300 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                >
+                  {probeLoading ? "Testing…" : "⚡ Test now"}
+                </button>
+              </div>
               {probe ? (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
                   <span className={`px-2 py-1 text-xs font-medium rounded-full ${PROBE_BADGE[probe.state]}`}>
@@ -674,7 +848,7 @@ export default function WorkersPage() {
               ) : (
                 <p className="text-sm text-gray-500">No probe result yet — runs automatically with the scheduler.</p>
               )}
-            </div>
+            </ResilientPanel>
           </div>
         )}
 
@@ -694,7 +868,8 @@ export default function WorkersPage() {
           ))}
         </div>
 
-        {/* Stats - Only show for tasks tab */}
+        {/* Stats - Only show for tasks tab; hide rather than show zeros when the source is unavailable */}
+        {tasksPanel.state !== "unavailable" && !(tasksPanel.state === "error" && tasks.length === 0) && (
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-8">
           <button
             onClick={() => setFilter("all")}
@@ -732,18 +907,17 @@ export default function WorkersPage() {
             <div className="text-sm text-gray-500">Failed</div>
           </button>
         </div>
+        )}
 
         {/* Tasks List */}
-        {loading ? (
-          <div className="space-y-4">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-white dark:bg-slate-900 rounded-lg p-6 animate-pulse">
-                <div className="h-4 bg-gray-200 dark:bg-slate-800 rounded w-1/3 mb-4"></div>
-                <div className="h-3 bg-gray-200 dark:bg-slate-800 rounded w-1/2"></div>
-              </div>
-            ))}
-          </div>
-        ) : tasks.length === 0 ? (
+        <ResilientPanel
+          title="Task Queue"
+          state={tasksPanel.state}
+          error={tasksPanel.error}
+          freshnessMs={freshnessOf(tasksPanel)}
+          onRetry={() => void loadTasks()}
+        >
+        {tasks.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-lg p-12 text-center">
             <svg className="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -854,6 +1028,7 @@ export default function WorkersPage() {
             </table>
           </div>
         )}
+        </ResilientPanel>
 
         {/* Modal */}
         {showModal && (

@@ -1,7 +1,7 @@
 # Spec Document — Admin Worker Console Resilience
 
-> **STATUS: DRAFT · PROPOSED · PENDING APPROVAL** (no implementation, no production claims).
-> NN 51 confirmed unused (`.agents/specs/51-*` and `.agents/plans/51-*` did not exist before this draft).
+> **STATUS: IMPLEMENTATION STARTED 2026-12-13** by explicit user instruction ("start implementing spec 51"). Technical baseline (independent panels, resilient fetch, valid idle/standby states, freshness, auth UX) proceeds with PROPOSED defaults; remaining product labels stay `OPEN QUESTIONS` and are not invented. No production claims.
+> NN 51 confirmed unused before the draft.
 > Evidence from read-only source inspection on 2026-12-12; `file:line` citations are from the working tree.
 > Product decisions that are unknown are marked **PROPOSED** and blocked on `OPEN QUESTIONS`.
 
@@ -380,3 +380,21 @@ PROPOSED: either add response headers (`X-Data-Source`, `X-Mirror-Age-Ms`) or a 
 - [ ] Responsive 375/768/1440 verified; 0 console errors in touched pages
 - [ ] No schema/package/env/production change; no active-stream files touched
 - [ ] Documentation updated (AGENTS.md row, CHANGELOG, TODO, Primer, agent-memory, Lessons if applicable)
+
+---
+
+## Resolved product answers (2026-12-13)
+
+User answers, recorded verbatim-in-meaning; unresolved items remain PROPOSED:
+
+| # | Question | Answer / decision |
+|---|----------|-------------------|
+| 1 | Idle semantics | **Still open.** Render idle/standby/not-started as neutral states; no severity decision. |
+| 2 | Engine GET side effect | **Resolved in code:** GET is read-only after auth; boot startup stays in `instrumentation.ts`; POST controls. |
+| 3 | `isRunning` truth source | **Partially resolved:** live `isWorkerRunning()` + `getCronDaemonStatus()`; leader freshness not combined. |
+| 4 | `Run Now` execution model | **Async.** Enqueue a worker task and return a queued task id; the worker drains it. UI states the task runs only when a worker is running. No synchronous `executeTask` in the HTTP request. |
+| 5 | Mirror trust policy | **Baseline.** Reuse `isControlMirrorFresh` with the existing control TTL (5 min, PROPOSED); label mirror source + age; controls disabled while serving mirror-only data with a reason. |
+| 6 | Aggregate endpoint | **Per-panel baseline (recommended path).** No `GET /api/admin/worker-console/status` in this phase. |
+| 7 | Auth-expiry UX | **Redirect to login with "Login expired".** On 401, `router.push("/auth/signin")` and show a "Login expired" notice (inline/query param only if the signin page already supports it; do not invent a new param contract). |
+| 8 | Polling policy | **Preserve the workers page's existing backoff.** No new polling on tasks/cron. |
+| 9 | Badge vocabulary | **Use the literal kinds** (`idle`, `standby`, `not-started`, `running`, `unknown`, `live`, `mirror`, `stale`) until product copy is decided. |

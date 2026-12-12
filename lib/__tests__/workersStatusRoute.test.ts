@@ -64,9 +64,10 @@ const now = Date.now();
 const freshMs = now - 30_000;
 const staleMs = now - 10 * 60_000;
 
-function sqliteWith(rows: Array<Record<string, unknown>>) {
+function sqliteWith(rows: Array<Record<string, unknown>>, fresh = true) {
   mockGetSqliteFallback.mockReturnValue({
     isReady: () => true,
+    isControlMirrorFresh: jest.fn(() => fresh),
     getWorkerStatuses: () => rows,
   });
 }
@@ -150,6 +151,9 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
 
     const res = await GET(req());
     expect(res.status).toBe(200);
+    expect(res.headers.get("X-Data-Source")).toBe("mirror");
+    expect(res.headers.get("X-Data-Age-Ms")).toBe("0");
+    expect(mockGetSqliteFallback().isControlMirrorFresh).toHaveBeenCalledWith("worker_status", 5 * 60_000);
 
     const body = await res.json();
     expect(body).toHaveLength(1); // stale one filtered even on the mirror path
@@ -174,6 +178,24 @@ describe("GET /api/admin/workers/status (BUGS 17)", () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual([]);
+  });
+
+  test("P6003 hold with a stale/empty mirror → 500 (never serves stale rows as truth)", async () => {
+    mockAll.mockRejectedValue(holdError);
+    sqliteWith([{ worker_id: "worker-a", last_heartbeat: new Date(freshMs).toISOString() }], false);
+
+    const res = await GET(req());
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Failed to fetch workers" });
+  });
+
+  test("healthy Prisma success sets X-Data-Source: prisma", async () => {
+    mockAll.mockResolvedValue([]);
+
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Data-Source")).toBe("prisma");
+    expect(mockGetSqliteFallback).not.toHaveBeenCalled();
   });
 
   test("a non-hold DB error still surfaces as 500", async () => {

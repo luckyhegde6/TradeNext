@@ -13,8 +13,22 @@ import {
 } from "@/lib/services/worker/task-orchestrator";
 import { executeTask } from "@/lib/services/worker/worker-service";
 import { recordCronRun, RECOMMENDATION_CRON_NAME, RECOMMENDATION_PERFORMANCE_CRON_NAME } from "@/lib/services/recommendationCronService";
+import { isDbUnavailableError } from "@/lib/db-utils";
+import { getSqliteFallback } from "@/lib/sqlite";
 
 export const runtime = "nodejs";
+
+// Spec 51 Q5 (baseline): trust the SQLite control mirror only while fresh.
+// PROPOSED max age; isControlMirrorFresh exposes a boolean, so age is unknown.
+const CONTROL_TTL_MS = 5 * 60_000;
+const PRISMA_HEADERS = { "X-Data-Source": "prisma" } as const;
+const MIRROR_HEADERS = { "X-Data-Source": "mirror", "X-Data-Age-Ms": "0" } as const;
+
+/** SQLite mirror rows are snake_case; the Prisma success shape is camelCase. */
+const camelizeRow = (row: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), v]),
+  );
 
 // Worker task validation schema
 const workerTaskSchema = z.object({
@@ -123,8 +137,37 @@ export async function GET(req: Request) {
         .aggregate((a) => ({ n: a.count() }))
     ).map((g) => ({ status: g.status, _count: g.n }));
 
-    return NextResponse.json({ tasks, stats, statsByCategory, taskStats });
+    return NextResponse.json({ tasks, stats, statsByCategory, taskStats }, { headers: PRISMA_HEADERS });
   } catch (error) {
+    // Spec 51 Q5 (baseline): DB unavailable → serve the SQLite control mirror
+    // only when fresh. Stats are recomputed from the mirrored tasks; taskStats
+    // needs the orchestrator (Prisma) so it is null, never fabricated.
+    if (isDbUnavailableError(error)) {
+      const sqlite = getSqliteFallback();
+      if (sqlite?.isReady() && sqlite.isControlMirrorFresh("worker_task", CONTROL_TTL_MS)) {
+        const rawLimit = parseInt(new URL(req.url).searchParams.get("limit") || "50", 10);
+        const tasks = sqlite
+          .getWorkerTasks(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 50)
+          .map(camelizeRow);
+        const count = (key: (t: Record<string, unknown>) => string): Array<[string, number]> => {
+          const m = new Map<string, number>();
+          for (const t of tasks) m.set(key(t), (m.get(key(t)) ?? 0) + 1);
+          return [...m];
+        };
+        const stats = count((t) => String(t.status ?? "unknown")).map(([status, n]) => ({ status, _count: n }));
+        const statsByCategory = count((t) => `${t.taskCategory ?? "unknown"}|${t.status ?? "unknown"}`).map(
+          ([k, n]) => {
+            const [taskCategory, status] = k.split("|");
+            return { taskCategory, status, _count: n };
+          },
+        );
+        logger.warn({ msg: "Worker tasks: DB unavailable — serving SQLite mirror", source: "mirror", ageMs: 0 });
+        return NextResponse.json(
+          { tasks, stats, statsByCategory, taskStats: null },
+          { headers: MIRROR_HEADERS },
+        );
+      }
+    }
     logger.error({ msg: "Failed to fetch worker tasks", error });
     return NextResponse.json({ error: "Failed to fetch worker tasks" }, { status: 500 });
   }
@@ -293,23 +336,23 @@ export async function PATCH(req: Request) {
           }, { status: 400 });
         }
 
-        // Update status to pending
+        // Spec 51 Q4 (user decision): ASYNC. Requeue and return; the worker
+        // drains it. Never execute inside the HTTP request (Netlify timeout).
         await prisma.orm.public.WorkerTask.where({ id: taskId }).update({
           status: "pending", startedAt: null, completedAt: null, error: null,
         });
 
-        // Execute the task
-        const result = await executeTask(taskId, task.taskType, task.payload as Record<string, unknown>);
-
-        // Record manual recommendation runs into the SYSTEM cron ledger
-        await recordManualRunLedger(task, result);
-
-        return NextResponse.json({ 
-          success: true, 
-          action: "runNow",
-          taskId,
-          result 
-        });
+        logger.info({ msg: "Worker task requeued by admin", taskId, taskType: task.taskType });
+        return NextResponse.json(
+          {
+            success: true,
+            action: "runNow",
+            taskId,
+            queued: true,
+            message: "Task queued. It runs when a worker is available.",
+          },
+          { status: 202 },
+        );
       }
 
       case "cancel": {

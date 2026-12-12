@@ -12,7 +12,10 @@ function SignInForm() {
     const callbackUrl = searchParams.get("callbackUrl") || "/";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
+    // Spec 51 Q7: expired-session redirect lands here with ?expired=1.
+    const [error, setError] = useState(
+        searchParams.get("expired") === "1" ? "Login expired. Please sign in again." : ""
+    );
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

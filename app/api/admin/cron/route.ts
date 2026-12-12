@@ -5,8 +5,16 @@ import prisma from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { z } from "zod";
 import { calculateNextRun } from "@/lib/cron-parser";
+import { isDbUnavailableError } from "@/lib/db-utils";
+import { getSqliteFallback } from "@/lib/sqlite";
 
 export const runtime = "nodejs";
+
+// Spec 51 Q5 (baseline): trust the SQLite control mirror only while fresh.
+// PROPOSED max age; isControlMirrorFresh exposes a boolean, so age is unknown.
+const CONTROL_TTL_MS = 5 * 60_000;
+const PRISMA_HEADERS = { "X-Data-Source": "prisma" } as const;
+const MIRROR_HEADERS = { "X-Data-Source": "mirror", "X-Data-Age-Ms": "0" } as const;
 
 // Cron job validation schema
 const cronJobSchema = z.object({
@@ -44,8 +52,23 @@ export async function GET(req: Request) {
 
     const cronJobs = await query.orderBy((c) => c.createdAt.desc()).all();
 
-    return NextResponse.json(cronJobs);
+    return NextResponse.json(cronJobs, { headers: PRISMA_HEADERS });
   } catch (error) {
+    // Spec 51 Q5 (baseline): DB unavailable → serve the SQLite control mirror
+    // only when it is fresh; a stale/empty mirror keeps the 500 (no false zeros).
+    if (isDbUnavailableError(error)) {
+      const sqlite = getSqliteFallback();
+      if (sqlite?.isReady() && sqlite.isControlMirrorFresh("cron_job", CONTROL_TTL_MS)) {
+        const { searchParams } = new URL(req.url);
+        const isActive = searchParams.get("isActive");
+        const taskType = searchParams.get("taskType");
+        let rows = sqlite.getCronJobs();
+        if (isActive !== null) rows = rows.filter((r) => Boolean(r.is_active) === (isActive === "true"));
+        if (taskType) rows = rows.filter((r) => r.task_type === taskType);
+        logger.warn({ msg: "Cron jobs: DB unavailable — serving SQLite mirror", source: "mirror", ageMs: 0 });
+        return NextResponse.json(rows, { headers: MIRROR_HEADERS });
+      }
+    }
     logger.error({ msg: "Failed to fetch cron jobs", error });
     return NextResponse.json({ error: "Failed to fetch cron jobs" }, { status: 500 });
   }

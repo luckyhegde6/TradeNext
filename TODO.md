@@ -28,6 +28,13 @@
 
 ## Quick Reference
 
+### Spec 51 admin worker-console resilience (v3.64.14 draft; 2026-12-13)
+- [x] Foundation `resilientAdminFetch` + `ResilientPanel`/`StatusBadge`; independent panels on tasks/workers/cron; per-panel retry + last-known; live engine badge; two-step controls; explicit daemon states; 401 redirect to `/auth/signin?expired=1` + "Login expired".
+- [x] Q4 async Run Now: requeue + **202 `{queued:true}`**, no in-request `executeTask`; worker suites 4/4.
+- [x] Q5 baseline mirror fallback on DB-unavailable (fresh 5-min mirror; source/age headers; no zero-as-truth); Q6 no aggregate endpoint; Q8 workers backoff preserved; Q9 literal badge kinds.
+- [x] Verified Jest **163/163 (2259+4; 0 fail)**; `tsc` clean; lint 0 errors; quickbuild 204/204.
+- [ ] **Q1 idle semantics** still open (neutral states). Q3 leader freshness not combined. Workers page has no component test. `X-Data-Age-Ms` is 0 because freshness API is boolean-only. Mirror date fields may be strings.
+
 ### Spec 50 implementation + Performance tab fixes + explainer docs (v3.64.13 draft; 2026-12-12)
 - [x] Decision Engine Tuning implemented: `lib/services/decision-engine-tuning/*`; 5 admin routes; audit tags; `/admin/decision-engine-tuning` UI with `select`/`slider`/`input`/`chart`; Chrome e2e **3 passed**; screenshots + explainer; WebMCP read-only tools. Persistence transactional `forUpdate` version check; stale → 409; flag default disabled; rollback as new version. Verified core unit **23/23**, routes **19/19**, Jest **154/154**, tsc, lint 0 errors, quickbuild **204/204**. No schema/package/env/prod; no production write.
 - [x] Performance tab bugfixes: rounded confidence; `analysisMode` column + chip; `tracking` filter queries `active` + `tracking`; `active`/`expired` badges; admin active count; swing tracker cache invalidation. TDD RED→GREEN; targeted **97/97**; full gates green.
