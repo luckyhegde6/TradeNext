@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TradeNext explainers</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --brand:#2563eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#020617; --card:#0f172a; --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --brand:#60a5fa; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 960px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  h2 { font-size: 1.2rem; margin: 40px 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 16px 0; }
+  .card a { color: var(--brand); font-weight: 600; text-decoration: none; }
+  .card a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+  .pill { display:inline-block; font-size:.75rem; font-weight:600; padding:2px 10px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace; background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TradeNext explainers</h1>
+  <p class="sub">Source-verified guides to how the app, admin console and platform work. Runtime behavior is marked <span class="pill">not captured</span> where it was not observed live.</p>
+
+  <h2>Application documentation</h2>
+
+  <div class="card">
+    <a href="./user-pages-and-apis.html">User pages and public APIs</a>
+    <p class="meta">37 non-admin pages · 128 non-admin API routes · connection overview, domain grouping, stubs and source-verified mismatches.</p>
+  </div>
+
+  <div class="card">
+    <a href="./admin-pages-and-apis.html">Admin pages and admin APIs</a>
+    <p class="meta">35 admin pages · 78 admin API route files · auth guards, backing models/services, worker/cron control plane, verification gaps.</p>
+  </div>
+
+  <div class="card">
+    <a href="./platform-capabilities.html">Platform capabilities</a>
+    <p class="meta">Auth, Prisma 8, SQLite mirror/degraded mode/leader, scheduler/worker/cron, NSE &amp; cache, recommendations/AI, notifications/Telegram, Google Sheets/MCP/OpenAPI/audit/logging.</p>
+  </div>
+
+  <div class="card">
+    <a href="./../decision-engine-tuning-explainer.html">Decision Engine Tuning (Spec 50)</a>
+    <p class="meta">The four admin controls (<code>select</code>, <code>slider</code>, numeric <code>input</code>, <code>chart</code>), <code>INSUFFICIENT DATA</code>, read-only vs apply/rollback, WebMCP read tools.</p>
+  </div>
+
+  <h2>Honesty notes</h2>
+  <div class="card">
+    <p>These documents describe the repository source, not a live deployment. They do not assert that a page renders without errors in production, that a background worker is running, or that notification delivery happened at a particular time. Where a behavior depends on runtime state it is labeled unverified.</p>
+    <p class="meta">No screenshots are embedded unless one was actually captured. No live NSE values are asserted. No secrets or recipient identifiers are reproduced.</p>
+  </div>
+</main>
+</body>
+</html>

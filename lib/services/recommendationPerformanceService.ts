@@ -32,6 +32,9 @@ import { isDbUnavailableError } from "@/lib/db-utils";
 /** Days after which a tracker is archived (snapshot + hard-delete). */
 export const ARCHIVE_AFTER_DAYS = 360;
 
+/** Days after which an active Daily tracker expires (Spec 53). */
+export const TRACKER_MAX_AGE_DAYS = 90;
+
 /** Performance list cache TTL (15 min — prices update daily, no need for 23h). */
 const PERFORMANCE_CACHE_TTL_SECONDS = 900;
 
@@ -57,6 +60,10 @@ export interface PerformanceQuery {
     | "daysTracked"
     | "lastCheckedAt";
   order?: "asc" | "desc";
+  /** Include trackers created today (default true, Spec 53). */
+  includeToday?: boolean;
+  /** Read surface: daily trackers (default) or swing signals (Spec 53). */
+  scope?: "daily" | "swing";
 }
 
 export interface PerformanceListItem {
@@ -115,6 +122,7 @@ export function getPerformanceColumns(): PerformanceColumn[] {
     { key: "daysTracked", label: "Days Tracked", sortable: true, align: "right", defaultValue: false },
     { key: "aiRecommendation", label: "AI View", filterable: true, defaultValue: true },
     { key: "confidence", label: "Confidence", sortable: true, align: "right", defaultValue: true },
+    { key: "analysisMode", label: "Analysis Mode", defaultValue: true },
     { key: "reasoning", label: "AI Reasoning", defaultValue: false },
     { key: "lastCheckedAt", label: "Last Checked", sortable: true, align: "right", defaultValue: false },
     { key: "createdAt", label: "Recommended", sortable: true, align: "right", defaultValue: false },
@@ -160,11 +168,154 @@ function toListItem(t: {
     returnPercent: returnPercent != null ? Number(returnPercent.toFixed(2)) : null,
     daysTracked,
     aiRecommendation: t.aiRecommendation ?? null,
-    confidence: t.confidence ?? null,
+    confidence: t.confidence != null ? Number(Number(t.confidence).toFixed(1)) : null,
     reasoning: t.reasoning ?? null,
     lastCheckedAt: t.lastCheckedAt ? t.lastCheckedAt.toISOString() : null,
     createdAt: t.createdAt.toISOString(),
     analysisMode: (t.analysisMode as any) ?? null,
+  };
+}
+
+// ─── Swing scope (Spec 53) ───────────────────────────────────────────────
+
+/** Bound for the read-only SwingSignal projection (Spec 53 §9). */
+const SWING_SCOPE_LIMIT = 5000;
+
+/** Parse a JSONb `analysis` payload without trusting its shape. */
+function readJsonObject(raw: unknown): Record<string, unknown> {
+  if (raw == null) return {};
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+}
+
+/** Map one SwingSignal row to the shared PerformanceListItem shape (read-only). */
+export function toSwingListItem(s: Record<string, unknown>): PerformanceListItem {
+  const analysis = readJsonObject(s.analysis);
+  const entryPrice = Number(s.price ?? 0);
+  const currentPrice = s.currentPrice != null ? Number(s.currentPrice) : null;
+  const createdAt = new Date(String(s.postedAt ?? s.createdAt ?? new Date().toISOString()));
+  const daysTracked = Math.max(
+    1,
+    Math.floor((Date.now() - createdAt.getTime()) / (1000 * 60 * 60 * 24)) + 1,
+  );
+  const returnPercent =
+    s.returnPercent != null
+      ? Number(Number(s.returnPercent).toFixed(2))
+      : currentPrice != null && entryPrice > 0
+        ? Number((((currentPrice - entryPrice) / entryPrice) * 100).toFixed(2))
+        : null;
+  const action = analysis.action;
+  const aiRecommendation =
+    typeof action === "string"
+      ? action === "LONG"
+        ? "BUY"
+        : action === "SHORT"
+          ? "SELL"
+          : action === "OBSERVE"
+            ? "HOLD"
+            : action
+      : s.aiRecommendation != null
+        ? String(s.aiRecommendation)
+        : null;
+  const rawConfidence = s.confidence ?? analysis.confidence;
+  const rawLastChecked = s.lastCheckedAt;
+  const analysisMode = (s.analysisMode ?? analysis.analysisMode) as PerformanceListItem["analysisMode"];
+
+  return {
+    id: String(s.id ?? ""),
+    symbol: String(s.symbol ?? ""),
+    status: String(s.status ?? "active"),
+    category: "swing",
+    entryPrice,
+    currentPrice,
+    targetPrice: s.targetPrice != null ? Number(s.targetPrice) : null,
+    stopLoss: s.stopLoss != null ? Number(s.stopLoss) : null,
+    returnPercent,
+    daysTracked,
+    aiRecommendation,
+    confidence: rawConfidence != null ? Number(Number(rawConfidence).toFixed(1)) : null,
+    reasoning: typeof analysis.reasoning === "string" ? analysis.reasoning : null,
+    lastCheckedAt:
+      rawLastChecked != null ? new Date(String(rawLastChecked)).toISOString() : null,
+    createdAt: createdAt.toISOString(),
+    analysisMode: analysisMode ?? null,
+  };
+}
+
+/** Read-only SwingSignal projection for `scope=swing` (no writes, Spec 53). */
+async function getSwingPerformanceList(query: PerformanceQuery): Promise<PerformanceListResponse> {
+  const { limit = 50, offset = 0, status, recommendation, sort = "createdAt", order = "desc" } = query;
+
+  const rows = (await db8.orm.public.SwingSignal
+    .orderBy(
+      orderByField(db8.orm.public.SwingSignal, "postedAt", "desc", [
+        "postedAt",
+        "createdAt",
+        "symbol",
+        "confidence",
+        "price",
+        "currentPrice",
+        "targetPrice",
+        "stopLoss",
+        "lastCheckedAt",
+      ]),
+    )
+    .limit(SWING_SCOPE_LIMIT)
+    .all()) as Record<string, unknown>[];
+
+  let items = rows
+    .map(toSwingListItem)
+    .filter((r) => r.id !== "" && r.symbol !== "");
+
+  if (status === "tracking") items = items.filter((r) => r.status === "active" || r.status === "tracking");
+  else if (status) items = items.filter((r) => r.status === status);
+  if (recommendation) items = items.filter((r) => r.aiRecommendation === recommendation);
+
+  const dir = order === "asc" ? 1 : -1;
+  const sortValue = (r: PerformanceListItem): number | string => {
+    switch (sort) {
+      case "returnPercent":
+        return r.returnPercent ?? -Infinity;
+      case "symbol":
+        return r.symbol;
+      case "confidence":
+        return r.confidence ?? -Infinity;
+      case "entryPrice":
+        return r.entryPrice;
+      case "currentPrice":
+        return r.currentPrice ?? -Infinity;
+      case "targetPrice":
+        return r.targetPrice ?? -Infinity;
+      case "stopLoss":
+        return r.stopLoss ?? -Infinity;
+      case "daysTracked":
+        return r.daysTracked;
+      case "lastCheckedAt":
+        return r.lastCheckedAt ?? "";
+      case "createdAt":
+      default:
+        return r.createdAt;
+    }
+  };
+  items = [...items].sort((a, b) => {
+    const av = sortValue(a);
+    const bv = sortValue(b);
+    return typeof av === "string"
+      ? dir * av.localeCompare(bv as string)
+      : dir * ((av as number) - (bv as number));
+  });
+
+  return {
+    items: items.slice(offset, offset + Math.min(limit, 200)),
+    total: items.length,
+    columns: getPerformanceColumns(),
   };
 }
 
@@ -212,7 +363,7 @@ function listItemFromMirrorTracker(t: Record<string, unknown>): PerformanceListI
     returnPercent,
     daysTracked,
     aiRecommendation: t.aiRecommendation != null ? String(t.aiRecommendation) : null,
-    confidence: t.confidence != null ? Number(t.confidence) : null,
+    confidence: t.confidence != null ? Number(Number(t.confidence).toFixed(1)) : null,
     reasoning: t.reasoning != null ? String(t.reasoning) : null,
     lastCheckedAt,
     createdAt: createdAt.toISOString(),
@@ -230,7 +381,16 @@ function listItemFromMirrorTracker(t: Record<string, unknown>): PerformanceListI
  * rethrows the ORIGINAL error in that case (never silent masking).
  */
 function getPerformanceListFromSqlite(query: PerformanceQuery): PerformanceListResponse | null {
-  const { limit = 50, offset = 0, status, category, recommendation, sort = "createdAt", order = "desc" } = query;
+  const {
+    limit = 50,
+    offset = 0,
+    status,
+    category,
+    recommendation,
+    sort = "createdAt",
+    order = "desc",
+    includeToday = true,
+  } = query;
 
   const sqlite = getSqliteFallback();
   if (!sqlite) return null;
@@ -239,8 +399,10 @@ function getPerformanceListFromSqlite(query: PerformanceQuery): PerformanceListR
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
+    const statusValues =
+      status === "tracking" ? ["active", "tracking"] : status ? [status] : undefined;
     const trackers = sqlite.getRecommendationTrackers({
-      status: status ? [status] : undefined,
+      status: statusValues,
       limit: 5000,
     });
 
@@ -249,8 +411,10 @@ function getPerformanceListFromSqlite(query: PerformanceQuery): PerformanceListR
       .filter((x): x is PerformanceListItem => x !== null)
       .filter((r) => {
         const created = new Date(r.createdAt);
-        if (Number.isNaN(created.getTime()) || created.getTime() >= todayStart.getTime()) return false; // next-day promotion
-        if (status && r.status !== status) return false;
+        if (Number.isNaN(created.getTime())) return false;
+        // Spec 53: includeToday defaults true; only exclude today when false.
+        if (!includeToday && created.getTime() >= todayStart.getTime()) return false;
+        if (statusValues && !statusValues.includes(r.status)) return false;
         if (category && r.category !== category) return false;
         if (recommendation && r.aiRecommendation !== recommendation) return false;
         return true;
@@ -361,20 +525,33 @@ export async function getPerformanceList(query: PerformanceQuery = {}): Promise<
     recommendation,
     sort = "createdAt",
     order = "desc",
+    includeToday = true,
+    scope = "daily",
   } = query;
 
-  const cacheKey = `${PERFORMANCE_CACHE_KEY}:${limit}:${offset}:${status ?? "*"}:${category ?? "*"}:${recommendation ?? "*"}:${sort}:${order}`;
+  const cacheKey = `${PERFORMANCE_CACHE_KEY}:${scope}:${includeToday}:${limit}:${offset}:${status ?? "*"}:${category ?? "*"}:${recommendation ?? "*"}:${sort}:${order}`;
   const cached = recommendationsCache.get<PerformanceListResponse>(cacheKey);
   if (cached) {
     return cached;
   }
 
-  // Start of today — exclude trackers created today (next-day promotion)
+  if (scope === "swing") {
+    const swingResponse = await getSwingPerformanceList(query);
+    recommendationsCache.set(cacheKey, swingResponse, PERFORMANCE_CACHE_TTL_SECONDS);
+    return swingResponse;
+  }
+
+  // Start of today. Spec 53: includeToday defaults true, so the next-day
+  // exclusion only applies when the caller explicitly asks for it.
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  let base = db8.orm.public.RecommendationTracker.where((r) => r.createdAt.lt(todayStart));
-  if (status) base = base.where({ status });
+  let base = db8.orm.public.RecommendationTracker;
+  if (!includeToday) base = base.where((r) => r.createdAt.lt(todayStart));
+  // "tracking" is the UI's canonical filter but the dominant real status is
+  // "active" (contract default / daily writes) with legacy "tracking" rows.
+  if (status === "tracking") base = base.where((r) => r.status.in(["active", "tracking"]));
+  else if (status) base = base.where({ status });
   if (category) base = base.where({ timeHorizon: category });
   if (recommendation) base = base.where({ aiRecommendation: recommendation });
 
@@ -578,6 +755,65 @@ export async function archiveRecommendations(): Promise<ArchiveResult> {
   logger.info({ msg: "Recommendation archival sweep completed", archived, failed, executionTimeMs: executionMs });
 
   return { archived, failed, executionTimeMs: executionMs };
+}
+
+// ─── Lifecycle helpers (Spec 53) ─────────────────────────────────────────
+
+/**
+ * Split active trackers into those to close (symbol absent from today's picks)
+ * and those kept. Pure; run promotion uses it after persisting the new set.
+ */
+export function splitTrackersForPromotion(
+  activeTrackers: Array<{ id: string; symbol: string }>,
+  todaysSymbols: Iterable<string>,
+): { toClose: string[]; kept: number } {
+  const today = new Set(Array.from(todaysSymbols, (s) => String(s).toUpperCase()));
+  const toClose: string[] = [];
+  for (const t of activeTrackers) {
+    if (!today.has(String(t.symbol).toUpperCase())) toClose.push(String(t.id));
+  }
+  return { toClose, kept: activeTrackers.length - toClose.length };
+}
+
+// ─── 90-day expiry sweep (Spec 53) ───────────────────────────────────────
+
+/**
+ * Expire active Daily trackers older than {@link TRACKER_MAX_AGE_DAYS}.
+ *
+ * Bounded (500 per sweep), idempotent (only active/tracking rows match) and
+ * terminal statuses are never rewritten. Called from the daily performance
+ * check so the Performance tab stops showing ~90-day-old "Tracking" rows.
+ */
+export async function expireStaleTrackers(now: Date = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - TRACKER_MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
+
+  const stale = (
+    await db8.orm.public.RecommendationTracker
+      .where((r) => r.status.in(["active", "tracking"]) && r.createdAt.lt(cutoff))
+      .limit(500)
+      .all()
+  ).filter(
+    // Re-check in memory: a loose adapter/mock must never expire a terminal or
+    // fresh row just because it ignored the where predicate.
+    (t) =>
+      ["active", "tracking"].includes(String(t.status)) &&
+      t.createdAt instanceof Date &&
+      t.createdAt.getTime() < cutoff.getTime(),
+  );
+
+  if (stale.length === 0) return 0;
+
+  let expired = 0;
+  for (const tracker of stale) {
+    await db8.orm.public.RecommendationTracker
+      .where({ id: tracker.id })
+      .update({ status: "expired", lastCheckedAt: now });
+    expired++;
+  }
+
+  invalidateRecommendationsCache();
+  logger.info({ msg: "Expired stale recommendation trackers", expired, maxAgeDays: TRACKER_MAX_AGE_DAYS });
+  return expired;
 }
 
 /** Invalidate the performance list cache (called after any tracker write). */

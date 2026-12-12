@@ -20,7 +20,8 @@ export async function GET() {
     const [totalRuns, activeTrackers, recentRuns, performanceStats] = await Promise.all([
       prisma.orm.public.DailyRecommendationRun.aggregate((a) => ({ n: a.count() })),
       prisma.orm.public.RecommendationTracker
-        .where({ status: "tracking" })
+        // "active" is the dominant real status; "tracking" is legacy.
+        .where((r) => r.status.in(["active", "tracking"]))
         .aggregate((a) => ({ n: a.count() })),
       prisma.orm.public.DailyRecommendationRun
         .include("stocks", (s) => s.select("id"))

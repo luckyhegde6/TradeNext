@@ -293,6 +293,20 @@ describe("syncCronJobs", () => {
 
     expect(mockSchedule.mock.calls[0][2]).toEqual({ timezone: "America/New_York" });
   });
+
+  it("re-registers when schedule timezone changes even when expression unchanged", async () => {
+    prisma.cronJob.findMany.mockResolvedValue([activeJob({ config: { timezone: "Asia/Kolkata" } })]);
+    await syncCronJobs();
+    prisma.cronJob.findMany.mockResolvedValue([activeJob({ config: { timezone: "UTC" } })]);
+    await syncCronJobs();
+
+    expect(mockScheduled).toHaveLength(2);
+    expect(mockScheduled[0].expression).toBe("30 4 * * 1-5");
+    expect(mockScheduled[1].expression).toBe("30 4 * * 1-5");
+    expect(mockScheduled[0].opts?.timezone).toBe("Asia/Kolkata");
+    expect(mockScheduled[1].opts?.timezone).toBe("UTC");
+    expect(mockScheduled[0].task.destroy).toHaveBeenCalled();
+  });
 });
 
 // ─── Spec 25: missed-tick catch-up + outbox-drain wiring ────────────────────

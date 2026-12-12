@@ -55,11 +55,18 @@ jest.mock("@/lib/prisma", () => {
     // directly; the default `undefined` return keeps the plain first-run
     // (mirror + Prisma empty) orchestration path unchanged.
     swingAnalysisJob: { findFirst: jest.fn() },
+    // Spec 53: persistSwingTrackers writes through to Prisma (not mirror-only).
+    recommendationTracker: { upsert: jest.fn() },
   });
   return { __esModule: true, default: mock, db8: mock };
 });
 
 jest.mock("@/lib/db-raw", () => ({ dynamicRawQuery: jest.fn() }));
+
+// persistSwingTrackers invalidates the shared performance cache after writes.
+jest.mock("@/lib/services/recommendationPerformanceService", () => ({
+  invalidateRecommendationsCache: jest.fn(),
+}));
 
 jest.mock("@/lib/services/swingPerformanceService", () => ({
   checkSwingPerformance: jest.fn().mockResolvedValue(undefined),
@@ -562,10 +569,11 @@ describe("persistSwingTrackers", () => {
       analyzedStock("EXISTING", "SHORT"),
     ]);
 
+    // Spec 53: the sweep reads ALL active swing trackers (not just this run's
+    // symbols) so prior picks absent from the run can be closed.
     expect(getSqliteFallback().getRecommendationTrackers).toHaveBeenCalledWith({
-      symbolIn: ["NEW", "EXISTING"],
       status: ["active"],
-      limit: 500,
+      limit: 5000,
     });
     // Only NEW is created
     const created = trackers.filter((t) => t.symbol === "NEW");
@@ -583,6 +591,37 @@ describe("persistSwingTrackers", () => {
     expect(existing.updatedAt).toBeInstanceOf(Date);
     expect(trackers).toHaveLength(2);
     expect(res).toEqual({ created: 1, updated: 1 });
+    expect(
+      jest.requireMock("@/lib/services/recommendationPerformanceService")
+        .invalidateRecommendationsCache,
+    ).toHaveBeenCalled();
+  });
+
+  it("closes prior swing trackers absent from the run and writes through to Prisma", async () => {
+    trackers.push({
+      id: "tracker-old",
+      symbol: "OLD",
+      status: "active",
+      timeHorizon: "swing",
+      createdAt: new Date(2026, 0, 1),
+    });
+    const upsert = require("@/lib/prisma").db8.recommendationTracker.upsert as jest.Mock;
+    const invalidate = jest.requireMock("@/lib/services/recommendationPerformanceService")
+      .invalidateRecommendationsCache as jest.Mock;
+
+    await persistSwingTrackers([analyzedStock("NEW", "LONG")]);
+
+    expect(trackers.find((t) => t.id === "tracker-old")).toMatchObject({ status: "closed" });
+    expect(trackers.find((t) => t.symbol === "NEW")).toMatchObject({ status: "active" });
+    // Write-through: Prisma upserted the new row and the closed row.
+    expect(upsert).toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalled();
+
+    // Idempotent second run: the closed row is no longer active, so it is not
+    // closed (or written) again.
+    upsert.mockClear();
+    await persistSwingTrackers([analyzedStock("NEW", "LONG")]);
+    expect(upsert).toHaveBeenCalledTimes(1); // only the still-active NEW row
   });
 
   it("does nothing when no stock carries AI analysis", async () => {
@@ -590,6 +629,10 @@ describe("persistSwingTrackers", () => {
     expect(res).toEqual({ created: 0, updated: 0 });
     expect(getSqliteFallback().getRecommendationTrackers).not.toHaveBeenCalled();
     expect(trackers).toHaveLength(0);
+    expect(
+      jest.requireMock("@/lib/services/recommendationPerformanceService")
+        .invalidateRecommendationsCache,
+    ).not.toHaveBeenCalled();
   });
 });
 

@@ -28,11 +28,13 @@
 
 import { randomUUID } from "crypto";
 import { getSqliteFallback, getSqlitePriceRange } from "@/lib/sqlite";
+import { db8 } from "@/lib/prisma";
 import { dynamicRawQuery } from "@/lib/db-raw";
 import logger from "@/lib/logger";
 import { staticCache } from "@/lib/cache";
 import { createAuditLog } from "@/lib/audit";
 import { isPlanLimitBreakerOpen } from "@/lib/db-utils";
+import { invalidateRecommendationsCache } from "@/lib/services/recommendationPerformanceService";
 import { recordRead } from "@/lib/services/readTier";
 import {
   getChartinkTemplates,
@@ -396,26 +398,27 @@ export async function persistSwingTrackers(
   const sqlite = getSqliteFallback();
   if (!sqlite) return { created: 0, updated: 0 };
 
-  const symbols = analyzed.map((s) => s.symbol);
-  const existing = sqlite.getRecommendationTrackers({
-    symbolIn: symbols.map((s) => s.toUpperCase()),
-    status: ["active"],
-    limit: 500,
-  });
-  // The mirror query has no timeHorizon filter — swing rows are filtered in
-  // memory (rehydrated rows are camelCase, e.g. `timeHorizon`).
-  const existingSwing = existing.filter(
-    (r) => String(r.timeHorizon ?? "") === SWING_TIME_HORIZON,
+  const now = new Date();
+  const symbolSet = new Set(analyzed.map((s) => s.symbol.toUpperCase()));
+
+  // ALL active swing trackers (not just this run's symbols) so prior picks
+  // absent from this run can be promoted to `closed` (Spec 53).
+  const activeSwing = sqlite
+    .getRecommendationTrackers({ status: ["active"], limit: 5000 })
+    .filter((r) => String(r.timeHorizon ?? "") === SWING_TIME_HORIZON);
+  const existingSwing = activeSwing.filter((r) =>
+    symbolSet.has(String(r.symbol).toUpperCase()),
   );
   const existingSymbols = new Set(existingSwing.map((r) => String(r.symbol).toUpperCase()));
 
+  const written: Array<Record<string, unknown>> = [];
+
   let created = 0;
-  const now = new Date();
   for (const s of analyzed) {
     if (existingSymbols.has(s.symbol.toUpperCase())) continue;
     const draft = swingTrackerDraft(s);
     if (!draft) continue;
-    sqlite.upsertRecommendationTracker({
+    const row = {
       id: randomUUID(),
       symbol: s.symbol.toUpperCase(),
       status: "active",
@@ -432,7 +435,9 @@ export async function persistSwingTrackers(
       screenerAttribution: draft.screenerAttribution,
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    sqlite.upsertRecommendationTracker(row);
+    written.push(row);
     created++;
     existingSymbols.add(s.symbol.toUpperCase());
   }
@@ -442,8 +447,60 @@ export async function persistSwingTrackers(
   for (const row of existingSwing) {
     const price = priceBySymbol.get(String(row.symbol).toUpperCase());
     if (price == null) continue;
-    sqlite.upsertRecommendationTracker({ ...row, currentPrice: Number(price), updatedAt: now });
+    const next = { ...row, currentPrice: Number(price), updatedAt: now };
+    sqlite.upsertRecommendationTracker(next);
+    written.push(next);
     updated++;
+  }
+
+  // Spec 53: promote prior swing picks absent from this run. Only active rows
+  // are read, so a second sweep is idempotent.
+  const closed: Array<Record<string, unknown>> = activeSwing
+    .filter((r) => !symbolSet.has(String(r.symbol).toUpperCase()))
+    .map((r) => ({ ...r, status: "closed", lastCheckedAt: now, updatedAt: now }));
+  for (const row of closed) sqlite.upsertRecommendationTracker(row);
+
+  if (written.length > 0 || closed.length > 0) {
+    // Spec 53: write through to Prisma (not mirror-only) so the Performance
+    // surface sees new/changed swing rows before the 6h mirror push.
+    try {
+      for (const row of [...written, ...closed]) {
+        await db8.orm.public.RecommendationTracker.upsert({
+          conflictOn: { id: String(row.id) },
+          create: {
+            id: String(row.id),
+            symbol: String(row.symbol),
+            status: String(row.status),
+            entryPrice: Number(row.entryPrice ?? 0),
+            currentPrice: row.currentPrice != null ? Number(row.currentPrice) : null,
+            targetPrice: Number(row.targetPrice ?? 0),
+            stopLoss: Number(row.stopLoss ?? 0),
+            timeHorizon: row.timeHorizon != null ? String(row.timeHorizon) : SWING_TIME_HORIZON,
+            confidence: Number(row.confidence ?? 0),
+            aiRecommendation: String(row.aiRecommendation ?? "HOLD"),
+            analysisMode: row.analysisMode != null ? String(row.analysisMode) : null,
+            reasoning: row.reasoning != null ? String(row.reasoning) : null,
+            lastCheckedAt: row.lastCheckedAt instanceof Date ? row.lastCheckedAt : null,
+            createdAt: row.createdAt instanceof Date ? row.createdAt : now,
+            updatedAt: now,
+          },
+          update: {
+            status: String(row.status),
+            currentPrice: row.currentPrice != null ? Number(row.currentPrice) : null,
+            lastCheckedAt: row.lastCheckedAt instanceof Date ? row.lastCheckedAt : null,
+            updatedAt: now,
+          },
+        });
+      }
+    } catch (err) {
+      logger.warn({
+        msg: "Swing tracker Prisma write-through failed",
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    // The Performance tab reads through a 15-min cache.
+    invalidateRecommendationsCache();
   }
 
   return { created, updated };

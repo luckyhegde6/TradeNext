@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Admin Console &amp; API Map — TradeNext</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --brand:#2563eb; --warn:#b45309; --ok:#15803d; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#020617; --card:#0f172a; --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --brand:#60a5fa; --warn:#fbbf24; --ok:#4ade80; --bad:#f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 1080px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  h2 { font-size: 1.25rem; margin: 44px 0 8px; scroll-margin-top: 16px; }
+  h3 { font-size: 1.02rem; margin: 22px 0 8px; }
+  p { margin: 0 0 12px; }
+  code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; word-break: break-word; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 16px 0; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .pill { display:inline-block; font-size:.72rem; font-weight:700; padding:1px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .pill.src { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 40%, transparent); }
+  .pill.rt { color: var(--muted); border-style: dashed; }
+  .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+  table { width:100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align:left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .scroll { overflow-x: auto; }
+  ul { margin: 0 0 12px; padding-left: 20px; }
+  li { margin-bottom: 4px; }
+  pre.diagram { font: 0.82rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; background: color-mix(in srgb, var(--line) 35%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+  .small { font-size: .85rem; color: var(--muted); }
+  .toc { columns: 2; column-gap: 28px; font-size: .92rem; }
+  .toc a { color: var(--brand); text-decoration: none; display: block; padding: 2px 0; }
+  .toc a:hover { text-decoration: underline; }
+  figure.shot { margin: 18px 0 10px; }
+  figure.shot img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius: 12px; background: var(--card); }
+  figure.shot figcaption { color: var(--muted); font-size: .86rem; padding: 8px 2px 0; }
+  p.what { font-size: .92rem; margin: 6px 0 0; }
+  @media (max-width: 640px) { .toc { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Admin Console &amp; API Map</h1>
+  <p class="sub">Every admin page and every admin API route in TradeNext, grouped by console area.
+  Reflected from the <strong>working tree</strong> on 2026-12-12 (the tree had uncommitted changes from other work).
+  <strong>Runtime captures:</strong> all 35 admin pages were opened in one real admin session on the local dev server on
+  2026-12-12 (Chrome, 1440×900) and are shown in §13. No app tests were run for this document, and nothing was captured from production.</p>
+
+  <div class="card">
+    <p style="margin-bottom:8px"><strong>How to read the tags.</strong></p>
+    <p style="margin-bottom:6px"><span class="pill src">source-verified</span> the claim was read directly in the cited file in this pass.
+    <span class="pill rt">runtime not verified</span> behaviour comes from source only; it was not exercised live.
+    <span class="pill warn">destructive</span> can delete or overwrite rows.
+    <span class="pill warn">prod-affecting</span> can change production data, configuration, delivery or scheduling.
+    <span class="pill bad">auth-only</span> the route checks a signed-in session but not the admin role.</p>
+    <p class="small" style="margin:0">Runtime captures: every figure marked <span class="pill rt">local capture</span> is a real screenshot from a signed-in admin session on the local dev server (Chrome, 1440×900), captured 2026-12-12. They are <strong>local-only, not production</strong>. The gallery in §13 covers all 35 admin pages and each caption states whether the page loaded, was empty, or errored. API-only functionality is documented as text, not screenshots; no figure is invented.</p>
+  </div>
+
+  <div class="card">
+    <p style="margin-bottom:6px"><strong>Coverage at a glance</strong> <span class="pill src">source-verified</span></p>
+    <p style="margin:0">35 page files under <code>app/admin/**/page.tsx</code> · 78 route files under <code>app/api/admin/**/route.ts</code> ·
+    3 nested layouts · 12 console areas. Every path is listed below.</p>
+  </div>
+
+  <h2>Contents</h2>
+  <div class="card toc">
+    <a href="#wiring">0. How the console is wired (cross-cutting)</a>
+    <a href="#overview">1. Entry &amp; overview</a>
+    <a href="#ai">2. AI agents &amp; AI monitoring</a>
+    <a href="#tuning">3. Decision engine tuning</a>
+    <a href="#users">4. Users, sessions &amp; access</a>
+    <a href="#alerts">5. Alerts &amp; Telegram</a>
+    <a href="#holdings">6. Holdings</a>
+    <a href="#recommendations">7. Recommendations</a>
+    <a href="#marketdata">8. Market data admin</a>
+    <a href="#sheets">9. Google Sheets</a>
+    <a href="#tax">10. Tax &amp; rebalancer</a>
+    <a href="#ops">11. Ops utilities (tasks, workers, cron, logs, DB health, ingest)</a>
+    <a href="#audit">12. Audit</a>
+    <a href="#captures">13. Runtime captures (all 35 admin pages)</a>
+    <a href="#gaps">14. Verification &amp; gaps</a>
+  </div>
+
+  <!-- ============================================================ -->
+  <h2 id="wiring">0. How the console is wired</h2>
+
+  <h3>Layouts and navigation <span class="pill src">source-verified</span></h3>
+  <ul>
+    <li><code>app/admin/layout.tsx</code> is a <strong>client</strong> layout. Its sidebar nav has 26 entries (<code>:9-36</code>):
+      Dashboard, AI Agents, AI Monitoring, Decision Tuning, Users, Sessions, Alerts, Daily Recommendations, Stock Picks (Manual),
+      Holdings, Audit Logs, Google Sheets, Dividend Mgmt, Live Prices, Tax Mgmt, Rebalancer, Corporate Actions, Tasks, Monitoring,
+      Workers, Cron Config, Announcements, NSE Sync, Ingest ZIP, Ingest CSV, plus Docs.</li>
+    <li>Active-link logic: Dashboard is exact-match only; every other entry matches itself or a child path (<code>:112-116</code>) so
+      <code>/admin</code> no longer double-highlights on every subpage.</li>
+    <li>For <code>/admin/utils/*</code> and <code>/admin/telegram/*</code> the top layout returns only the children (<code>:91-98</code>);
+      the nested layouts supply their own sidebars:
+      <code>app/admin/utils/layout.tsx</code> (24 entries, breadcrumb) and <code>app/admin/telegram/layout.tsx</code>
+      (Overview, Broadcast, Subscribers, Delivery Logs, Settings).</li>
+    <li>Breadcrumb titles use exact match first, then <em>longest</em> prefix (<code>app/admin/utils/layout.tsx:55-63</code>) so
+      <code>/admin/utils</code> cannot win for every child page.</li>
+    <li>Observed landmark detail: the utils layout content wrapper is a <code>&lt;div&gt;</code> because the root layout already
+      provides <code>&lt;main&gt;</code> (<code>app/layout.tsx:53</code>); the Telegram layout still uses a nested
+      <code>&lt;main&gt;</code> (<code>app/admin/telegram/layout.tsx:73</code>). Runtime/accessibility impact not verified.</li>
+  </ul>
+
+  <h3>Two guard layers (client is UX, server is the boundary)</h3>
+  <pre class="diagram">browser page (React client)
+  └─ AdminLayout useEffect: no session or role !== "admin"  ──►  /admin/access-denied
+        │  fetch
+        ▼
+  /api/admin/* route
+  └─ auth() session ──► role check ──► Prisma / SQLite mirror / services / NSE
+                          │
+                          └─ remaining exceptions: nse-warm (role OR hardcoded admin email),
+                             predeploy/preserve (deploy token OR admin session)
+                          (db-health, db-usage and nse/results-comparison now require admin
+                           after the Spec 52 hardening)</pre>
+  <ul>
+    <li><strong>Client-side guard:</strong> <code>app/admin/layout.tsx:47-61</code> redirects non-admins and renders
+      “Checking permissions...”. Individual pages repeat the same check in places (dashboard, AI, tax, dividends, live prices,
+      rebalancer, daily recommendations, workers, tasks, cron, monitoring, Google Sheets, ingest CSV, DB health), but many pages
+      have no role check of their own and simply render. The client guard is explicitly UX only; the server route is the security boundary.</li>
+    <li><strong>Server-side guard:</strong> all 78 route files either call <code>auth()</code> directly or go through a helper.
+      <span class="pill src">source-verified</span> exceptions and weaknesses:
+      <ul>
+        <li><code>app/api/admin/db-health/route.ts</code> now requires <code>session.user.id</code> <em>and</em> <code>role === "admin"</code>
+          on GET and POST (Spec 52) — <span class="pill ok">admin role</span>. The DB-health page itself still reads only
+          <code>status</code> from <code>useSession</code> (<code>app/admin/utils/db-health/page.tsx:338</code>) for its client-side UX.</li>
+        <li><code>app/api/admin/db-usage/route.ts</code> now requires the admin role too (Spec 52) — <span class="pill ok">admin role</span>.</li>
+        <li><code>app/api/admin/nse/results-comparison/route.ts</code> now calls <code>requireAdmin()</code> at the top (Spec 52) and returns 401/403 before any NSE work; the public-analytics tab shows “Admin access required” on denial.</li>
+        <li><code>app/api/admin/nse-warm/route.ts:22-27</code> allows role <code>admin</code> <em>or</em> the hard-coded email <code>admin@tradenext6.app</code>.</li>
+        <li><code>app/api/admin/predeploy/preserve/route.ts:55-82</code> is dual-auth: timing-safe <code>x-deploy-guard-token</code> when
+          <code>DEPLOY_GUARD_TOKEN</code> is set, otherwise an admin session; a token caller with no configured token gets 503.</li>
+        <li>The five <code>decision-engine-tuning/*</code> routes use <code>requireAdmin()</code> from
+          <code>lib/services/decision-engine-tuning/http.ts:9-26</code> (401 unauthenticated, 403 non-admin).</li>
+      </ul>
+      Status codes are inconsistent across routes: some return <strong>401</strong> for a non-admin session, others <strong>403</strong>.</li>
+    <li><strong>Client guard caveat</strong> <span class="pill src">source-verified</span>: because the layout wraps every
+      <code>/admin/*</code> path including <code>/admin/access-denied</code>, a signed-in non-admin is redirected there but the layout
+      keeps rendering “Checking permissions...” instead of the page body. The friendly Access Denied page is effectively unreachable
+      for the users it targets. Runtime behaviour not verified.</li>
+  </ul>
+
+  <h3>Audit logging <span class="pill src">source-verified</span> <span class="pill rt">runtime not verified</span></h3>
+  <p><code>lib/audit.ts</code> <code>createAuditLog()</code> writes the <code>AuditLog</code> model (used by the admin Audit page and as the
+  Telegram delivery history). It is <strong>not universal</strong>: verified callers include announcements, degraded-mode, DB health actions,
+  join-request approve/reject, password-reset approve/reject, user create, symbol refresh, NSE sync/historical/live sync, recommendation
+  run/performance/archive/repair, Telegram broadcast, Accelerate probe, Google Sheets rescan/ledger delete, predeploy preserve, decision-tuning
+  validate/apply/rollback and notifications retry/cancel. Mutating routes such as cron and worker task management do not call it.
+  HTTP-level logging is separate: <code>lib/logger.ts</code> <code>logHttpRequest()</code> is called by the monitoring route.</p>
+
+  <h3>Notification delivery reuses <code>OutboundNotification</code> <span class="pill src">source-verified</span></h3>
+  <p><code>/api/admin/notifications</code> reads the <code>OutboundNotification</code> ledger (SQLite mirror first, Prisma otherwise) and its
+  PATCH action retries or cancels via <code>lib/services/outboundNotificationService.ts</code> and, for retry, <code>sendAlertToUser()</code>
+  from <code>lib/services/telegramBotService.ts</code>. The Telegram console does not read that model: it reads
+  <code>RecommendationAlertSubscription</code> for subscribers and <code>AuditLog</code> (<code>TELEGRAM_*</code>, <code>AI_AGENT_*</code>
+  actions) for delivery/call history (<code>app/api/admin/alerts/telegram/route.ts:34-90</code>).</p>
+
+  <h3>SQLite-first admin reads <span class="pill src">source-verified</span></h3>
+  <p>Several admin routes read the in-memory SQLite mirror (<code>lib/sqlite.ts</code>, sql.js) before Prisma, and fall back to Prisma when
+  the mirror is absent: alerts, announcements, corporate actions, holdings, outbound notifications, DB health, the Google Sheets ledger
+  read-back, worker status, and the NSE warm endpoint's mirror write. These routes also write to the mirror alongside Prisma (or through
+  the mirror/outbox machinery), so a listing can trail the primary database briefly.</p>
+
+  <h3>Worker / cron control plane <span class="pill src">source-verified</span> <span class="pill rt">runtime not verified</span></h3>
+  <pre class="diagram">admin pages (/admin/utils/{tasks,workers,cron})
+   │ CRUD + start/stop + run-now
+   ▼
+/api/admin/workers, workers/trigger, workers/engine, workers/status, workers/logs, cron, cron/daemon
+   │
+   ▼
+Prisma: WorkerTask · CronJob · WorkerStatus · TaskEvent      file logs: worker_logs/&lt;taskId&gt;.log
+   │
+   ▼
+in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──►  executes tasks / cron ticks</pre>
+  <ul>
+    <li><code>workers/engine</code> GET is now <strong>auth-first and side-effect free</strong>: the admin session is checked before anything
+      else (<code>app/api/admin/workers/engine/route.ts:50-56</code>), and it reports live process state from <code>isWorkerRunning()</code>
+      and <code>getCronDaemonStatus()</code> plus <code>process.pid</code> (<code>:58-65</code>). The old module-level <code>autoStarted</code>
+      latch (and the lazy auto-start it represented) was removed; boot-time startup lives in <code>instrumentation.ts</code>, and an admin can
+      still start/stop explicitly with POST (<code>start</code> is leader-gated fail-closed, <code>:17-35</code>). The reported state is still
+      per instance, so it says nothing about other instances; cross-instance liveness comes from <code>WorkerStatus</code> heartbeats / the
+      cron daemon status route.</li>
+    <li><code>cron/daemon</code> GET cross-checks the in-memory daemon status with the daemon's own <code>WorkerStatus</code> heartbeat row and
+      the shared <code>leader-cron-daemon</code> row, then reports <code>running</code> and heartbeat age
+      (<code>app/api/admin/cron/daemon/route.ts:34-60</code>). The source comment warns that Turbopack dev can split the module graph and
+      read “not running” even when the daemon is alive.</li>
+    <li>The tasks/workers/cron pages therefore depend on daemon and engine state for their numbers, but they only render what the APIs return;
+      a stale heartbeat or a stopped engine shows up as stale/stopped data, not as a page failure.</li>
+    <li><code>workers/execute</code> is the standalone external-worker contract: GET atomically claims the next pending task with
+      <code>updateAndCount</code> (<code>:52-58</code>), PUT validates the terminal status with Zod (<code>:77-82</code>) and requeues a failed
+      task while retries remain. It requires an admin session, not a machine secret.</li>
+    <li><code>workers/status</code> POST is a worker heartbeat endpoint. Despite older notes calling it unauthenticated, the current source
+      checks an admin session on both POST and GET (<code>app/api/admin/workers/status/route.ts:53-56,88-91</code>).</li>
+  </ul>
+
+  <h3>Guard matrix (route family → guard → side effects) <span class="pill src">source-verified</span> <span class="pill rt">runtime not verified</span></h3>
+  <p class="small">78 route files, grouped by area. Unless a row says otherwise, every handler calls <code>auth()</code> and requires
+  <code>session.user.role === "admin"</code>; the failure status is inconsistent across routes (401 on most, 403 on several). “Side effects”
+  describes what a successful call can do, not what every method does.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Area (routes)</th><th>Guard</th><th>Side effects</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Overview &amp; health</strong> (7): <code>stats</code>, <code>active-users</code>, <code>db-usage</code>, <code>db-health</code>, <code>db-health/runtime</code>, <code>accelerate/probe</code>, <code>degraded-mode</code></td>
+        <td>admin role; <code>db-health</code>/<code>db-usage</code> return 403, others 401; <code>degraded-mode</code> uses its own <code>requireAdmin()</code></td>
+        <td>Mostly reads. <code>degraded-mode</code> PATCH persists the operator mode (audited); <code>accelerate/probe</code> audits; <code>db-health</code> POST can flush, push, back up or <strong>restore</strong> the SQLite layer and queue deploy prep (destructive).</td>
+      </tr>
+      <tr>
+        <td><strong>AI</strong> (7): <code>ai/config</code>, <code>ai/custom-models</code>, <code>ai/test</code>, <code>ai/clear-buffer</code>, <code>ai/discover-models</code>, <code>ai/monitoring</code>, <code>ai/connection-tests</code></td>
+        <td>admin role (403)</td>
+        <td>Config/custom-model writes to <code>Secret</code>; test/discover call the provider; clear-buffer and monitoring DELETE clear in-memory records; monitoring POST clears the daily-quota latch.</td>
+      </tr>
+      <tr>
+        <td><strong>Decision tuning</strong> (5): <code>decision-engine-tuning/{config,metrics,validate,apply,rollback}</code></td>
+        <td><code>requireAdmin()</code> (401 unauth / 403 non-admin)</td>
+        <td>config/metrics read; validate audits a dry run only; apply/rollback write a new parameter version (version-checked, audited, flag-gated).</td>
+      </tr>
+      <tr>
+        <td><strong>Users &amp; access</strong> (10): <code>users</code>, <code>users/[id]</code>, <code>users/[id]/portfolio</code>, <code>join-requests</code>, <code>join-requests/[id]/{approve,reject}</code>, <code>password-reset-requests</code>, <code>password-reset-requests/[id]/{approve,reject}</code>, <code>sessions</code></td>
+        <td>admin role (401)</td>
+        <td>Creates/edits/deletes users, resets passwords (invalidates sessions), approves/rejects requests, invalidates live sessions.</td>
+      </tr>
+      <tr>
+        <td><strong>Alerts &amp; Telegram</strong> (8): <code>alerts</code>, <code>alerts/channels</code>, <code>alerts/secrets</code>, <code>alerts/events</code>, <code>alerts/telegram</code>, <code>alerts/telegram-status</code>, <code>telegram/broadcast</code>, <code>telegram/subscribers</code></td>
+        <td>admin role (401 or 403)</td>
+        <td>Deletes alerts/channels/secrets, sends test and broadcast Telegram messages to real subscribers, performs live <code>getMe</code> on verify.</td>
+      </tr>
+      <tr>
+        <td><strong>Holdings</strong> (1): <code>holdings</code></td>
+        <td>admin role (401)</td>
+        <td>Creates/updates/deletes portfolio transactions with SQLite mirror writes.</td>
+      </tr>
+      <tr>
+        <td><strong>Recommendations</strong> (6): <code>recommendations</code>, <code>recommendations/runs/[runId]</code>, <code>recommendations/archive</code>, <code>recommendations/repair-failed-runs</code>, <code>stock-recommendations</code>, <code>symbols</code></td>
+        <td>admin role (401 or 403)</td>
+        <td>Queues worker tasks (run/performance), edits/deletes run stocks or whole runs, archives, repairs counters, edits the public picks feed, invalidates the symbol cache.</td>
+      </tr>
+      <tr>
+        <td><strong>Market data</strong> (9): <code>corporate-actions</code>, <code>dividends</code>, <code>sse</code>, <code>nse/{sync,historical,live-sync,stocks,results-comparison}</code>, <code>nse-warm</code></td>
+        <td>admin role (401/403); <code>nse-warm</code> accepts role admin <em>or</em> the hard-coded admin email</td>
+        <td>Writes corporate actions/announcements/deals, clears caches, restarts the price stream, calls NSE; <code>results-comparison</code> is a read-only NSE proxy; <code>nse-warm</code> writes the market cache.</td>
+      </tr>
+      <tr>
+        <td><strong>Google Sheets</strong> (6): <code>google-sheets/{status,config,sync,rescan,ledger,metrics}</code></td>
+        <td>admin role (401)</td>
+        <td>Writes to the external sheet; rescan queues a worker task; ledger DELETE destroys queued rows (bounded, all-or-nothing, re-checks unreadable/undelivered).</td>
+      </tr>
+      <tr>
+        <td><strong>Tax &amp; rebalancer</strong> (2): <code>tax</code>, <code>rebalance</code></td>
+        <td>admin role (401/403)</td>
+        <td>Read aggregates; <code>tax</code> PATCH validates rates but only logs/echoes (no persistence).</td>
+      </tr>
+      <tr>
+        <td><strong>Ops: workers, cron, logs, ingest</strong> (16): <code>workers</code>, <code>workers/{trigger,status,execute,engine,logs}</code>, <code>cron</code>, <code>cron/daemon</code>, <code>monitoring</code>, <code>logs</code>, <code>announcements</code>, <code>notifications</code>, <code>upload</code>, <code>ingest/{deals,announcements}</code>, <code>predeploy/preserve</code></td>
+        <td>admin role (401); <code>predeploy/preserve</code> is dual-auth (timing-safe deploy token OR admin session; token caller with no configured token → 503)</td>
+        <td>Task/cron CRUD and requeue, engine start/stop, log deletion, announcement fan-out, notification retry/cancel (Telegram), file upload + CSV worker, deal/announcement ingest, SQLite→Prisma push on predeploy.</td>
+      </tr>
+      <tr>
+        <td><strong>Audit</strong> (1): <code>audit</code></td>
+        <td>admin role (401)</td>
+        <td>Reads with pagination; POST creates an entry; DELETE removes entries older than a required ISO date.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>Recent changes reflected in this pass <span class="pill src">source-verified</span> <span class="pill rt">runtime not verified</span></h3>
+  <ul>
+    <li><strong>Spec 52 auth hardening</strong> (working tree): admin guard added to <code>/api/cache</code>, <code>/api/ingest/run</code>,
+      <code>/api/ingest/from-zip</code> and <code>/api/admin/nse/results-comparison</code>; a signed-in-user guard on <code>/api/alerts/check</code>;
+      admin-role checks on <code>/api/admin/db-health</code> and <code>/api/admin/db-usage</code>. The analytics tab now handles the denial
+      gracefully. Backed by <code>lib/__tests__/apiAuthHardening.test.ts</code> and <code>apiHardeningRound2.test.ts</code> (not run in this pass).</li>
+    <li><strong>Follow-up security round</strong>: <code>DELETE /api/alerts</code> added; <code>from-zip</code> confined to <code>dailyUploads/zip</code>;
+      <code>workers/engine</code> GET made auth-first with live state; <code>/api/alerts/check</code> scoped to the caller's own <code>UserAlert</code>
+      rows for non-admins (verified in source at <code>app/api/alerts/check/route.ts:15-39</code>).</li>
+    <li><strong>Decision Engine Tuning</strong> now exists: the <code>/admin/decision-engine-tuning</code> page plus five admin-guarded routes
+      (see §3). The feature flag is disabled by default, so the page is read-only until enabled; apply/rollback are version-checked and audited.</li>
+    <li><strong>Notification admin API</strong>: <code>GET</code>/<code>PATCH</code> validate the query and body with Zod (invalid date, limit or
+      body → 400), and the service applies <code>from</code>/<code>to</code> date filters on both the SQLite mirror and Prisma reads
+      (<code>app/api/admin/notifications/route.ts:22-57,146-150</code>).</li>
+    <li><strong>Worker engine route</strong>: the per-instance <code>autoStarted</code> latch and pre-auth auto-start were removed (see §0 and §11).</li>
+  </ul>
+
+  <!-- ============================================================ -->
+  <h2 id="overview">1. Entry &amp; overview</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin</code><br/><span class="pill src">source-verified</span></td>
+        <td>Dashboard: a client page with its own admin redirect and a card grid linking to 14 areas (users, corporate actions, recommendations, daily recommendations, holdings, alerts, dividends, live prices, tax, rebalancer, AI, Telegram, audit, utilities).</td>
+        <td>none directly</td>
+        <td>No data, no destructive action. Loading/permission state is the shared “Checking permissions...” block (<code>app/admin/page.tsx:12-25</code>).</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils</code><br/><span class="pill src">source-verified</span></td>
+        <td>Admin Overview: user, portfolio, database, system-status and recent-ingest cards, plus recent sessions. Nav to every utility page via the utils sidebar.</td>
+        <td><code>GET /api/admin/stats</code>, <code>GET /api/admin/active-users</code></td>
+        <td>Read-only. Loading skeleton and an error card are implemented (<code>app/admin/utils/page.tsx:74-105</code>). No client role check in the page itself.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/access-denied</code><br/><span class="pill src">source-verified</span></td>
+        <td>Static “Access Denied” explanation with the signed-in email/role, a “Go to Dashboard” link and “Sign out &amp; try again”.</td>
+        <td><code>POST /api/auth/signout</code> (non-admin namespace)</td>
+        <td>No destructive action. See the layout caveat in §0: the page body may not render for non-admins because the admin layout still applies.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/stats</code></td><td>GET</td><td>admin role</td><td><code>User</code>, <code>Portfolio</code>, <code>WorkerTask</code>, <code>CronJob</code> aggregates for the overview page.</td></tr>
+      <tr><td><code>/api/admin/active-users</code></td><td>GET</td><td>admin role</td><td><code>User</code> rows by <code>updatedAt</code> (last hour / 24 h / total). The response itself notes this is “simplified tracking” of profile updates, not real sessions.</td></tr>
+      <tr><td><code>/api/admin/db-usage</code></td><td>GET</td><td>admin role</td><td>In-memory <code>dbOpsCounter</code> plus <code>DB_WRITE_BUDGET</code> (default 8000) and budget state. Not called by any admin page found in <code>app/admin</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="ai">2. AI agents &amp; AI monitoring</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/ai</code><br/><span class="pill src">source-verified</span></td>
+        <td>AI Agent Configuration: current model, temperature, max tokens, enabled toggle; add/remove custom models (remove asks for confirmation); connection test; clear in-memory AI buffer; model discovery from the live OpenRouter catalog (sort/search/free-only); shows active provider, endpoint and masked key (Spec 48).</td>
+        <td><code>ai/config</code> (GET/POST/DELETE), <code>ai/custom-models</code>, <code>ai/test</code>, <code>ai/clear-buffer</code>, <code>ai/discover-models</code></td>
+        <td><span class="pill warn">prod-affecting</span> changes the model used by recommendations and intelligence. Success/error message banner; loading state; role redirect.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/ai-monitoring</code><br/><span class="pill src">source-verified</span></td>
+        <td>AI Monitoring: stats and recent calls with a timeframe selector, quota status, “clear in-memory buffer” and “clear daily-quota latch” (both confirm).</td>
+        <td><code>ai/monitoring</code> (GET stats/calls, DELETE buffer, POST clear-quota)</td>
+        <td>Clearing the quota latch re-enables AI calls immediately; buffer clear only drops in-memory call records. Role check via <code>isAdmin</code> variable.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/ai/config</code></td><td>GET, POST, DELETE</td><td>admin role</td><td>Reads/writes <code>Secret</code> rows <code>ai_config</code> and <code>ai_custom_models</code>; the API key is returned masked (<code>app/api/admin/ai/config/route.ts:53-54</code>).</td></tr>
+      <tr><td><code>/api/admin/ai/custom-models</code></td><td>GET, POST</td><td>admin role</td><td><code>Secret</code> row <code>ai_custom_models</code> (add/update/remove entries in metadata).</td></tr>
+      <tr><td><code>/api/admin/ai/test</code></td><td>POST</td><td>admin role</td><td>Live provider connection test (no DB write).</td></tr>
+      <tr><td><code>/api/admin/ai/clear-buffer</code></td><td>POST</td><td>admin role</td><td>Clears the in-memory AI call ring buffer.</td></tr>
+      <tr><td><code>/api/admin/ai/discover-models</code></td><td>GET</td><td>admin role</td><td>Fetches and filters the live OpenRouter model catalog.</td></tr>
+      <tr><td><code>/api/admin/ai/monitoring</code></td><td>GET, POST, DELETE</td><td>admin role</td><td>GET merges the memory buffer with persisted <code>ServerLog</code> AI records (<code>type=calls|stats|quota</code>, bounded limit/timeframe); POST <code>{action:"clear-quota"}</code>; DELETE clears the buffer.</td></tr>
+      <tr><td><code>/api/admin/ai/connection-tests</code></td><td>GET, POST</td><td>admin role</td><td>Connection-test history/runner. <strong>No caller found</strong> in <code>app/admin</code>; auxiliary API.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="tuning">3. Decision engine tuning</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/decision-engine-tuning</code><br/><span class="pill src">source-verified</span></td>
+        <td>Server wrapper (<code>app/admin/decision-engine-tuning/page.tsx:1-11</code>, metadata only) around <code>DecisionEngineTuningClient</code>. Scope/parameter selects, bounded slider + exact numeric input, metrics chart/table, Validate (dry run), Apply and Rollback with confirmation + reason. Registers read-only WebMCP tools when <code>document.modelContext</code> exists (<code>app/components/decision-engine-tuning/DecisionEngineTuningClient.tsx:140-142</code>).</td>
+        <td><code>decision-engine-tuning/{config,metrics,validate,apply,rollback}</code></td>
+        <td><span class="pill warn">prod-affecting</span> Apply writes the live parameter set; Rollback writes a new version. Both are version-checked and audited. Read-only by default while the tuning feature flag is disabled. No client-side session guard was found in the client component; the API guard is the boundary.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/decision-engine-tuning/config</code></td><td>GET</td><td><code>requireAdmin()</code></td><td>Reads persisted tuning config + <code>paramInventory</code>; optional <code>scope=daily|swing</code>, invalid scope → 400; 502 on service failure.</td></tr>
+      <tr><td><code>/api/admin/decision-engine-tuning/metrics</code></td><td>GET</td><td><code>requireAdmin()</code></td><td>Performance metrics for the selected scope/metric (Zod-validated query).</td></tr>
+      <tr><td><code>/api/admin/decision-engine-tuning/validate</code></td><td>POST</td><td><code>requireAdmin()</code></td><td>Dry run: bounds/invariant checks, writes nothing; audited.</td></tr>
+      <tr><td><code>/api/admin/decision-engine-tuning/apply</code></td><td>POST</td><td><code>requireAdmin()</code></td><td>Zod body <code>{scope, values, version, reason, confirm:true}</code>; stale version → 409, flag disabled → 403, persistence failure → 502, invalid values → 400. Writes a new parameter set and audits <code>DECISION_TUNING_APPLIED</code> / <code>DECISION_TUNING_REJECTED</code>.</td></tr>
+      <tr><td><code>/api/admin/decision-engine-tuning/rollback</code></td><td>POST</td><td><code>requireAdmin()</code></td><td>Restores an earlier parameter set as a <em>new</em> version; version-checked and audited.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="users">4. Users, sessions &amp; access</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/users</code><br/><span class="pill src">source-verified</span></td>
+        <td>Three tabs: <strong>users</strong> (list, block/unblock, unlink Telegram, delete), <strong>requests</strong> (join requests approve/reject), <strong>password-resets</strong> (approve/reject). Approval confirms warn that an account is created or reset with the configured <code>DEFAULT_PASSWORD</code>. Role and other fields editable through the user dialog.</td>
+        <td><code>users</code> (GET/POST/PUT/DELETE), <code>join-requests</code>, <code>join-requests/[id]/{approve,reject}</code>, <code>password-reset-requests</code>, <code>password-reset-requests/[id]/{approve,reject}</code></td>
+        <td><span class="pill warn">prod-affecting</span> creates accounts, resets passwords (invalidates sessions), blocks users, unlinks Telegram, deletes users. Every destructive button has a <code>confirm()</code>. No role redirect in this page itself; the layout guard applies.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/users/[id]</code><br/><span class="pill src">source-verified</span></td>
+        <td>Single-user detail: profile fields, role, portfolios/holdings and recent posts, plus an edit form (name, email, role, password) that saves via PUT.</td>
+        <td><code>users/[id]</code> (GET/PUT), <code>users/[id]/portfolio</code></td>
+        <td><span class="pill warn">prod-affecting</span> PUT can change role/email/password. No client role check in the page.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/sessions</code><br/><span class="pill src">source-verified</span></td>
+        <td>Session management: stats cards (total/active/expired/users), filter by user id, table of sessions, invalidate one session or all sessions for a user (both confirm).</td>
+        <td><code>sessions</code> (GET/POST)</td>
+        <td><span class="pill warn">prod-affecting</span> invalidates live logins. Loading, error alert and “No active sessions found” empty state are implemented. No client role check in the page.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/users</code></td><td>GET, POST</td><td>admin role</td><td><code>User</code>, <code>Portfolio</code>, <code>Post</code>; POST uses Zod (<code>createUserSchema</code>) and audits the creation.</td></tr>
+      <tr><td><code>/api/admin/users/[id]</code></td><td>GET, PUT, DELETE</td><td>admin role</td><td><code>User</code> plus related posts; PUT validates with Zod; DELETE removes the user row (cascade effects not verified here).</td></tr>
+      <tr><td><code>/api/admin/users/[id]/portfolio</code></td><td>GET</td><td>admin role</td><td><code>User</code> → <code>Portfolio</code> → holdings for the detail page.</td></tr>
+      <tr><td><code>/api/admin/join-requests</code></td><td>GET</td><td>admin role</td><td>Pending join requests.</td></tr>
+      <tr><td><code>/api/admin/join-requests/[id]/approve</code></td><td>POST</td><td>admin role</td><td>Creates a <code>User</code> from the request and audits. <span class="pill warn">prod-affecting</span></td></tr>
+      <tr><td><code>/api/admin/join-requests/[id]/reject</code></td><td>POST</td><td>admin role</td><td>Marks/deletes the <code>JoinRequest</code> and audits.</td></tr>
+      <tr><td><code>/api/admin/password-reset-requests</code></td><td>GET</td><td>admin role</td><td>Pending reset requests.</td></tr>
+      <tr><td><code>/api/admin/password-reset-requests/[id]/approve</code></td><td>POST</td><td>admin role</td><td>Sets the default password on <code>User</code>, invalidates sessions, audits. <span class="pill warn">prod-affecting</span></td></tr>
+      <tr><td><code>/api/admin/password-reset-requests/[id]/reject</code></td><td>POST</td><td>admin role</td><td>Rejects the request and audits.</td></tr>
+      <tr><td><code>/api/admin/sessions</code></td><td>GET, POST</td><td>admin role</td><td><code>UserSession</code> listing (optional <code>userId</code>, <code>includeUser</code>) and actions <code>invalidate</code> / <code>invalidateAll</code>. <span class="pill warn">prod-affecting</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="alerts">5. Alerts &amp; Telegram</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/alerts</code><br/><span class="pill src">source-verified</span></td>
+        <td>Five tabs (<code>app/admin/alerts/page.tsx:70-1274</code>): <strong>Alerts</strong> (stats, filter, delete with confirm), <strong>Channels</strong> (list/create/toggle/test/delete), <strong>Secrets</strong> (list with optional value reveal, create, delete), <strong>Delivery logs</strong> (event history + acknowledge), <strong>Telegram</strong> (subscribers, deliveries, AI calls).</td>
+        <td><code>alerts</code>, <code>alerts/channels</code>, <code>alerts/secrets</code>, <code>alerts/events</code>, <code>alerts/telegram</code>, <code>alerts/telegram-status</code>, <code>/api/alerts/events</code> (acknowledge, non-admin namespace)</td>
+        <td><span class="pill warn">prod-affecting</span> deleting alerts/channels/secrets breaks delivery; “test” sends a real Telegram message. Loading blocks and empty states are implemented per tab. No client role check in the page; API guard applies.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/telegram</code><br/><span class="pill src">source-verified</span></td>
+        <td>Telegram overview: quick links (Broadcast, Subscribers, Bot Settings), stat cards (linked, verified, Telegram events, AI events) and recent subscribers.</td>
+        <td><code>alerts/telegram?section=stats</code></td>
+        <td>Read-only; spinner while loading; errors only logged to console.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/telegram/broadcast</code><br/><span class="pill src">source-verified</span></td>
+        <td>Compose a broadcast (title + message), shows subscriber counts, sends to all verified subscribers and keeps the last 10 in local state.</td>
+        <td><code>telegram/subscribers</code>, <code>telegram/broadcast</code></td>
+        <td><span class="pill warn">prod-affecting</span> sends real Telegram messages to every verified subscriber. Client-side required-field check; server Zod (title ≤100, message ≤4000); error banner. No confirm dialog in the page.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/telegram/subscribers</code><br/><span class="pill src">source-verified</span></td>
+        <td>Subscriber table with status chips and an empty state.</td>
+        <td><code>alerts/telegram?section=subscribers</code></td>
+        <td>Read-only.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/telegram/deliveries</code><br/><span class="pill src">source-verified</span></td>
+        <td>Telegram/AI delivery events from the audit trail, filterable by action, empty state when none.</td>
+        <td><code>alerts/telegram?section=deliveries</code></td>
+        <td>Read-only; it reads <code>AuditLog</code>, not <code>OutboundNotification</code>.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/telegram/settings</code><br/><span class="pill src">source-verified</span></td>
+        <td>Env-based Telegram configuration status (token present, masked chat id, message id) and a “verify” button that calls Telegram <code>getMe</code>.</td>
+        <td><code>alerts/telegram-status</code> (GET, <code>?verify=true</code>)</td>
+        <td>Read-only; never shows the token or the full chat id. No role check in the page.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/alerts</code></td><td>GET, DELETE</td><td>admin role</td><td><code>Alert</code> (SQLite-first, Prisma enrichment), aggregate stats by type; DELETE by <code>id</code> (mirror + Prisma).</td></tr>
+      <tr><td><code>/api/admin/alerts/channels</code></td><td>GET, POST, PUT, DELETE</td><td>admin role</td><td><code>AlertChannel</code> (+ <code>Secret</code> lookup); create/update/toggle/delete delivery channels.</td></tr>
+      <tr><td><code>/api/admin/alerts/secrets</code></td><td>GET, POST, PUT, DELETE</td><td>admin role</td><td><code>Secret</code>; values are hidden unless <code>showValue</code> is requested. <span class="pill warn">prod-affecting</span> deleting a secret breaks the channel that uses it.</td></tr>
+      <tr><td><code>/api/admin/alerts/events</code></td><td>GET</td><td>admin role</td><td><code>AlertEvent</code> (+ <code>AlertRule</code>, <code>User</code> enrichment) with stats.</td></tr>
+      <tr><td><code>/api/admin/alerts/telegram</code></td><td>GET</td><td>admin role</td><td>Sections <code>stats|subscribers|deliveries|calls</code>; subscribers from <code>RecommendationAlertSubscription</code> + <code>User</code>, deliveries/calls from <code>AuditLog</code>.</td></tr>
+      <tr><td><code>/api/admin/alerts/telegram-status</code></td><td>GET</td><td>admin role</td><td>Masked env status; <code>?verify=true</code> performs a live Telegram <code>getMe</code>.</td></tr>
+      <tr><td><code>/api/admin/telegram/broadcast</code></td><td>POST</td><td>admin role</td><td>Zod body; fans out through <code>broadcastToSubscribers()</code> and audits <code>TELEGRAM_BROADCAST</code>. <span class="pill warn">prod-affecting</span></td></tr>
+      <tr><td><code>/api/admin/telegram/subscribers</code></td><td>GET</td><td>admin role</td><td><code>User</code> aggregates for linked / verified / blocked Telegram subscribers.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="holdings">6. Holdings</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/holdings</code><br/><span class="pill src">source-verified</span></td>
+        <td>Pick a user, see their transactions/holdings, add or edit a transaction, delete one (confirm).</td>
+        <td><code>users</code>, <code>holdings</code> (GET/POST/PUT/DELETE)</td>
+        <td><span class="pill warn">prod-affecting</span> writes portfolio transactions. Error banner with dismiss, and a “No transactions found for this user.” empty state. No client role check.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/holdings</code></td><td>GET, POST, PUT, DELETE</td><td>admin role</td><td><code>Transaction</code>/<code>Portfolio</code> with SQLite-first reads and mirror writes. POST validates with Zod (<code>updateHoldingSchema</code>); optional <code>userId</code> filter. The page gets its user list from <code>/api/admin/users</code>, not from this route.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="recommendations">7. Recommendations</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/recommendations</code><br/><span class="pill src">source-verified</span></td>
+        <td>Manual stock picks: list of <code>StockRecommendation</code> rows, create/edit form (symbol search via the symbols API), single and bulk delete, optional image upload (client cap 5 MB).</td>
+        <td><code>symbols</code>, <code>stock-recommendations</code></td>
+        <td><span class="pill warn">prod-affecting</span> edits the public picks feed. Duplicate-symbol error is surfaced; confirms on delete; error banner and empty state.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/recommendations/daily</code><br/><span class="pill src">source-verified</span></td>
+        <td>Daily recommendations engine: stats and run history, Run Now, Check Performance, Check Swing Performance, expand a run to inspect stocks, edit/delete a stock, delete a whole run (confirm).</td>
+        <td><code>recommendations</code> (GET/POST), <code>recommendations/runs/[runId]</code> (GET/DELETE/PUT)</td>
+        <td><span class="pill warn">prod-affecting</span> queues real recommendation/performance worker tasks. Error banner with dismiss; “No runs yet” and “No stock data available” empty states; role redirect.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/recommendations</code></td><td>GET, POST</td><td>admin role (403)</td><td>GET: <code>DailyRecommendationRun</code>/<code>RecommendationTracker</code> stats, recent runs, freshness, and an idempotent <code>ensureRecommendationCrons()</code>. POST: <code>run_now|check_performance|check_swing_performance</code> spawns a worker task instead of running in-request; audits each trigger.</td></tr>
+      <tr><td><code>/api/admin/recommendations/runs/[runId]</code></td><td>GET, DELETE, PUT</td><td>admin role (403)</td><td><code>DailyRecommendationRun</code>/<code>DailyRecommendationStock</code>; PUT edits a stock, DELETE removes a stock or the run. <span class="pill warn">destructive</span></td></tr>
+      <tr><td><code>/api/admin/recommendations/archive</code></td><td>POST</td><td>admin role (403)</td><td>Runs the 360-day archival sweep (<code>archiveRecommendations</code>); idempotent and also runs inside the 4 PM performance worker.</td></tr>
+      <tr><td><code>/api/admin/recommendations/repair-failed-runs</code></td><td>POST</td><td>admin role (401)</td><td>One-shot correction: zeroes <code>uniqueStocks</code> on legacy failed runs with picks but no AI processing; idempotent; audits <code>RECS_REPAIR_FAILED_RUNS</code>.</td></tr>
+      <tr><td><code>/api/admin/stock-recommendations</code></td><td>GET, POST, PUT, DELETE</td><td>admin role (403)</td><td><code>StockRecommendation</code> CRUD for the manual picks feed.</td></tr>
+      <tr><td><code>/api/admin/symbols</code></td><td>GET, POST</td><td>admin role</td><td>Distinct <code>DailyPrice</code> tickers with a 1-hour in-process cache; POST invalidates the cache and audits <code>ADMIN_INGEST</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="marketdata">8. Market data admin</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/corporate-actions</code><br/><span class="pill src">source-verified</span></td>
+        <td>Corporate-action table with multi-select, CSV upload, bulk delete (confirm), Export CSV.</td>
+        <td><code>corporate-actions</code> (GET/POST/DELETE)</td>
+        <td><span class="pill warn">destructive</span> bulk delete. Loading / “No corporate actions found.” / error banner with Dismiss. No client role check.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/dividends</code><br/><span class="pill src">source-verified</span></td>
+        <td>Dividend management: stats, filterable dividend list, manual entry (symbol, amount, ex/record date, type), delete (confirm).</td>
+        <td><code>dividends</code> (GET/POST/DELETE)</td>
+        <td><span class="pill warn">prod-affecting</span> writes/deletes <code>CorporateAction</code> dividend rows. Loading and empty states; form error; role redirect.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/live-prices</code><br/><span class="pill src">source-verified</span></td>
+        <td>SSE dashboard: connected clients, tracked/cached symbols, active subscriptions, poll interval, market open/closed, uptime, tracked symbol list; refresh every 10 s; Restart price sync.</td>
+        <td><code>sse</code> (GET/POST restart)</td>
+        <td>Restart is a live service action (<span class="pill warn">prod-affecting</span> in the sense that it interrupts the stream briefly). Silent fetch errors; role redirect.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/nse-sync</code><br/><span class="pill src">source-verified</span></td>
+        <td>NSE sync console: current sync status, “Sync Now” (also flushes caches), historical sync with date range + data-type checkboxes, per-type cache clear, live sync, stock-index listing and sync (including “sync ALL from NIFTY TOTAL MARKET”). Every sync is confirm-gated.</td>
+        <td><code>nse/sync</code>, <code>nse/historical</code>, <code>nse/live-sync</code>, <code>nse/stocks</code>, <code>/api/cache?action=clear-*</code> (non-admin namespace)</td>
+        <td><span class="pill warn">prod-affecting</span> writes market data and clears caches. Error banner; long-running actions show their own progress state. No client role check.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/corporate-actions</code></td><td>POST, GET, DELETE, PATCH</td><td>admin role (403)</td><td><code>CorporateAction</code> with SQLite-first reads and mirror writes; CSV upload on POST; DELETE by <code>ids</code>; PATCH a single action.</td></tr>
+      <tr><td><code>/api/admin/dividends</code></td><td>GET, POST, DELETE</td><td>admin role</td><td><code>CorporateAction</code> where <code>actionType = DIVIDEND</code>; stats + latest record; create/delete.</td></tr>
+      <tr><td><code>/api/admin/sse</code></td><td>GET, POST</td><td>admin role</td><td><code>priceEventBus</code> stats (in-memory); POST <code>{action:"restart"}</code> stops and starts the sync service.</td></tr>
+      <tr><td><code>/api/admin/nse/sync</code></td><td>POST, GET</td><td>admin role</td><td>NSE market sync; GET returns status. Audits the sync.</td></tr>
+      <tr><td><code>/api/admin/nse/historical</code></td><td>GET, POST</td><td>admin role</td><td>Historical NSE pull for a date range and types; writes <code>CorporateAction</code>/<code>CorporateAnnouncement</code>; audits. Long-running.</td></tr>
+      <tr><td><code>/api/admin/nse/live-sync</code></td><td>POST, GET</td><td>admin role</td><td>Live NSE sync; batched <code>createAll</code> with <code>onConflict:"skip"</code> into <code>CorporateAction</code>, <code>CorporateAnnouncement</code>, <code>BlockDeal</code>, <code>BulkDeal</code>; audits.</td></tr>
+      <tr><td><code>/api/admin/nse/stocks</code></td><td>GET, POST</td><td>admin role</td><td>Stock master list (<code>action=list</code>) and index-based sync (<code>action=sync&amp;index=...</code>); audits.</td></tr>
+      <tr><td><code>/api/admin/nse/results-comparison</code></td><td>GET</td><td>admin role</td><td>Proxies NSE financial-results comparison for a symbol; requires <code>symbol</code>, 404 when none. Spec 52 added <code>requireAdmin()</code> before the NSE call (401 unauth / 403 non-admin).</td></tr>
+      <tr><td><code>/api/admin/nse-warm</code></td><td>POST</td><td>admin role <em>or</em> hardcoded admin email</td><td>Zod-validated warm payload; writes in-memory cache + <code>market_cache</code> SQLite mirror with market-open TTLs. No admin page caller found; auxiliary warming API.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="sheets">9. Google Sheets</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/google-sheets</code><br/><span class="pill src">source-verified</span></td>
+        <td>Sheets tracking console (Spec 20): per-tab header status, env/OAuth/config status, save/enable config, sync each tab, rescan custom tab (queued as a worker task then polled via <code>workers?taskId=</code>), ledger view with “Remove unreadable” (confirm-gated DELETE), metrics export. The page's own comment stresses it is a thin renderer and the API is the boundary.</td>
+        <td><code>google-sheets/{status,config,sync,rescan,ledger,metrics}</code>, <code>workers?taskId=</code></td>
+        <td><span class="pill warn">destructive</span> the ledger DELETE is the only endpoint that can destroy queued sheet rows; it re-checks that rows are genuinely unappendable before deleting. Error banner; “No status available.” empty state; role redirect.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/google-sheets/status</code></td><td>GET</td><td>admin role</td><td>Env/config/tracking status and per-tab header state from the Google Sheets services.</td></tr>
+      <tr><td><code>/api/admin/google-sheets/config</code></td><td>GET, POST</td><td>admin role</td><td>Sheet id (masked), display name, enabled flag, last sync. POST validates with Zod.</td></tr>
+      <tr><td><code>/api/admin/google-sheets/sync</code></td><td>POST</td><td>admin role</td><td>Drains a tab's pending ledger rows to the sheet; Zod body. <span class="pill warn">prod-affecting</span> (writes to the external sheet).</td></tr>
+      <tr><td><code>/api/admin/google-sheets/rescan</code></td><td>POST</td><td>admin role</td><td>Zod body; enqueues a <code>google_sheets_rescan</code> worker task and returns 202, never scans in-request; audits.</td></tr>
+      <tr><td><code>/api/admin/google-sheets/ledger</code></td><td>DELETE</td><td>admin role</td><td>The one destructive endpoint: max 200 seqs, all-or-nothing, rows must be unreadable/undelivered, 400/401/404/409/503 documented in-source (<code>:16-51</code>); reads the SQLite ledger; audits.</td></tr>
+      <tr><td><code>/api/admin/google-sheets/metrics</code></td><td>GET, POST</td><td>admin role</td><td>Metrics tab export; POST validates with Zod.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="tax">10. Tax &amp; rebalancer</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/tax</code><br/><span class="pill src">source-verified</span></td>
+        <td>Cross-user capital-gains overview with an FY selector and summary cards.</td>
+        <td><code>tax</code> (GET)</td>
+        <td>Read-only view; the API also exposes a PATCH for tax settings. Role redirect on the page.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/rebalance</code><br/><span class="pill src">source-verified</span></td>
+        <td>Rebalancer usage across users: aggregate config count, users with configs, category usage and a configuration table.</td>
+        <td><code>rebalance</code> (GET)</td>
+        <td>Read-only. “No categories used yet.” / “No configurations yet.” empty states. Role redirect.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/tax</code></td><td>GET, PATCH</td><td>admin role</td><td>GET aggregates gains for an FY. PATCH validates <code>stcgRate</code>/<code>ltcgRate</code> (0–1) and <code>ltcgExemption</code> (≥0) but, per the source comment, only logs and echoes the config — it does not persist it (<code>:71-75</code>).</td></tr>
+      <tr><td><code>/api/admin/rebalance</code></td><td>GET</td><td>admin role (403)</td><td><code>RebalancerConfig</code> aggregates and per-user configs.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="ops">11. Ops utilities</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/utils/tasks</code><br/><span class="pill src">source-verified</span></td>
+        <td>Task queue by category (cron/async/regular), status filter, table with expandable task detail/events; create task; trigger a cron job; delete (confirm), cancel, rerun.</td>
+        <td><code>workers</code>, <code>cron</code>, <code>workers/trigger</code></td>
+        <td><span class="pill warn">prod-affecting</span> enqueues, cancels and re-runs real jobs. Errors are console-only in several handlers; role check on <code>authStatus</code>.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/workers</code><br/><span class="pill src">source-verified</span></td>
+        <td>Three tabs: <strong>tasks</strong> (list/create/delete/cancel/run-now/retry; confirms everywhere), <strong>workers</strong> (active workers + scheduler-leadership card + engine start/stop + Accelerate probe), <strong>logs</strong> (list/read/delete worker log files, confirm on delete).</td>
+        <td><code>workers</code>, <code>workers/engine</code>, <code>workers/status</code>, <code>workers/logs</code>, <code>accelerate/probe</code></td>
+        <td><span class="pill warn">prod-affecting</span> engine start/stop changes what executes in this instance; task deletes/cancels are destructive. “No log files found” empty state; errors are mostly console/alerts; role check present.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/cron</code><br/><span class="pill src">source-verified</span></td>
+        <td>Cron daemon status (running, daemon id, heartbeat), job table, create/edit job, toggle active, delete (confirm), “Run now” (confirm, via <code>workers/trigger</code>).</td>
+        <td><code>cron</code>, <code>cron/daemon</code>, <code>workers/trigger</code></td>
+        <td><span class="pill warn">prod-affecting</span> schedules real recurring work. Role check present. Page numbers depend on daemon state; the daemon route explains why dev can read “not running” while the daemon is alive.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/monitoring</code><br/><span class="pill src">source-verified</span></td>
+        <td>Nine tabs: overview, NSE logs, NSE calls, HTTP logs, server logs, DB logs, worker logs, anomalies, rate limits. Supports resolving anomalies and blocking/unblocking identifiers (PUT), deleting log files (confirm), downloading worker logs.</td>
+        <td><code>monitoring</code> (GET types, PUT, DELETE)</td>
+        <td><span class="pill warn">destructive</span> log-file deletion; rate-limit block/unblock affects requests. Empty states (“No NSE API calls recorded yet”, “No HTTP requests logged yet”); role check on <code>status</code>.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/announcements</code><br/><span class="pill src">source-verified</span></td>
+        <td>Create/edit announcements, toggle active, delete (confirm).</td>
+        <td><code>announcements</code> (GET/POST/PUT/DELETE)</td>
+        <td><span class="pill warn">prod-affecting</span> announcements also fan out in-app <code>Notification</code> rows to admins on create/update. Loading and “No announcements created yet.” states.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/notifications</code><br/><span class="pill src">source-verified</span></td>
+        <td>Outbound notification ledger with filters (channel, status, type, source, chat id, search, date range), a detail panel, and retry/cancel actions (with confirm implied by action buttons; server audits).</td>
+        <td><code>notifications</code> (GET/PATCH)</td>
+        <td><span class="pill warn">prod-affecting</span> retry re-sends Telegram messages; cancel stops queued ones. Server validates the query and PATCH body with Zod (invalid date/limit/body → 400) and applies <code>from</code>/<code>to</code> on both the SQLite mirror and Prisma reads (invalid dates ignored by the service). Loading / “No outbound notifications found.” / error banner. No role check in the page (server guard applies).</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/db-health</code><br/><span class="pill src">source-verified</span></td>
+        <td>DB and runtime health, SQLite mirror state, ops counters, degraded-mode badge/control (PATCH), and manual actions: sync SQLite, push to Prisma, flush prices, flush logs, set ops counter, deploy prep (now async 202 + task id), backup (downloads base64), restore (upload), probe time, set/clear time correction, view data/table counts.</td>
+        <td><code>db-health</code> (GET/POST), <code>db-health/runtime</code>, <code>degraded-mode</code> (PATCH)</td>
+        <td><span class="pill warn">prod-affecting</span> / <span class="pill warn">destructive</span> restore overwrites the SQLite backup layer; push/flush write to Prisma; deploy prep queues a worker task. Server route requires the admin role (Spec 52).</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/ingest-csv</code><br/><span class="pill src">source-verified</span></td>
+        <td>CSV ingestion: table selector, file upload, ingest history table.</td>
+        <td><code>ingest/deals</code> (GET history, POST ingest)</td>
+        <td><span class="pill warn">prod-affecting</span> writes deal/announcement rows. Loading and “No data available. Upload a CSV file to get started.” states; role check.</td>
+      </tr>
+      <tr>
+        <td><code>/admin/utils/ingest-zip</code><br/><span class="pill src">source-verified</span></td>
+        <td>ZIP ingestion: uploads the archive via the admin upload API, then asks <code>/api/ingest/from-zip</code> (non-admin namespace) to process it.</td>
+        <td><code>upload</code>, <code>/api/ingest/from-zip</code></td>
+        <td><span class="pill warn">prod-affecting</span> writes ingested data; the archive is handed to <code>/api/ingest/from-zip</code> (that route's internals were not re-read). Progress/error text in-page.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/workers</code></td><td>GET, POST, PUT, DELETE, PATCH</td><td>admin role</td><td><code>WorkerTask</code> + <code>TaskEvent</code>; Zod task-create and action schemas; list filters, stats and queue counts; PATCH actions <code>runNow|cancel|retry|delete</code>; manual recommendation runs also write the cron ledger.</td></tr>
+      <tr><td><code>/api/admin/workers/trigger</code></td><td>POST, GET</td><td>admin role</td><td>POST spawns a cron task from a <code>CronJob</code> id (201 with task + cron job); GET returns a task with its event timeline plus the linked cron job (<code>taskId</code> required → 400, unknown → 404).</td></tr>
+      <tr><td><code>/api/admin/workers/status</code></td><td>GET, POST</td><td>admin role (both)</td><td><code>WorkerStatus</code> heartbeat with Zod (<code>idle|busy|offline</code>); GET reads SQLite mirror when ready and filters stale (&gt;5 min) heartbeats.</td></tr>
+      <tr><td><code>/api/admin/workers/execute</code></td><td>GET, PUT</td><td>admin session (helper)</td><td>Standalone worker contract; atomic claim via <code>updateAndCount</code>; PUT Zod-validates <code>completed|failed</code> and requeues while retries remain.</td></tr>
+      <tr><td><code>/api/admin/workers/engine</code></td><td>GET, POST</td><td>admin role (401)</td><td>GET is auth-first and side-effect free: it reports live <code>isWorkerRunning()</code> / <code>getCronDaemonStatus()</code> + pid, with no auto-start. POST <code>start|stop</code>; <code>start</code> is leader-gated fail-closed and answers “standing by” when another instance holds the lock. Per-instance state only.</td></tr>
+      <tr><td><code>/api/admin/workers/logs</code></td><td>GET, DELETE</td><td>admin role</td><td>Worker file logs (<code>worker_logs/</code>) via <code>worker-logger</code>; taskId capped at 128 chars, traversal-guarded in the logger; DELETE removes one log file.</td></tr>
+      <tr><td><code>/api/admin/cron</code></td><td>GET, POST, PUT, DELETE</td><td>admin role</td><td><code>CronJob</code> CRUD; Zod job schema (task-type enum, expression); computes <code>nextRun</code> with <code>calculateNextRun</code>; filters by active/type.</td></tr>
+      <tr><td><code>/api/admin/cron/daemon</code></td><td>GET</td><td>admin role</td><td>Daemon status cross-checked against the daemon heartbeat row and the shared leader row; reports running + heartbeat age.</td></tr>
+      <tr><td><code>/api/admin/monitoring</code></td><td>GET, PUT, DELETE</td><td>admin role</td><td>GET types over <code>RateLimitConfig</code>, <code>APIRequestLog</code>, in-memory NSE/HTTP logs and log files; PUT resolves anomalies / blocks identifiers; DELETE log files. Logs each HTTP request.</td></tr>
+      <tr><td><code>/api/admin/logs</code></td><td>GET, DELETE</td><td>admin role</td><td>Server/worker log access (<code>db-logger</code>, <code>worker-logger</code>): <code>type=stats|files|db|worker|content</code>, filters, cleanup by retention days. No admin page caller found; auxiliary API.</td></tr>
+      <tr><td><code>/api/admin/announcements</code></td><td>GET, POST, PUT, DELETE</td><td>admin role</td><td><code>AdminAnnouncement</code> (SQLite-first), creates in-app <code>Notification</code> rows for admins; PUT supports <code>toggleActive</code>; audits create/update/delete.</td></tr>
+      <tr><td><code>/api/admin/notifications</code></td><td>GET, PATCH</td><td>admin role</td><td><code>OutboundNotification</code> (SQLite mirror first) with Zod-validated filters and PATCH body; retry re-sends via Telegram and audits retry/cancel outcomes.</td></tr>
+      <tr><td><code>/api/admin/db-health</code></td><td>GET, POST</td><td>admin role</td><td>GET health + SQLite snapshot + ops counters + degraded modes; POST action switch (<code>sync_sqlite, flush_prices, flush_logs, push_to_prisma, deploy_prep, backup, restore, probe_time, set_time_correction, clear_time_correction, set_ops_counter</code>) with Zod for counter/time fields; audits most actions. <span class="pill warn">destructive</span></td></tr>
+      <tr><td><code>/api/admin/db-health/runtime</code></td><td>GET</td><td>admin role</td><td><code>WorkerStatus</code>, <code>CronJob</code>, <code>WorkerTask</code>, <code>TaskEvent</code> runtime snapshot.</td></tr>
+      <tr><td><code>/api/admin/degraded-mode</code></td><td>GET, PATCH</td><td><code>requireAdmin()</code></td><td>Degraded-mode state (persisted operator mode) and operator PATCH with Zod; the change is audited (<code>app/api/admin/degraded-mode/route.ts:126</code>). <span class="pill warn">prod-affecting</span></td></tr>
+      <tr><td><code>/api/admin/accelerate/probe</code></td><td>GET</td><td>admin role</td><td>Accelerate/DB reachability probe (<code>SELECT 1</code>), TTL-cached unless <code>force=1</code>; audits every admin probe; unreachable is a 200 state, not a 5xx.</td></tr>
+      <tr><td><code>/api/admin/upload</code></td><td>POST</td><td>admin role</td><td>Multipart upload to <code>dailyUploads/zip/</code> with sanitized filename + unique prefix; CSV files also spawn a <code>csv_processing</code> worker task; audits.</td></tr>
+      <tr><td><code>/api/admin/ingest/deals</code></td><td>GET, POST</td><td>admin role</td><td>Ingests deals/announcements into <code>BlockDeal</code>, <code>BulkDeal</code>, <code>ShortSelling</code>, <code>CorporateAction</code>, <code>CorporateAnnouncement</code>; GET returns paginated history per table.</td></tr>
+      <tr><td><code>/api/admin/ingest/announcements</code></td><td>POST</td><td>admin role</td><td>Fetches/creates <code>CorporateAnnouncement</code> rows; audits. No page caller found in <code>app/admin</code>.</td></tr>
+      <tr><td><code>/api/admin/predeploy/preserve</code></td><td>POST, GET</td><td>deploy token <em>or</em> admin session (<span class="pill bad">token path when configured</span>)</td><td>POST snapshot → versioned backup → SQLite-to-Prisma push (returns <code>pushed|backed_up|skipped</code>); GET read-only status (outbox pending, breaker, backups). Called by the deploy pipeline, not an admin page (no admin page caller found); audits session callers.</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="audit">12. Audit</h2>
+
+  <h3>Pages</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Page</th><th>What it shows / controls</th><th>Calls</th><th>Risk &amp; states</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/admin/audit</code><br/><span class="pill src">source-verified</span></td>
+        <td>Audit log browser: action/date filters, paginated table (50/page), colour-coded action badges (API, NSE, user, portfolio, AI, screener, Telegram, recommendation, system events), delete logs.</td>
+        <td><code>audit</code> (GET/DELETE)</td>
+        <td><span class="pill warn">destructive</span> delete requires an <code>olderThan</code> ISO date on the server. Error banner; “No audit logs found.” empty state. No client role check.</td>
+      </tr>
+    </tbody>
+  </table></div>
+
+  <h3>APIs</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Route</th><th>Methods</th><th>Guard</th><th>Backing data / behaviour</th></tr></thead>
+    <tbody>
+      <tr><td><code>/api/admin/audit</code></td><td>GET, POST, DELETE</td><td>admin role</td><td><code>AuditLog</code>: filtered list with pagination; POST creates one entry (Zod); DELETE requires <code>olderThan</code> and returns the deleted count (<code>:110-132</code>).</td></tr>
+    </tbody>
+  </table></div>
+
+  <!-- ============================================================ -->
+  <h2 id="captures">13. Runtime captures (all 35 admin pages)</h2>
+  <p class="small">Captured 2026-12-12 in one admin session on the local dev server (Chrome, 1440×900, documented sandbox admin account). These are <strong>local-only, not production</strong>, and no live NSE value is asserted from them. A page is marked <strong>empty</strong> only when it showed its own no-data state; every other page is marked <strong>loaded</strong> (HTTP 200, no error boundary). Two pages kept a pulsing element, so their skeleton wait hit the 60 s cap before the capture; they are noted inline. Screenshots live under <code>docs/explainers/images/</code>.</p>
+
+  <h3>Entry &amp; overview</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-1440.png" alt="Admin dashboard at 1440 by 900: admin sidebar on the left and a card grid of console areas." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin</code> · <strong>loaded</strong> · The admin sidebar lists every console area (Dashboard through Ingest CSV, plus Docs) and the card grid links to the day-to-day consoles starting with User Management. Local data, not production.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> jump to any admin area from the cards or the sidebar. This is the console's entry point, so a session or role problem usually appears here first as a redirect or the shared “Checking permissions...” state.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-1440.png" alt="Admin Utils overview page with a utils sidebar and overview cards for users, portfolio, database and system status." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils</code> · <strong>loaded</strong> · The Admin Utils overview: its own sidebar (Overview, AI Agents, AI Monitoring, Users, Sessions, … DB Health, Ingest ZIP/CSV) and the overview cards with a “LAST SYNCED” marker. Values are this local instance's.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> read the user/portfolio/database/system-status markers and use the utils sidebar to reach every ops page.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-access-denied-1440.png" alt="Access Denied page inside the admin shell with the message that the signed-in user has no permission." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/access-denied</code> · <strong>loaded</strong> · The static “Access Denied” explanation (“You do not have permission to access this page.”) rendered inside the admin shell. Opened directly as an admin, so this is the page's own message, not an error boundary.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> read why access was denied and go back to the dashboard or sign out and try again. The admin layout still wraps this page, so its reachability for a non-admin remains a source observation, not a measured finding.</p>
+
+  <h3>AI agents &amp; AI monitoring</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-ai-1440.png" alt="AI Agent Configuration page with model settings, custom models and connection test controls." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/ai</code> · <strong>loaded</strong> · “AI Agent Configuration” heading and description, then the model settings form (model, temperature, max tokens, enabled) and the custom-model management area. The masked key is shown masked.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> review or change the active model and its settings, add/remove custom models, test the provider connection, clear the in-memory AI buffer and discover models from the live catalog. Changes affect recommendations and intelligence.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-ai-monitoring-1440.png" alt="AI Monitoring page with persisted call statistics, a timeframe selector and a recent-calls list." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/ai-monitoring</code> · <strong>loaded</strong> · “AI Monitoring” marked DB persisted, with the stats cards, timeframe selector and recent calls rendered from local data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> review AI call statistics and recent calls, clear the in-memory buffer, or clear the daily-quota latch. Clearing the latch re-enables AI calls immediately.</p>
+
+  <h3>Decision engine tuning</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-decision-engine-tuning-1440.png" alt="Decision Engine Tuning page with scope and parameter controls, a slider with numeric input, a metrics area and Validate, Apply and Rollback actions." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/decision-engine-tuning</code> · <strong>loaded</strong> · The scope/parameter controls, the bounded slider paired with an exact numeric input, the metrics area and the Validate/Apply/Rollback actions. Metrics are local aggregate data, not production performance.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> inspect the allow-listed parameter set and its metrics, dry-run a bounded change, then apply it (version-checked and audited) or roll back as a new version. The feature flag is off by default, so the page is read-only until an operator enables it.</p>
+
+  <h3>Users, sessions &amp; access</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-users-1440.png" alt="User Management admin page with heading, subtitle and the users management interface." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/users</code> · <strong>loaded</strong> · “User Management” with its subtitle (“Manage application users, roles, and access requests.”) and the users/requests/reset interface below. Local sandbox accounts only.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> review users, approve or reject join and password-reset requests, edit roles, block accounts, unlink Telegram and delete users. Every destructive button asks for confirmation.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-users-id-1440.png" alt="Single-user admin detail page for user id 7 with profile fields, role and an edit form." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/users/[id]</code> (real local id 7) · <strong>loaded</strong> · “User Details” with the back link, profile information fields, role and the edit controls. The row is local sandbox data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> inspect one user's profile, role and portfolio, and edit name/email/role/password. The save is a real PUT that can change login and role.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-sessions-1440.png" alt="Session Management page with total, active, expired and user statistics cards, a filter and a session table." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/sessions</code> · <strong>loaded</strong> · “Session Management” with total/active/expired/user stats, a user filter and the session table. Counts are local.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> invalidate one session or all sessions for a user (both confirmed). That logs people out, so treat it as a live-access action.</p>
+
+  <h3>Alerts &amp; Telegram</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-alerts-1440.png" alt="Alert Management page with tabs for alerts, channels, secrets, delivery logs and Telegram." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/alerts</code> · <strong>loaded</strong> · “Alert Management” and its tabbed surface (alerts, channels, secrets, delivery logs, Telegram). Secret values stay hidden unless explicitly revealed.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> manage alerts, delivery channels and secrets, acknowledge delivery events, and inspect Telegram subscribers/deliveries. Deleting a channel or secret breaks delivery, and the test action sends a real Telegram message.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-telegram-1440.png" alt="Telegram admin overview with zero linked, verified, Telegram-event and AI-event counters, quick links and a bot command reference." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram</code> · <strong>loaded</strong> (zero counts) · The Telegram overview with quick links, 0 TOTAL LINKED / 0 VERIFIED / 0 TELEGRAM EVENTS / 0 AI AGENT EVENTS cards and the bot-command reference. Counts are this local sandbox's.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> jump to Broadcast, Subscribers or Settings and read the bot command list.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-telegram-broadcast-1440.png" alt="Telegram broadcast page with compose form, title and message counters and a send button." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/broadcast</code> · <strong>loaded</strong> (zero subscribers) · The Compose Broadcast form: title (0/100 counter), message (0/4000 counter) and “Send Broadcast to ? Subscribers” with the subscriber summary above it.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> compose and send a Telegram broadcast to every verified subscriber. It sends real messages, and the page has no confirmation dialog.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-telegram-subscribers-1440.png" alt="Telegram subscribers page with zero total, active and inactive counters and an empty table." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/subscribers</code> · <strong>empty</strong> · 0 TOTAL / 0 ACTIVE / 0 INACTIVE and “No Telegram subscribers found” with All/Active/Inactive filters and Refresh.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> filter and refresh the subscriber list. Read-only.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-telegram-deliveries-1440.png" alt="Telegram delivery log page showing an All (0) filter, a refresh button and no delivery events." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/deliveries</code> · <strong>empty</strong> · “Telegram Delivery Events” with All (0), Refresh and “No delivery events found”. Reads the audit trail, not the outbound-notification ledger.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> filter and refresh delivery events. Read-only.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-telegram-settings-1440.png" alt="Telegram settings page showing configured token and chat id status, a verify button and environment variable reference." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/settings</code> · <strong>loaded</strong> · Bot Configuration shows the token and chat-id env vars as CONFIGURED (values masked), with “Verify Bot Connection” and the env-variable reference. No secret value is displayed.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> verify the bot with a live <code>getMe</code> and read configuration status. The token and full chat id are never shown.</p>
+
+  <h3>Holdings</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-holdings-1440.png" alt="Portfolio Holdings admin page with a user picker and transaction management controls." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/holdings</code> · <strong>loaded</strong> · “Portfolio Holdings” with its subtitle (“Manage user transactions and portfolio equity.”), the user picker and the transaction table/editor. Local portfolio data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> pick a user, inspect and add/edit/delete their transactions. Writes change real portfolio holdings.</p>
+
+  <h3>Recommendations</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-recommendations-1440.png" alt="Stock Recommendations admin page with the picks list and create and edit form." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/recommendations</code> · <strong>loaded</strong> · “Stock Recommendations” with its subtitle and the manual-picks list plus create/edit form (symbol search, optional image). No live NSE value is asserted.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> manage the manual stock-picks feed (create, edit, delete, bulk delete). Edits are public-facing.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-recommendations-daily-1440.png" alt="Daily Recommendations Engine admin page with statistics, run history and manual run and performance buttons." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/recommendations/daily</code> · <strong>loaded</strong> · “Daily Recommendations Engine” with the engine statistics, recent run list (expandable to stocks) and the Run Now / Check Performance / Check Swing Performance triggers. Counts are local sandbox data, not production results.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> inspect a run, edit or delete a stock, delete a whole run, and queue a manual run or performance check. Every trigger becomes a worker task.</p>
+
+  <h3>Market data</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-corporate-actions-1440.png" alt="Corporate Actions admin page with bulk selection, CSV upload and export controls." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/corporate-actions</code> · <strong>loaded</strong> · “Corporate Actions” with its subtitle, the multi-select table, CSV upload and Export CSV. Rows are local data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> review, upload (CSV) or bulk-delete corporate actions and export them. Bulk delete is destructive and confirmed.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-dividends-1440.png" alt="Dividend Management page with statistics, a filterable dividend list and a manual entry form." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/dividends</code> · <strong>loaded</strong> · “Dividend Management” with stats, the filterable dividend list and the manual-entry form. A long page, hence the tall full-page image; records are local.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> review dividends, add a manual entry and delete records. Writes and deletes touch <code>CorporateAction</code> dividend rows.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-live-prices-1440.png" alt="Live Prices SSE dashboard with connected clients, tracked symbols, poll interval and market status cards." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/live-prices</code> · <strong>loaded</strong> · The SSE dashboard: connected clients, tracked/cached symbols, active subscriptions, poll interval, market open/closed state, uptime and the tracked-symbol list. State is this local instance's.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> monitor the price stream and restart price sync. Restart briefly interrupts the stream.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-nse-sync-1440.png" alt="NSE Data Synchronization page with sync status, historical range controls, cache clears and a stock index list." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/nse-sync</code> · <strong>loaded</strong> (skeleton wait capped at 60 s because a pulsing element stayed visible) · “NSE Data Synchronization” with status, Sync Now, historical date-range and data-type controls, per-type cache clears and the stock-index list. No live NSE value is asserted.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> run live/historical syncs, clear caches and sync index stock lists. Every action is confirm-gated and writes market data; requests are long-running.</p>
+
+  <h3>Google Sheets</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-google-sheets-1440.png" alt="Google Sheets Tracking admin console with per-tab header status, configuration and ledger controls." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/google-sheets</code> · <strong>loaded</strong> · “Google Sheets Tracking” with its subtitle and the per-tab header status, env/OAuth/config status and ledger controls. The sheet id is masked; no credentials are shown.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> check per-tab status, save/enable config, sync a tab, queue a custom rescan (worker task, polled) and remove unreadable ledger rows. The ledger delete is the only destructive action.</p>
+
+  <h3>Tax &amp; rebalancer</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-tax-1440.png" alt="Tax Management page with a financial-year selector and capital-gains summary cards." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/tax</code> · <strong>loaded</strong> · “Tax Management” with its subtitle (“Aggregate capital gains overview across all users”), the financial-year selector and summary cards. Local portfolio data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> switch financial years and read cross-user STCG/LTCG aggregates. The page is read-only; the API's PATCH only logs and echoes the config per the source comment.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-rebalance-1440.png" alt="Rebalancer Management page with aggregate configuration counts, category usage and a configuration table." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/rebalance</code> · <strong>loaded</strong> · “Rebalancer Management” with its subtitle, aggregate config counts, category usage and the configuration table. Local data; empty-state text appears when there is nothing to list.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> read how many users have rebalancer configs and which categories they use. Read-only.</p>
+
+  <h3>Ops utilities</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-tasks-1440.png" alt="Task Manager with cron, tasks and workers cross-links, category and status filters and a task table." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/tasks</code> · <strong>loaded</strong> · “Task Manager” with the cron/tasks/workers cross-links, category and status filters and the task table with expandable detail/events. Task names and counts are local sandbox state.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> inspect or create tasks, trigger a cron job, and cancel, re-run or delete a task. These are real queue operations.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-workers-1440.png" alt="Background Workers page with tasks, workers and logs tabs, engine start-stop controls and a scheduler leadership card." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/workers</code> · <strong>loaded</strong> · “Background Workers” with the tasks/workers/logs tabs, engine start/stop controls, scheduler-leadership card and the Accelerate probe. Heartbeats and leadership are this local instance's.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> manage tasks, read worker heartbeats and leadership, start or stop the in-process engine, probe the database and read/delete worker logs. Engine state is per instance, not cluster-wide truth.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-cron-1440.png" alt="Cron Config page with daemon status and heartbeat plus a scheduled-job table with run-now controls." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/cron</code> · <strong>loaded</strong> (skeleton wait capped at 60 s because a pulsing element stayed visible) · “Cron Config” with the daemon status/heartbeat block and the job table (create/edit/toggle/delete/Run now). Job names and next-run times are local data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> create, edit, pause, delete or immediately fire a cron job. Schedules drive real recurring work; in dev the daemon status can read “not running” even while it is alive.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-monitoring-1440.png" alt="API Monitoring page with timeframe buttons and tabs for overview, NSE, HTTP, server, DB and worker logs, anomalies and rate limits." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/monitoring</code> · <strong>loaded</strong> · “API Monitoring” with timeframe buttons and the tab strip (overview, NSE logs/calls, HTTP logs, server logs, DB logs, worker logs, anomalies, rate limits). Entries are local.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> review logs and anomalies, resolve anomalies, block/unblock identifiers, delete log files and download worker logs. Rate-limit changes affect requests.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-announcements-1440.png" alt="Admin Announcements page for creating banner notifications for users and admins." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/announcements</code> · <strong>loaded</strong> · “Admin Announcements” with its subtitle (“Create and manage banner notifications for users and admins.”) and the announcement editor/list. Local content.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> create or edit announcements, toggle them active and delete them. Creating or updating also fans out in-app notifications to admins.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-notifications-1440.png" alt="Outbound Notifications ledger with filters, a results table and a detail panel." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/notifications</code> · <strong>loaded</strong> · “Outbound Notifications” (“Unified per-recipient send history for Telegram, in-app, …”) with the channel/status/type/source/chat-id/search/date filters, results table and detail panel. Rows are local sandbox data; recipient identifiers and message bodies are not reproduced in this document.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> find a delivery, inspect it, then retry or cancel it. Retry re-sends through Telegram and cancel stops a queued send; both are audited.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-db-health-1440.png" alt="Database Health page with Prisma and SQLite status, ops monitoring and manual maintenance actions." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/db-health</code> · <strong>loaded</strong> · “Database Health” with Prisma + SQLite backup status, ops monitoring, price-cache/error-log cards and the manual actions (sync, push, flush, backup/restore, probe, time correction, ops counter, deploy prep). Values are this local instance's readings.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> read the DB/mirror/degraded state and run maintenance. Restore overwrites the SQLite layer and push/flush write to Prisma, so this is the most destructive utility page; deploy prep queues a worker task and returns a task id.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-ingest-csv-1440.png" alt="Ingest CSV page with a table selector, file upload and ingest history." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/ingest-csv</code> · <strong>loaded</strong> · “Ingest CSV” with its subtitle (“Upload CSV files for Block Deals, Bulk Deals, and Short Selling data.”), the upload control, table selector and ingest history. Local history data.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> upload a CSV for Block Deals, Bulk Deals or Short Selling and review the ingest history. Uploads write rows.</p>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-utils-ingest-zip-1440.png" alt="Ingest NSE ZIP page with an archive upload control and processing feedback area." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/ingest-zip</code> · <strong>loaded</strong> · “Ingest NSE ZIP” with its subtitle (“Upload daily index/market charts ZIP file provided by NSE…”) and the upload/feedback area. No archive was uploaded during the capture.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> upload an NSE daily archive ZIP for processing. The file is written to the upload area and then handed to the ingest route, which writes ingested data.</p>
+
+  <h3>Audit</h3>
+
+  <figure class="shot">
+    <img src="./images/explainer-admin-audit-1440.png" alt="Audit Management page with action and date filters, colour-coded action badges and a paginated log table." loading="lazy" />
+    <figcaption><span class="pill rt">local capture</span> <code>/admin/audit</code> · <strong>loaded</strong> · “Audit Management” with action/date filters, the paginated log table (50/page), colour-coded action badges and Clear Old Logs. Entries are local.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> browse and filter audit entries and delete old logs (the server requires an <code>olderThan</code> date). Deletion is irreversible.</p>
+
+
+  <h2 id="gaps">14. Verification &amp; gaps</h2>
+  <div class="card">
+    <p><strong>What was checked</strong> <span class="pill src">source-verified</span>: every file listed in this document was enumerated from the working tree; guards, models, methods, layouts and key behaviours were read in source (with line references on the load-bearing claims). A capture pass then opened all 35 admin pages in Chrome against the local dev server; no app test was run. A final documentation-only audit re-read the working tree on 2026-12-12 and corrected stale guard claims (worker engine, notification validation, Spec 52 hardening); the capture pass was re-run afterwards so every figure reflects a fully compiled page.</p>
+    <p><strong>What is not verified</strong> <span class="pill rt">runtime not verified</span>:</p>
+    <ul>
+      <li>Runtime captures exist for all 35 admin pages in §13 (local dev server, Chrome, 1440×900, admin session, 2026-12-12). Nothing was captured from production. Mobile/responsive and dark mode were not re-captured in this pass; the two pages that kept a pulsing element are marked in their captions.</li>
+      <li>All 35 pages were opened with a real admin session; every navigation returned HTTP 200 with no error boundary, and the capture script recorded no console errors or page errors for them. No admin API route was exercised directly, and the guard claims still come from source.</li>
+      <li>Data shapes, pagination limits and error states shown here are the source's own contract, not observed responses.</li>
+      <li>The Telegram layout's nested <code>&lt;main&gt;</code> and the access-denied reachability caveat are source observations, not measured accessibility findings.</li>
+    </ul>
+    <p><strong>Notable source-level findings</strong> (reported, not fixed):</p>
+    <ul>
+      <li>Spec 52 added admin-role checks to <code>/api/admin/db-health</code>, <code>/api/admin/db-usage</code> and <code>/api/admin/nse/results-comparison</code> (verified by <code>lib/__tests__/apiAuthHardening.test.ts</code> + <code>lib/__tests__/dbHealthRoute.test.ts</code>, 41 tests). The later hardening round also added <code>DELETE /api/alerts</code>, confined <code>/api/ingest/from-zip</code> to <code>dailyUploads/zip</code>, made <code>workers/engine</code> GET auth-first, and scoped <code>/api/alerts/check</code> to the caller's own <code>UserAlert</code> rows for non-admins (admin still runs the global check) (<code>app/api/alerts/check/route.ts:15-39</code>). Remaining: the from-zip confinement is lexical only (symlink/realpath resolution not re-verified); the engine's live state is still per instance.</li>
+      <li><code>workers/engine</code> GET no longer starts background services; the old <code>autoStarted</code> latch was removed and the route reports live process state after the auth check. Because that state is per instance, it does not prove another instance is running.</li>
+      <li>Audit logging is not applied uniformly to mutating admin routes.</li>
+      <li>Client-side admin checks are duplicated inconsistently across pages; the shared layout guard is the only universal one, and it wraps the access-denied page too.</li>
+    </ul>
+    <p class="small" style="margin-bottom:0">Document scope: this file only. No app code, schema, package, environment or production setting was changed; no git command was run beyond reading status.</p>
+  </div>
+</main>
+</body>
+</html>

@@ -77,6 +77,7 @@ async function getSqliteFallback() {
 interface RegisteredTask {
   task: ReturnType<typeof cron.schedule>;
   expression: string;
+  timezone: string;
 }
 
 let running = false;
@@ -285,8 +286,10 @@ export async function syncCronJobs(): Promise<{ registered: number }> {
     seen.add(job.id);
     const expression = job.cronExpression?.trim() ?? "";
     const existing = tasks.get(job.id);
+    const timezone =
+      ((job.config as Record<string, unknown> | null)?.timezone as string | undefined) || DEFAULT_TIMEZONE;
 
-    if (existing && existing.expression === expression) continue; // unchanged
+    if (existing && existing.expression === expression && existing.timezone === timezone) continue; // unchanged
 
     if (existing) {
       existing.task.destroy();
@@ -299,8 +302,6 @@ export async function syncCronJobs(): Promise<{ registered: number }> {
       continue;
     }
 
-    const timezone =
-      (job.config as Record<string, unknown> | null)?.timezone as string | undefined || DEFAULT_TIMEZONE;
     // Spec 25 observability: a system-managed job pinned to a non-UTC timezone
     // is the exact drift this release fixes (prod rows were persisted with
     // `timezone: "Asia/Kolkata"`). ensureRecommendationCrons self-heals the DB
@@ -323,7 +324,7 @@ export async function syncCronJobs(): Promise<{ registered: number }> {
         },
         { timezone },
       );
-      tasks.set(job.id, { task, expression });
+      tasks.set(job.id, { task, expression, timezone });
       logger.info({ msg: "Scheduled cron job", jobId: job.id, name: job.name, expression, timezone });
     } catch (error) {
       logger.warn({ msg: "Failed to schedule cron job", jobId: job.id, name: job.name, error: error instanceof Error ? error.message : String(error) });

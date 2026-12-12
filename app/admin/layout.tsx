@@ -10,6 +10,7 @@ const navItems = [
   { name: "Dashboard", href: "/admin" },
   { name: "AI Agents", href: "/admin/ai" },
   { name: "AI Monitoring", href: "/admin/utils/ai-monitoring" },
+  { name: "Decision Tuning", href: "/admin/decision-engine-tuning" },
   { name: "Users", href: "/admin/users" },
   { name: "Sessions", href: "/admin/sessions" },
   { name: "Alerts", href: "/admin/alerts" },

@@ -1,15 +1,34 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 
 export default function CreatePortfolioPage() {
-    const { data: session, status } = useSession();
+    const { status } = useSession();
     const router = useRouter();
     const [name, setName] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+
+    // Hooks must run unconditionally: these effects sit before the early returns.
+    useEffect(() => {
+        if (status === 'unauthenticated') router.push('/auth/signin');
+    }, [status, router]);
+
+    useEffect(() => {
+        if (status !== 'authenticated') return;
+        let cancelled = false;
+        fetch('/api/portfolio')
+            .then(res => res.json())
+            .then(data => {
+                if (!cancelled && (data?.hasPortfolio || data?.id)) {
+                    router.replace('/portfolio');
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [status, router]);
 
     if (status === 'loading') {
         return (
@@ -20,22 +39,8 @@ export default function CreatePortfolioPage() {
     }
 
     if (status === 'unauthenticated') {
-        router.push('/auth/signin');
         return null;
     }
-
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useState(() => {
-        if (typeof window !== 'undefined') {
-            fetch('/api/portfolio')
-                .then(res => res.json())
-                .then(data => {
-                    if (data.hasPortfolio || data.id) {
-                        router.replace('/portfolio');
-                    }
-                });
-        }
-    });
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

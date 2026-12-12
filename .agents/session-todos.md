@@ -1,3 +1,25 @@
+## Current (2026-12-11 — `spec-driven-development` + Spec 50 capability DRAFT; v3.64.12 draft; session `2026-12-11-72df774a`)
+
+### Done
+- [x] Check + add canonical `.agents/skills/spec-driven-development/SKILL.md`; no `.opencode/skills`; no duplicate; register `.agents/AGENT-SKILL-MATRIX.md`; repo `AGENTS.md`, changelog, Primer, agent-memory, TODO, master, session, handoff. Verified `skill` **RED→GREEN** + harness discovery; `check-doc-sizes` + `git diff --check`. No package/schema/env/prod; no app test run; no auto git.
+- [x] `.agents/specs/50-decision-engine-tuning-capability.md` DRAFT; user chooses production Daily + Swing + **Decision Engine Tuning + notification gaps**; Phase B read-only analytics + sensitivity → Phase C runtime manual tuning; verified existing `OutboundNotification` + no duplicate + conditional gaps; no invented product truth. Spec50 `OPEN QUESTIONS`. **No implementation.**
+- [x] `skill-host-compat` check attempted; `scripts/ci/validate-skill-host-compat.js` absent; no repo-native replacement; no package install.
+
+### Blocked
+- [ ] Human clarify `OPEN QUESTIONS`, approve capability; then `spec-driven-development`, then `writing-plans`; approve spec + plan before implementation. Exact param inventory + safe bounds + evaluation + `paramSetId` + `Secret.metadata` + performance attribution + notification `userId` + type grouping + scope + rollout + rollback. Schema/package/env/prod need permission.
+- [ ] `skill-host-compat` validation script absent; not verified.
+
+## Current (2026-12-11 — Scheduler timezone rescheduling; v3.64.11 draft; session `2026-12-11-72df774a`)
+
+### Done
+- [x] `lib/services/worker/cron-daemon.ts` `syncCronJobs` `RegisteredTask.timezone`; early return only when expression + timezone match; `task.destroy()` + re-schedule on either change. Default UTC; per-job `config.timezone`; system-managed non-UTC warning. No schedule-value change. Daily Recommendations `30 4 * * 1-5` UTC = `10:00 AM IST` Mon-Fri. No `catchUpMissedCronJobs`, `ensureDailyRecommendationRan`, `spawnDueCronJob`, worker, SQLite, API, telegram change. No schema/package/env/prod.
+- [x] Regression `lib/__tests__/cron-daemon.test.ts` `re-registers when schedule timezone changes even when expression unchanged`; RED `length 1`→GREEN. Relevant scheduler **57 passed**; Jest **146/146 (2118+4; 0 failed)**; `npx tsc --noEmit`; `npm run lint` **0 errors** existing warnings; `npm run quickbuild` **198/198**; `git diff --check`.
+- [x] Docs v3.64.11 `AGENTS.md`, `.agents/CHANGELOG.md`, `.agents/changelog/versions-v3.64.md`, `Primer.md`, `agent-memory.md`, `Lessons.md` `### 196`, `TODO.md`, `.agents/docs/tasks-cron-workers.md`, session `decisions.md` + `flow.md`. No API/OpenAPI; no `.agents/master-todo`, `.agents/handoffs`, `memory`, `.agents/memory`, `.ecc/memory`, `HANDOFF`; no auto git.
+
+### Blockers / carry-forward
+- [ ] Production `outbound_notifications`, `cron_jobs`, `worker_tasks` NOT queried; schedule drift + triggering not checked; read-only approval expired undecided; no production change. Production DB query + schedule drift check still blocked on read-only approval.
+- [ ] Late catch-up can cause non-morning delivery; existing `Cron boot catch-up` + overdue `nextRun` recovery observed; `catchUpMissedCronJobs` + `ensureDailyRecommendationRan` intentionally preserved; no production triggering verified.
+
 ## Current (2026-12-11 — Serverless pg pool cap; v3.64.10 draft; `fix/serverless-db-pool-cap`)
 
 ### Done

@@ -130,23 +130,42 @@ describe("recommendationPerformanceService", () => {
       expect(cols.some((c) => c.key === "symbol" && c.defaultValue)).toBe(true);
       expect(cols.find((c) => c.key === "status")?.filterable).toBe(true);
     });
+
+    it("exposes analysisMode as a default column", () => {
+      const col = getPerformanceColumns().find((c) => c.key === "analysisMode");
+      expect(col).toBeDefined();
+      expect(col?.label).toBe("Analysis Mode");
+      expect(col?.defaultValue).toBe(true);
+    });
   });
 
   describe("getPerformanceList", () => {
-    it("excludes trackers created today (next-day promotion)", async () => {
+    // Spec 53 intentionally changed the next-day rule: today's trackers are
+    // visible by default (includeToday=true). This replaces the old exclusion test.
+    it("includes trackers created today by default (Spec 53)", async () => {
       tracker.all.mockResolvedValue([makeTracker()]);
       tracker.aggregate.mockResolvedValue({ n: 1 });
 
       const res = await getPerformanceList({ limit: 10, offset: 0 });
 
       expect(tracker.all).toHaveBeenCalledTimes(1);
+      // No filters + includeToday → no where predicate at all.
+      expect(tracker.where).not.toHaveBeenCalled();
+      expect(res.items).toHaveLength(1);
+      expect(res.total).toBe(1);
+      expect(res.columns.length).toBeGreaterThan(0);
+    });
+
+    it("excludes trackers created today when includeToday=false", async () => {
+      tracker.all.mockResolvedValue([makeTracker()]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
+
+      await getPerformanceList({ limit: 10, includeToday: false });
+
       const predicate = tracker.where.mock.calls[0][0];
       const lt = jest.fn(() => "CUTOFF");
       predicate({ createdAt: { lt } });
       expect(lt.mock.calls[0][0]).toBeInstanceOf(Date);
-      expect(res.items).toHaveLength(1);
-      expect(res.total).toBe(1);
-      expect(res.columns.length).toBeGreaterThan(0);
     });
 
     it("computes returnPercent from current vs entry price", async () => {
@@ -210,6 +229,29 @@ describe("recommendationPerformanceService", () => {
       expect(tracker.where).toHaveBeenCalledWith({ status: "target_achieved" });
       expect(tracker.where).toHaveBeenCalledWith({ timeHorizon: "btst" });
       expect(tracker.where).toHaveBeenCalledWith({ aiRecommendation: "BUY" });
+    });
+
+    it("queries BOTH active and tracking when the tracking filter is requested", async () => {
+      tracker.all.mockResolvedValue([]);
+      tracker.aggregate.mockResolvedValue({ n: 0 });
+
+      await getPerformanceList({ status: "tracking" });
+
+      const predicate = tracker.where.mock.calls.at(-1)![0] as (r: {
+        status: { in: (v: string[]) => unknown };
+      }) => unknown;
+      const statusIn = jest.fn(() => "PREDICATE");
+      predicate({ status: { in: statusIn } });
+      expect(statusIn).toHaveBeenCalledWith(["active", "tracking"]);
+    });
+
+    it("rounds legacy float confidence to one decimal", async () => {
+      tracker.all.mockResolvedValue([makeTracker({ confidence: 72.345 })]);
+      tracker.aggregate.mockResolvedValue({ n: 1 });
+
+      const res = await getPerformanceList({});
+
+      expect(res.items[0].confidence).toBe(72.3);
     });
 
     it("sorts by returnPercent in JS (computed field, not stored)", async () => {
@@ -302,6 +344,8 @@ describe("recommendationPerformanceService", () => {
       expect(snapshot.returnPercent).toBe(12);
       expect(tracker.where).toHaveBeenCalledWith({ id: "old-1" });
       expect(tracker.delete).toHaveBeenCalledTimes(1);
+      // Tracker writes invalidate the shared recommendations cache.
+      expect(recommendationsCache.flushAll).toHaveBeenCalled();
     });
 
     it("is idempotent — skips trackers already snapshotted", async () => {

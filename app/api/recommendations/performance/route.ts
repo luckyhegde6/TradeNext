@@ -10,12 +10,12 @@ export const runtime = "nodejs";
 
 // GET /api/recommendations/performance — Public performance list + column metadata
 // Query params (all optional, Zod-validated):
-//   limit, offset, status, category, recommendation, sort, order
+//   limit, offset, status, category, recommendation, sort, order, scope, includeToday
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().min(0).optional(),
   status: z
-    .enum(["tracking", "target_achieved", "stop_loss_hit"])
+    .enum(["active", "tracking", "expired", "target_achieved", "stop_loss_hit"])
     .optional(),
   category: z.enum(["btst", "short", "swing", "medium", "long"]).optional(),
   recommendation: z.enum(["BUY", "HOLD", "SELL"]).optional(),
@@ -34,6 +34,10 @@ const querySchema = z.object({
     ])
     .optional(),
   order: z.enum(["asc", "desc"]).optional(),
+  // Spec 53: daily trackers (default) or the read-only SwingSignal surface.
+  scope: z.enum(["daily", "swing"]).optional(),
+  // Spec 53: boolean coercion from `"true"`/`"false"`; anything else is a 400.
+  includeToday: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
 });
 
 export async function GET(req: NextRequest) {

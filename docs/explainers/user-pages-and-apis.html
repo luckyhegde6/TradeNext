@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TradeNext user pages &amp; APIs</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --brand:#2563eb; --warn:#b45309; --ok:#15803d; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#020617; --card:#0f172a; --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --brand:#60a5fa; --warn:#fbbf24; --ok:#4ade80; --bad:#f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.25rem; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.02rem; margin: 0 0 6px; }
+  h4 { font-size: .95rem; margin: 18px 0 8px; }
+  p { margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  code { font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace; background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .pill { display:inline-block; font-size:.7rem; font-weight:600; padding:1px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .pill.pub { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .pill.auth { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 40%, transparent); }
+  .pill.admin { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .pill.stub { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+  .pill.src { color: var(--ok); }
+  .pill.rt { color: var(--warn); }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; margin: 2px 0 8px; }
+  table { width:100%; border-collapse: collapse; font-size: .88rem; background: var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin: 10px 0 18px; }
+  th, td { text-align:left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; background: color-mix(in srgb, var(--line) 30%, transparent); }
+  tr:last-child td { border-bottom: none; }
+  td code, th code { white-space: nowrap; }
+  ul, ol { margin: 0 0 12px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  pre { background: var(--card); border:1px solid var(--line); border-radius: 10px; padding: 14px; overflow-x: auto; font: .82rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .toc { columns: 2; column-gap: 28px; font-size: .9rem; }
+  .toc a { color: var(--brand); text-decoration: none; display: block; padding: 1px 0; }
+  .toc a:hover { text-decoration: underline; }
+  .file { color: var(--muted); font-size: .78rem; margin: 0 0 8px; font-family: ui-monospace, Consolas, monospace; }
+  dl { margin: 0; display:grid; grid-template-columns: 120px 1fr; gap: 3px 10px; font-size: .88rem; }
+  dt { color: var(--muted); font-weight: 600; }
+  dd { margin: 0; }
+  .note { border-left: 3px solid var(--warn); padding: 6px 12px; background: color-mix(in srgb, var(--warn) 8%, transparent); border-radius: 0 8px 8px 0; font-size: .88rem; }
+  .ok { border-left: 3px solid var(--ok); padding: 6px 12px; background: color-mix(in srgb, var(--ok) 8%, transparent); border-radius: 0 8px 8px 0; font-size: .88rem; }
+  .muted { color: var(--muted); }
+  .legend td:first-child { width: 170px; }
+  figure.shot { margin: 14px 0 6px; }
+  figure.shot img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius: 12px; background: var(--card); }
+  figure.shot figcaption { color: var(--muted); font-size: .85rem; padding: 8px 2px 0; }
+  p.what { font-size: .9rem; margin: 6px 0 0; }
+  @media (max-width: 700px) {
+    .toc { columns: 1; }
+    dl { grid-template-columns: 1fr; }
+    dt { margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>TradeNext user pages &amp; APIs</h1>
+<p class="sub">Every non-admin page and every non-admin API route in this repository, grouped by domain.
+Written from repo source only (branch <code>fix/serverless-db-pool-cap</code>, 2026-12-12) &mdash; no dev server, no tests in the writing pass.
+One later runtime capture was added for the Recommendations <strong>Performance</strong> tab (local dev server, 2026-12-12, local-only data); everywhere else a visual would normally go, this document uses text diagrams and tables.</p>
+
+<div class="pills">
+  <span class="pill src">source-verified</span>
+  <span class="pill rt">runtime not verified</span>
+  <span class="pill pub">public</span>
+  <span class="pill auth">auth (user)</span>
+  <span class="pill admin">admin</span>
+  <span class="pill stub">stub / deprecated</span>
+</div>
+
+<div class="card">
+  <h3>Coverage at a glance</h3>
+  <table>
+    <tr><th>Surface</th><th>Count</th><th>Scope</th></tr>
+    <tr><td>Pages (<code>app/**/page.tsx</code>)</td><td><strong>37</strong></td><td>Every page except <code>app/admin/**</code> (35 admin pages excluded).</td></tr>
+    <tr><td>API routes (<code>app/api/**/route.ts</code>)</td><td><strong>128</strong></td><td>Every route except <code>app/api/admin/**</code>.</td></tr>
+    <tr><td>Other public endpoints</td><td>3</td><td><code>/llms.txt</code>, <code>/robots.txt</code>, <code>/sitemap.xml</code> (not under <code>app/api</code>).</td></tr>
+    <tr><td>Admin</td><td>excluded</td><td>Admin pages and <code>app/api/admin/**</code> are covered by the separate admin explainer; the index is owned by the orchestrator.</td></tr>
+  </table>
+  <p class="muted" style="margin:0">Method: <span class="pill src">source-verified</span> means a claim was checked against the file cited.
+  <span class="pill rt">runtime not verified</span> means no server was started and no request was made &mdash; behavior is inferred from code, not observed.
+  Access is enforced per route/page (there is no auth middleware: <code>proxy.ts</code> only does CORS, a production API rate limit, and security headers).</p>
+</div>
+
+<h2 id="toc">Contents</h2>
+<div class="toc">
+  <a href="#connect">How the pieces connect</a>
+  <a href="#recent">Recent changes (Dec 2026)</a>
+  <a href="#home">1. Home / dashboard</a>
+  <a href="#markets">2. Markets (index, analytics, calendar, screener, advanced)</a>
+  <a href="#company">3. Company &amp; compare</a>
+  <a href="#news">4. News / posts / contact / docs</a>
+  <a href="#portfolio">5. Portfolio (+ new, tax, rebalance)</a>
+  <a href="#watchlist">6. Watchlist</a>
+  <a href="#alerts">7. Alerts</a>
+  <a href="#dividends">8. Dividends</a>
+  <a href="#fo">9. F&amp;O</a>
+  <a href="#recs">10. Recommendations &amp; IPOs</a>
+  <a href="#profile">11. Profile / notifications / users / join</a>
+  <a href="#auth">12. Auth (signin, join, verify, password reset)</a>
+  <a href="#legal">13. Public legal (privacy, terms)</a>
+  <a href="#other">14. Other public pages (analysis)</a>
+  <a href="#platform">15. MCP, OpenAPI, prices SSE, system events, web-vitals, Telegram webhook, platform APIs</a>
+  <a href="#stubs">16. Stubs, deprecated routes &amp; known mismatches</a>
+  <a href="#verify">17. Verification status</a>
+  <a href="#gallery">18. Page gallery (local screenshots)</a>
+</div>
+
+<!-- ==================================================================== -->
+<h2 id="connect">How the pieces connect</h2>
+
+<pre>
+Browser / external API client / Telegram
+        |
+        v
+Next.js App Router  (app/**)
+  |-- page.tsx -- server component ---> lib/services ----------> Prisma 8 (db8)
+  |            \-- client component --> fetch("/api/...")
+  |-- route.ts -----------------------> lib/services ----------> Prisma 8
+  |                                     |                     -> SQLite mirror (outage)
+  |                                     |                     -> NSE proxy (server only)
+  |                                     \                     -> TradingView / AI provider
+  \-- proxy.ts -- CORS + prod API rate limit + security headers (NO auth gate)
+
+Data plane
+  PostgreSQL / TimescaleDB  <-- lib/prisma.ts (Prisma 8), lib/db-guard.ts
+  SQLite mirror (sql.js)    <-- lib/sqlite.ts   (DB hold / outage fallback)
+  NSE India                 <-- lib/nse-client.ts (nseFetch) + lib/market-cache.ts
+  TradingView               <-- lib/services/tradingview-service.ts (screener, news, ideas)
+  AI provider               <-- lib/services/ai/*  (OpenRouter by default)
+</pre>
+
+<div class="card">
+  <h3>Pages: server vs client</h3>
+  <p>Server components call services or Prisma directly and render HTML:
+  <code>app/page.tsx</code> (home), <code>app/company/[ticker]/page.tsx</code> (<code>getCompanyData</code>),
+  <code>app/posts/[id]/page.tsx</code> (Prisma <code>Post.include("author")</code>),
+  <code>app/posts/new/page.tsx</code>, <code>app/contact/page.tsx</code> (server action),
+  <code>app/users/page.tsx</code> (server-side fetch of <code>/api/users</code>),
+  <code>app/recommendations/ipos/[symbol]/page.tsx</code>.
+  Everything else is a client component (<code>"use client"</code>) that calls the API routes with <code>fetch</code>/SWR.</p>
+</div>
+
+<div class="card">
+  <h3>Auth &amp; session</h3>
+  <ul>
+    <li>NextAuth (credentials) is mounted at <code>/api/auth/[...nextauth]</code> via <code>lib/auth.ts</code> (<code>app/api/auth/[...nextauth]/route.ts:10</code>). Sessions are httpOnly cookies; pages/routes call <code>auth()</code> server-side or <code>useSession()</code> client-side.</li>
+    <li>There is no route-level auth middleware. <code>proxy.ts:33-80</code> only handles CORS, a 100&amp;nbsp;req/min in-memory API limit (production only, <code>proxy.ts:62-72</code>) and security headers. Each API route enforces its own access (or does not &mdash; see the access column in the tables below).</li>
+    <li>Admin-only checks are per route: e.g. <code>/api/system/events</code> requires <code>role === "admin"</code> (<code>app/api/system/events/route.ts:10-13</code>). Admin surfaces under <code>/admin</code> and <code>/api/admin/**</code> are out of scope here.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Caching &amp; degradation</h3>
+  <ul>
+    <li><strong>Memory caches</strong> &mdash; <code>lib/cache.ts</code> (main / hot / static NodeCaches) with per-route TTLs, e.g. NSE indexes 300s (<code>app/api/nse/indexes/route.ts:9-11</code>), recommendations route body 60s (<code>app/api/recommendations/route.ts:27-28</code>).</li>
+    <li><strong>Market cache</strong> &mdash; <code>lib/market-cache.ts</code>: memory &rarr; DB <code>market_cache</code> &rarr; NSE, used by most <code>/api/nse/*</code> routes.</li>
+    <li><strong>SQLite mirror</strong> &mdash; <code>lib/sqlite.ts</code> serves recommendations, corporate actions, Chartink registry, alerts etc. while the DB is unavailable or the plan-limit breaker is open (e.g. <code>app/api/recommendations/route.ts:83-107, 226-248</code>).</li>
+    <li><strong>Backtest data chain</strong> &mdash; memory &rarr; temp <code>backtest_history</code> &rarr; <code>daily_prices</code> &rarr; NSE live (<code>lib/services/backtestDataService.ts</code>); NSE-fetched bars are never written to <code>daily_prices</code>.</li>
+    <li><strong>HTTP caching</strong> &mdash; several NSE routes set <code>Cache-Control</code> (e.g. <code>s-maxage=60/300</code>) so Netlify's edge can reuse responses.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>Failure conventions (observed in source)</h3>
+  <ul>
+    <li><strong>Market data</strong> usually degrades to <code>200</code> with an empty payload (<code>[]</code>, <code>{data:[]}</code>, <code>null</code>) instead of a 500 &mdash; e.g. <code>app/api/nse/gainers/route.ts:26</code>, <code>app/api/nse/indexes/route.ts:38</code>, <code>app/api/mcp/route.ts:933-936</code>.</li>
+    <li><strong>User-scoped APIs</strong> return explicit <code>401</code> (no session), <code>403</code> (not owner/admin), <code>400</code> (Zod validation), <code>404</code> (missing resource).</li>
+    <li><strong>DB unavailability</strong> is distinguished from other errors via <code>lib/db-utils.ts</code> (<code>isDbUnavailableError</code>, <code>isPlanLimitBreakerOpen</code>) and routed to the SQLite mirror or an empty 200.</li>
+  </ul>
+</div>
+
+<!-- ==================================================================== -->
+<h2 id="recent">Recent changes (Dec 2026) &mdash; corrected since the first draft</h2>
+
+<div class="card">
+  <p>This section records what moved in the repository recently and how this document was corrected. Every item is <span class="pill src">source-verified</span> in the cited file; none is <span class="pill rt">runtime verified</span> unless stated. Admin surfaces are listed only where they affect a non-admin path &mdash; the admin explainer owns their detail.</p>
+  <table>
+    <tr><th>Change</th><th>What it means for this document</th><th>Evidence</th></tr>
+    <tr>
+      <td><strong>Spec 52 &mdash; auth hardening</strong></td>
+      <td><code>/api/cache</code>, <code>/api/ingest/run</code> and <code>/api/ingest/from-zip</code> now require an <strong>admin</strong> (<code>requireAdmin()</code> &rarr; 401 unauthenticated / 403 non-admin). <code>/api/alerts/check</code> now requires a <strong>signed-in user</strong>. <code>/api/admin/nse/results-comparison</code> is admin-guarded too (admin surface, out of scope here).</td>
+      <td>app/api/cache/route.ts:5-10 &middot; app/api/ingest/run/route.ts:6-16 &middot; app/api/ingest/from-zip/route.ts:5-11 &middot; app/api/alerts/check/route.ts:11-14 &middot; app/api/admin/nse/results-comparison/route.ts:3-16</td>
+    </tr>
+    <tr>
+      <td><strong>Alert scoping + DELETE (Round 3)</strong></td>
+      <td><code>/api/alerts/check</code> is no longer global for ordinary users: admins run the global scan (untriggered <code>Alert</code> rows + all active <code>UserAlert</code> rows + the corporate-action scan), while a non-admin checks only their own active <code>UserAlert</code> rows. <code>DELETE /api/alerts</code> now exists, owner-scoped and audited &mdash; the old UI/route mismatch is fixed.</td>
+      <td>app/api/alerts/check/route.ts:10-41,114 &middot; app/api/alerts/route.ts:175-210 &middot; app/alerts/page.tsx:219</td>
+    </tr>
+    <tr>
+      <td><strong>Zip-ingestion confinement</strong></td>
+      <td>The caller-supplied <code>zipPath</code> is resolved against <code>dailyUploads/zip</code> and rejected with 400 on <code>..</code> traversal or an absolute escape. Symlinks are deliberately not resolved (best-effort lexical confinement) &mdash; still a documented follow-up.</td>
+      <td>app/api/ingest/from-zip/route.ts:19-27</td>
+    </tr>
+    <tr>
+      <td><strong>Spec 53 &mdash; recommendation lifecycle + Swing read surface</strong></td>
+      <td>The Performance API/page now accept <code>scope=daily|swing</code> and <code>includeToday</code> (default <code>true</code>), map the UI's <code>tracking</code> filter to the stored <code>active</code>/<code>tracking</code> statuses, expire Daily trackers after 90 days, promote/close trackers on a new run, and can render a read-only <code>SwingSignal</code> projection. The Performance tab gained a scope selector and <code>active</code>/<code>expired</code> badges.</td>
+      <td>app/api/recommendations/performance/route.ts:14-41 &middot; lib/services/recommendationPerformanceService.ts:35-36,181-260,528-554,763-816 &middot; app/components/recommendations/PerformanceTab.tsx:50-66,232-263</td>
+    </tr>
+    <tr>
+      <td><strong>Performance display bugfixes</strong></td>
+      <td>Confidence is rounded to one decimal in the service and the UI; the table has an <code>analysisMode</code> column (AI Targets / Prediction Targets chip); <code>active</code> renders as &ldquo;Tracking&rdquo; and <code>expired</code> as &ldquo;Expired&rdquo;; the admin active count and the Swing tracker cache invalidation were corrected.</td>
+      <td>lib/services/recommendationPerformanceService.ts:171,243,366,820-828 &middot; app/components/recommendations/PerformanceTab.tsx:50-66,501-522 &middot; lib/services/swingRecommendationService.ts:37,503</td>
+    </tr>
+    <tr>
+      <td><strong>Admin-side changes (not detailed here)</strong></td>
+      <td>Notification admin Zod validation + <code>from</code>/<code>to</code> date filters, Decision Engine Tuning routes/UI, worker-console resilience, and admin-role checks on <code>db-health</code>/<code>db-usage</code> are admin surfaces &mdash; see the admin explainer. No non-admin behavior changed because of them.</td>
+      <td>app/api/admin/notifications/route.ts &middot; app/api/admin/decision-engine-tuning/** &middot; app/api/admin/workers/engine/route.ts &middot; app/api/admin/db-health/route.ts &middot; app/api/admin/db-usage/route.ts</td>
+    </tr>
+    <tr>
+      <td><strong>Still open / unverifiable</strong></td>
+      <td>Symlink/realpath hardening for <code>from-zip</code>; the alerts page still ignores the DELETE response; live NSE/AI/Telegram/SSE behavior was not exercised. One runtime capture exists (Performance tab, local dev server, 2026-12-12, local-only prices).</td>
+      <td>&sect;16, &sect;17</td>
+    </tr>
+  </table>
+  <p class="note">These are source observations. No app code was changed while writing this document, and no app test was run in this pass.</p>
+</div>
+
+<!-- ==================================================================== -->
+<h2 id="home">1. Home / dashboard</h2>
+
+<article class="card">
+  <h3><code>/</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill pub">public</span><span class="pill src">source-verified</span></div>
+  <p class="file">app/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Dashboard: sticky <code>MarqueeBanner</code>, hero title + <code>StockSearchBar</code>, lazy NIFTY&nbsp;50 chart, corporate announcements, NSE events feed, NIFTY 50 corporate actions, quick-link cards, and recent community posts.</dd>
+    <dt>Data</dt><dd>Server fetch of <code>/api/home/recent-posts</code> with <code>cache:"no-store"</code> (<code>app/page.tsx:36-47</code>); <code>auth()</code> for the session; the rest of the widgets are client components calling their own APIs.</dd>
+    <dt>States</dt><dd>Chart has a Suspense skeleton (<code>:14-20</code>). Recent-posts fetch errors collapse to <code>[]</code> and the whole community section is hidden when empty (<code>:44-46, :153</code>).</dd>
+    <dt>Note</dt><dd><code>hasPortfolio</code> is hardcoded <code>false</code> (<code>app/page.tsx:55</code>), so the tile always says &ldquo;Create Portfolio&rdquo;.</dd>
+  </dl>
+</article>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/home/recent-posts</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Latest posts for the home page, <code>?limit</code> default 3, via <code>lib/services/homeService.ts</code> (Prisma). 500 with the error message on failure. <span class="muted">app/api/home/recent-posts/route.ts</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="markets">2. Markets (index, analytics, calendar, screener, advanced)</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/markets</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/markets/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Index overview cards (major indices first, &ldquo;Load all indices&rdquo; expands) plus a link to the screener.</dd>
+    <dt>Data</dt><dd>SWR per card on <code>/api/nse/index/[key]</code>, 15&ndash;20s randomized refresh (<code>:29-32</code>).</dd>
+    <dt>States</dt><dd>Skeleton while loading (<code>:34-41</code>); missing values render &ldquo;N/A&rdquo;; chart button opens NSE chart via <code>lib/charting</code>.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/markets/[index]</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/markets/[index]/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Index detail: header, lazy chart, constituent heatmap + table, corporate actions and announcements in the sidebar (<code>:37-64</code>).</dd>
+    <dt>Data</dt><dd>Child components fetch <code>/api/nse/index/[index]</code>, <code>/chart</code>, <code>/heatmap</code>, <code>/symbols</code>, <code>/corp-actions</code>, <code>/announcements</code>.</dd>
+    <dt>States</dt><dd>Chart has a Suspense skeleton; per-widget loading handled inside each component (not re-read here).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/markets/analytics</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/markets/analytics/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Market-wide analytics via <code>MarketAnalyticsTabs</code> (<code>:30</code>) backed by <code>/api/analytics/market</code> and related NSE routes.</dd>
+    <dt>States</dt><dd>Tab-level loading/error handled inside the component; a <code>Freshness</code> helper is defined but not rendered (<code>:4-17</code>) &mdash; a known UI gap recorded in TODO.md.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/markets/calendar</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/markets/calendar/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Month/week calendar of corporate actions and events, type filter, day-detail panel, legend.</dd>
+    <dt>Data</dt><dd>SWR on <code>/api/corporate-actions/combined?limit=5000</code> and <code>/api/nse/corporate-events</code>, both refreshing every 60s (<code>:73-84</code>).</dd>
+    <dt>States</dt><dd>Spinner while either feed loads (<code>:262-266</code>); &ldquo;No actions or events&rdquo; for an empty day (<code>:360-361</code>); local-date day keys avoid the IST off-by-one (<code>:52-64</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/markets/screener</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span><span class="pill auth">save = auth</span></div>
+  <p class="file">app/markets/screener/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Stock screener: preset/basic/advanced filters, sortable paginated table (50/page), saved screens, save dialog.</dd>
+    <dt>Data</dt><dd><code>POST /api/screener</code> (<code>:131-135</code>); saved screens via <code>/api/screener/saved</code> only when a session exists (<code>:117-121, :151-161</code>).</dd>
+    <dt>States</dt><dd>Loading pulse; &ldquo;No stocks match your filters&rdquo; empty row (<code>:656-661</code>); guests get a &ldquo;Sign in to Save&rdquo; button that opens the login modal (<code>:251-259</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/markets/screener/advanced</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span><span class="pill auth">configs/export = auth</span></div>
+  <p class="file">app/markets/screener/advanced/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Condition-tree screener (AND/OR groups) with TradingView templates, Chartink template runs, saved scan configs, CSV export and a backtest side panel.</dd>
+    <dt>Data</dt><dd><code>POST /api/screener/advanced</code> (<code>:61-71</code>), <code>POST /api/screener/configs</code> (<code>:147</code>), <code>POST /api/screener/configs/[id]/run</code> (<code>:197</code>), <code>POST /api/screener/export</code> (<code>:115</code>), <code>/api/screener/chartink</code> via the templates panel, <code>/api/backtest/*</code> via the backtest dialog.</dd>
+    <dt>States</dt><dd>Red error banner on scan failure (<code>:302-306</code>); &ldquo;Clear scan&rdquo; resets; guests are prompted to log in for save/saved-scans (login modal, <code>:238-269</code>).</dd>
+  </dl>
+</article>
+</div>
+
+<h4>APIs &mdash; NSE market data (server-side proxy)</h4>
+<p class="muted">All public, read-only, no auth. Most go through <code>lib/nse-client.ts</code> (<code>nseFetch</code>) and <code>lib/market-cache.ts</code>. Failures return empty/null JSON rather than 500 unless noted.</p>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/nse/indexes</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>All indices. Memory cache 5 min <code>nse:indexes:all</code> &rarr; NSE <code>getIndexData</code>; stale cache on failure; <code>{data:[]}</code> fallback. <span class="muted">app/api/nse/indexes/route.ts:9-38</span></td></tr>
+  <tr><td><code>/api/nse/index/[index]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Index details via <code>lib/index-service.ts</code> <code>getIndexDetails</code>; <code>null</code> on failure.</td></tr>
+  <tr><td><code>/api/nse/index/[index]/chart</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Index chart data (<code>getIndexChartData</code>); <code>null</code> on failure.</td></tr>
+  <tr><td><code>/api/nse/index/[index]/heatmap</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Constituent heatmap (<code>getIndexHeatmap</code>); <code>[]</code> on failure.</td></tr>
+  <tr><td><code>/api/nse/index/[index]/symbols</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Constituents via NSE + memory cache; stale copy then <code>{symbols:[]}</code>.</td></tr>
+  <tr><td><code>/api/nse/index/[index]/advance-decline</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Advances/declines for the index; empty-shape fallback.</td></tr>
+  <tr><td><code>/api/nse/index/[index]/announcements</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Index announcements (<code>getIndexAnnouncements</code>); <code>[]</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/index/[index]/corp-actions</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Index corporate actions (<code>getIndexCorporateActions</code>); <code>[]</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/advance-decline</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Market breadth via <code>nseFetch</code> + <code>market-cache</code>.</td></tr>
+  <tr><td><code>/api/nse/corporate-announcements</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>NSE corporate announcements; <code>[]</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/corporate-events</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>NSE corporate events; <code>[]</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/corporate-info</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Corporate info; <code>{data:[],source:"unavailable"}</code> fallback with Cache-Control.</td></tr>
+  <tr><td><code>/api/nse/corporate-news</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Corporate news; <code>[]</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/deals</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>NSE deals; <code>{data:[],meta:{},source:"unavailable"}</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/gainers</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Top gainers via <code>nseFetchSWR</code> + normalizer; stale/no-store fallback.</td></tr>
+  <tr><td><code>/api/nse/losers</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Top losers via <code>nseFetchSWR</code> + normalizer; stale/no-store fallback.</td></tr>
+  <tr><td><code>/api/nse/marquee</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Scrolling ticker; cached response with Cache-Control; <code>{indices:[]}</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/most-active</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Most active via <code>market-cache</code>; empty fallback.</td></tr>
+  <tr><td><code>/api/nse/insider-trading</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Insider trading; <code>[]</code> fallback.</td></tr>
+  <tr><td><code>/api/nse/stock/[symbol]/quote</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Live quote via <code>lib/stock-service.ts</code> <code>getStockQuote</code>; <code>null</code> on failure.</td></tr>
+  <tr><td><code>/api/nse/stock/[symbol]/chart</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Chart data (<code>getStockChart</code>); <code>null</code> on failure.</td></tr>
+  <tr><td><code>/api/nse/stock/[symbol]/corporate</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Aggregates financial status, events, announcements and actions; all-null object fallback.</td></tr>
+  <tr><td><code>/api/nse/stock/[symbol]/trends</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Technical indicators (<code>getStockTrends</code>); <code>null</code> on failure.</td></tr>
+</table>
+
+<h4>APIs &mdash; Screener</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/screener</code></td><td>POST</td><td><span class="pill pub">public</span></td><td>Filters/sorts/paginates a stock universe: latest DB screener snapshot (<code>lib/services/worker/screener-service.ts</code>) else live TradingView scan (2,000 stocks). Body <code>{filters,page,limit,sortBy,sortOrder}</code>; empty-data message when nothing is available (<code>:86-92</code>). <span class="muted">app/api/screener/route.ts:37-70,72</span></td></tr>
+  <tr><td><code>/api/screener/advanced</code></td><td>POST</td><td><span class="pill pub">public</span></td><td>Zod-validated condition tree &rarr; required TradingView columns &rarr; <code>advancedScan</code> (up to 2,000) &rarr; server-side <code>applyFilterGroup</code> with sort/pagination. 400 on invalid filter; 500 on scan failure. <span class="muted">app/api/screener/advanced/route.ts:24-121</span></td></tr>
+  <tr><td><code>/api/screener/chartink</code></td><td>GET, POST</td><td><span class="pill pub">public</span></td><td>GET: 117-template Chartink registry merged with DB run metadata (SQLite mirror during plan-limit hold; full SQLite rebuild on DB error). POST: runs one template by id via <code>chartinkUnifiedScreenerService</code>. <span class="muted">app/api/screener/chartink/route.ts:39-... ,151</span></td></tr>
+  <tr><td><code>/api/screener/export</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>CSV export of a supplied stock array. 401 without session; 400 when <code>stocks</code> is empty; 500 on failure. <span class="muted">app/api/screener/export/route.ts:21-77</span></td></tr>
+  <tr><td><code>/api/screener/saved</code></td><td>GET, POST, DELETE</td><td><span class="pill auth">auth</span></td><td>Saved filter screens CRUD (Prisma, user-scoped). <span class="muted">app/api/screener/saved/route.ts</span></td></tr>
+  <tr><td><code>/api/screener/configs</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>List/create saved scan configs; POST validates name + condition tree. <span class="muted">app/api/screener/configs/route.ts:12-73</span></td></tr>
+  <tr><td><code>/api/screener/configs/[id]</code></td><td>PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>Update/delete one config; 404 missing, 403 not owner. <span class="muted">app/api/screener/configs/[id]/route.ts</span></td></tr>
+  <tr><td><code>/api/screener/configs/[id]/run</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Runs a saved config as a custom scan and delegates export to Google Sheets. 401/403/404/400 (no filter group). <span class="muted">app/api/screener/configs/[id]/run/route.ts:17-109</span></td></tr>
+  <tr><td><code>/api/screener/templates</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Code-defined TradingView templates: search/category listing. <span class="muted">app/api/screener/templates/route.ts:16-31</span></td></tr>
+  <tr><td><code>/api/screener/templates/[id]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>One template by id; 404 when unknown. <span class="muted">app/api/screener/templates/[id]/route.ts</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="company">3. Company &amp; compare</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/company/[ticker]</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill pub">public</span><span class="pill auth">intelligence widget = auth</span></div>
+  <p class="file">app/company/[ticker]/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Company page: NSE quote header, AI intelligence, NSE chart, corporate-update tabs, Piotroski F-score, technical chart and a fundamentals dump when present.</dd>
+    <dt>Data</dt><dd><code>getCompanyData(ticker)</code> (Prisma via <code>lib/services/companyService.ts</code>) run in parallel with <code>auth()</code> (<code>:24</code>). Child widgets call <code>/api/nse/stock/[symbol]/*</code>, <code>/api/company/[ticker]/fscore</code> and <code>/intelligence</code>.</dd>
+    <dt>States</dt><dd><code>notFound()</code> when the company record is missing (<code>:27</code>; note the nearby comment says NSE components work independently, but the code returns 404 first). Fundamentals section is conditional (<code>:54-61</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/compare</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/compare/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Up to 5 symbols: comparison table (price, change, OHLC, volume, market cap, P/E, P/B, yield, 52W) plus a normalized 1-month performance chart.</dd>
+    <dt>Data</dt><dd><code>/api/compare?symbols=</code> (<code>:72</code>) then <code>/api/nse/stock/[symbol]/chart?period=1M</code> per symbol (<code>:93</code>).</dd>
+    <dt>States</dt><dd>Client-side guard &ldquo;enter at least 2 symbols&rdquo; (<code>:60-63</code>); error text (<code>:207-209</code>); empty prompt card (<code>:434-440</code>); chart errors are swallowed (<code>:131-133</code>).</dd>
+  </dl>
+</article>
+</div>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/company/[ticker]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Validated ticker (<code>/^[A-Z0-9.]+$/, max 10</code>) &rarr; <code>getCompanyData</code>. 400 invalid, 500 on error. <span class="muted">app/api/company/[ticker]/route.ts:5-24</span></td></tr>
+  <tr><td><code>/api/company/[ticker]/fscore</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Piotroski F-score computed from the latest two <code>Fundamental</code> snapshots. 400 invalid ticker, 404 no fundamentals, 500. <span class="muted">app/api/company/[ticker]/fscore/route.ts:9-32</span></td></tr>
+  <tr><td><code>/api/company/[ticker]/intelligence</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>AI investment-intelligence report. GET <code>?force=1</code> regenerates; POST body <code>{force?, documents?{annualReport?,concall?}}</code> (50KB each, Zod). Audit-logged; 200 cached/generated, 404 no data, 500 failed, 503 quota exhausted. <span class="muted">app/api/company/[ticker]/intelligence/route.ts:14-154</span></td></tr>
+  <tr><td><code>/api/compare</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>1&ndash;5 symbols; internally fetches <code>/api/nse/stock/[symbol]/quote</code> from <code>NEXT_PUBLIC_BASE_URL || localhost:3000</code> and normalizes fields. 400 missing/&gt;5, 404 no valid data. <span class="muted">app/api/compare/route.ts:20-24,29,68-70</span></td></tr>
+  <tr><td><code>/api/quote</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Bulk quotes for comma-separated symbols via <code>getStockQuote</code>; per-symbol errors become <code>{symbol,error:"Not found"}</code>; 400 when <code>symbols</code> is missing. <span class="muted">app/api/quote/route.ts:7-43</span></td></tr>
+  <tr><td><code>/api/symbols/search</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Autocomplete: committed <code>NSE_SCRIPS</code> constant + active <code>Symbol</code> rows merged; if none, tries an NSE sync and notifies admins on failure. Returns <code>source</code> constant/db/merged/nse/none + <code>requiresSync</code>. <span class="muted">app/api/symbols/search/route.ts:33-107</span></td></tr>
+  <tr><td><code>/api/piotroski/[ticker]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Nine Piotroski checks from latest/prior <code>Fundamental</code> rows; returns <code>{ticker,score,checks,asOf}</code>. 404 no fundamentals, 500. <span class="muted">app/api/piotroski/[ticker]/route.ts:6-133</span></td></tr>
+  <tr><td><code>/api/analytics/market</code></td><td>GET</td><td><span class="pill pub">public</span></td><td><code>getMarketAnalytics()</code>, or engagement stats with <code>?type=engagement</code> (<code>lib/services/analyticsService.ts</code>). 500 on error. <span class="muted">app/api/analytics/market/route.ts:4-19</span></td></tr>
+  <tr><td><code>/api/analytics/stock/[ticker]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Per-stock analytics; <code>?period=1D|1W|1M|3M|1Y</code> (default 1M). 400 no ticker, 500. <span class="muted">app/api/analytics/stock/[ticker]/route.ts:4-22</span></td></tr>
+  <tr><td><code>/api/analytics/portfolio/[id]</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Portfolio analytics via <code>getPortfolioAnalytics(id,userId)</code>; 401, 400 missing id, 404 not found, 500. <span class="muted">app/api/analytics/portfolio/[id]/route.ts:5-32</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="news">4. News / posts / contact / docs</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/news</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/news/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>News grid with All / India / Global tabs and a text search over title, source and symbol.</dd>
+    <dt>Data</dt><dd>SWR on <code>/api/news/market</code> (<code>:67-71</code>, no focus revalidation).</dd>
+    <dt>States</dt><dd>Nine-card skeleton (<code>:132-138</code>); error message (<code>:140-144</code>); &ldquo;No news found&rdquo; (<code>:146-150</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/news/market</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/news/market/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Older list-style market-news page with India/Global tabs; fetches <code>/api/news/market?force=true</code> once on mount (<code>:26</code>).</dd>
+    <dt>States</dt><dd>Skeleton rows (<code>:100-112</code>); &ldquo;No news available at the moment&rdquo; (<code>:113-116</code>); fetch errors are only console-logged (<code>:30-32</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/posts</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span><span class="pill auth">create = auth</span></div>
+  <p class="file">app/posts/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Community posts list, 5 per page, previous/next pagination, &ldquo;Create Post&rdquo; link for signed-in users.</dd>
+    <dt>Data</dt><dd><code>/api/posts?page=</code> (<code>:35</code>).</dd>
+    <dt>States</dt><dd>Spinner (<code>:54-58</code>); &ldquo;No posts available&rdquo; with a create CTA (<code>:61-71</code>); fetch errors are console-logged only.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/posts/[id]</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill pub">public</span><span class="pill auth">delete = author/admin</span></div>
+  <p class="file">app/posts/[id]/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>One post with author; a &ldquo;Delete Post&rdquo; server action is shown only to the author or an admin.</dd>
+    <dt>Data</dt><dd><code>prisma.orm.public.Post.include("author").first({id})</code> (<code>:12</code>); session via <code>auth()</code> (<code>:31-32</code>).</dd>
+    <dt>States</dt><dd><code>notFound()</code> for a missing/invalid id (<code>:14-16</code>); &ldquo;No content available&rdquo; when the body is empty (<code>:61-65</code>); delete redirects to <code>/posts</code>.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/posts/new</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill auth">auth required</span></div>
+  <p class="file">app/posts/new/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Create-post form (title required, content optional) with a server action.</dd>
+    <dt>Data</dt><dd>Redirects to <code>/auth/signin?callbackUrl=/posts/new</code> without a session (<code>:10-12</code>); the action re-checks the session and calls <code>lib/services/postService.ts</code> <code>createPost</code> (<code>:14-33</code>).</dd>
+    <dt>States</dt><dd>Then <code>revalidatePath("/posts")</code> and redirect to <code>/posts</code>.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/contact</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill pub">public</span></div>
+  <p class="file">app/contact/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Contact form (name, email, subject, message, newsletter) plus contact info and FAQ.</dd>
+    <dt>Data</dt><dd>Server action: finds an admin <code>User</code>, creates a <code>Notification</code> (<code>:27-34</code>), writes audit <code>CONTACT_MESSAGE_RECEIVED</code> (<code>:36-42</code>), then redirects <code>/contact?success=true</code> (<code>:53</code>).</dd>
+    <dt>Notes</dt><dd>Also <code>console.log</code>s the full submission (<code>:45-51</code>); no Zod validation on the server action. <span class="pill rt">runtime not verified</span></dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/docs</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill admin">admin-only UI</span></div>
+  <p class="file">app/docs/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Swagger UI over <code>/api/openapi</code> with a JWT input. Despite the non-admin path, the page checks <code>session.user.role === "admin"</code> and otherwise shows &ldquo;Access Restricted&rdquo; (<code>:12-26, :89-110</code>).</dd>
+    <dt>Data</dt><dd>Loads swagger-ui from unpkg at runtime (<code>:30-37</code>) and the spec from <code>/api/openapi</code> (<code>:51</code>).</dd>
+    <dt>States</dt><dd>Spinner while the session loads; unauthenticated users get a Sign In link; non-admins get &ldquo;Access denied. Admin only.&rdquo;</dd>
+  </dl>
+</article>
+</div>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/news/market</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>India news from NSE corporate announcements and Global news from TradingView's news-mediator feed; memory-cached 8h (<code>market_news_india/global</code>); static fallback items when a source fails. <span class="muted">app/api/news/market/route.ts:18-120</span></td></tr>
+  <tr><td><code>/api/posts</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Paginated posts (5/page) via <code>lib/services/postService.ts</code>; returns <code>{posts,totalPages}</code>; 500 with the error message. <span class="muted">app/api/posts/route.ts:6-33</span></td></tr>
+  <tr><td><code>/api/home/recent-posts</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Latest posts for the home page (<code>?limit</code>, default 3) via <code>homeService.getRecentPosts</code>. <span class="muted">app/api/home/recent-posts/route.ts:6-16</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="portfolio">5. Portfolio (+ new, tax, rebalance)</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/portfolio</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server shell + client</span><span class="pill auth">data = auth</span></div>
+  <p class="file">app/portfolio/page.tsx &rarr; PortfolioClient.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Holdings, P&amp;L, analytics, transactions, risk metrics, links to tax and rebalancer; live prices via SSE.</dd>
+    <dt>Data</dt><dd>APIs below (<code>/api/portfolio*</code>), <code>/api/analytics/portfolio/[id]</code>, <code>/api/prices/stream</code>.</dd>
+    <dt>Access</dt><dd>No page-level session guard; unauthenticated API calls return 401 and the client renders its empty/error states (<span class="pill rt">runtime not verified</span>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/portfolio/new</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth required</span></div>
+  <p class="file">app/portfolio/new/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Create a portfolio by name; if one already exists the page redirects to <code>/portfolio</code>.</dd>
+    <dt>Data</dt><dd><code>GET /api/portfolio</code> probe and <code>POST /api/portfolio/create</code> (<code>:28-38, :46-50</code>).</dd>
+    <dt>States</dt><dd>Redirects unauthenticated visitors to sign-in (<code>:22-25</code>); inline error box; submit disabled until a name is entered.</dd>
+    <dt>Quirk</dt><dd>The existence probe runs inside a <code>useState</code> initializer with an eslint-disable (<code>:27-38</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/portfolio/tax</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth required</span></div>
+  <p class="file">app/portfolio/tax/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Capital-gains report by financial year (FIFO): summary cards, trade table, client-side CSV download.</dd>
+    <dt>Data</dt><dd><code>/api/portfolio/tax?fy=</code> (<code>:32</code>); years from <code>getFinancialYears()</code>.</dd>
+    <dt>States</dt><dd>Redirects to <code>/</code> when unauthenticated (<code>:25</code>); loading placeholder; error banner with Retry (<code>:109-114</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/portfolio/rebalance</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth required</span></div>
+  <p class="file">app/portfolio/rebalance/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Target-allocation editor, drift threshold slider, current-vs-target pies, allocation table, buy/sell suggestions, multiple profiles.</dd>
+    <dt>Data</dt><dd><code>/api/portfolio/rebalancer</code> and <code>/api/portfolio/rebalancer/config</code> (<code>:39, :52-54, :91-101</code>).</dd>
+    <dt>States</dt><dd>Redirects to <code>/</code> when unauthenticated (<code>:33</code>); first-run &ldquo;Set your first target allocation&rdquo; CTA (<code>:184-198</code>); balanced/drift banners; error banner with Retry; unallocated-funds warning.</dd>
+  </dl>
+</article>
+</div>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/portfolio</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Portfolio summary via <code>getPortfolioData(userId)</code>; admins may pass <code>?userId</code>; <code>?refresh=true</code> invalidates the enhanced cache. DB failure returns an empty portfolio with a warning at 200 instead of 500. <span class="muted">app/api/portfolio/route.ts:9-50</span></td></tr>
+  <tr><td><code>/api/portfolio/[id]</code></td><td>PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>Rename/update or delete a portfolio; 401, 403 when not owner. <span class="muted">app/api/portfolio/[id]/route.ts:5-66</span></td></tr>
+  <tr><td><code>/api/portfolio/create</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Creates the user's portfolio; 400 when a name is missing or one already exists. <span class="muted">app/api/portfolio/create/route.ts:6-50</span></td></tr>
+  <tr><td><code>/api/portfolio/funds</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Creates a <code>FundTransaction</code> (deposit/withdrawal) after ownership check (owner or admin) and writes an audit entry. <span class="muted">app/api/portfolio/funds/route.ts:6-45</span></td></tr>
+  <tr><td><code>/api/portfolio/history</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Portfolio value over time (transactions + <code>DailyPrice</code>) via <code>portfolioHistoryService</code>; <code>?maxPoints</code> 10&ndash;500, default 120. <span class="muted">app/api/portfolio/history/route.ts:17-35</span></td></tr>
+  <tr><td><code>/api/portfolio/export</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>CSV download: <code>?type=fy-report|detailed-pnl&amp;fy=YYYY-YY</code>, built from portfolio data + transactions. <span class="muted">app/api/portfolio/export/route.ts:16-80</span></td></tr>
+  <tr><td><code>/api/portfolio/import</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Multipart CSV import with broker template detection (<code>lib/import-utils.ts</code>); creates transactions row-by-row and reports <code>{imported,skipped,errors,invalidRows}</code>. 400 missing file/portfolio, 404 portfolio not yours. <span class="muted">app/api/portfolio/import/route.ts:8-91</span></td></tr>
+  <tr><td><code>/api/portfolio/risk-metrics</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Sharpe, max drawdown, volatility, beta, win rate via <code>portfolioRiskMetricsService</code>. <span class="muted">app/api/portfolio/risk-metrics/route.ts:14-29</span></td></tr>
+  <tr><td><code>/api/portfolio/tax</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Capital-gains report for <code>?fy=YYYY-YY</code> (validated) via <code>taxService</code>. 401, 400 bad FY, 500. <span class="muted">app/api/portfolio/tax/route.ts:16-37</span></td></tr>
+  <tr><td><code>/api/portfolio/transactions</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Adds a buy/sell transaction after validating the symbol against the committed <code>lib/constants/symbols.json</code> and the portfolio ownership. <span class="muted">app/api/portfolio/transactions/route.ts:8-58</span></td></tr>
+  <tr><td><code>/api/portfolio/rebalancer</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Current allocation vs the saved profile (<code>?profileId</code>); <code>{hasProfile:false}</code> when none exists. <span class="muted">app/api/portfolio/rebalancer/route.ts:16-55</span></td></tr>
+  <tr><td><code>/api/portfolio/rebalancer/config</code></td><td>GET, POST, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>Rebalancer profile CRUD (Zod-validated); 400 missing/invalid id or body, 404 unknown profile. <span class="muted">app/api/portfolio/rebalancer/config/route.ts:17-126</span></td></tr>
+  <tr><td><code>/api/user/holdings</code></td><td>GET, POST, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>Transaction CRUD for the user's portfolio (auto-creates a portfolio on first write, invalidates the portfolio cache, Zod schemas). 401/400/404. <span class="muted">app/api/user/holdings/route.ts:21-... </span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="watchlist">6. Watchlist</h2>
+
+<article class="card">
+  <h3><code>/watchlist</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth for data</span></div>
+  <p class="file">app/watchlist/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Multiple watchlists, symbol add/remove, live price table (SSE overlay + quote fallback), AI analysis modal.</dd>
+    <dt>Data</dt><dd><code>/api/user/watchlist</code> CRUD, <code>/api/quote?symbols=</code>, <code>useLivePrices</code> &rarr; <code>/api/prices/stream</code> (<code>:52</code>), <code>/api/ai/query</code> for analysis (<code>:238-242</code>).</dd>
+    <dt>States</dt><dd>Skeleton while loading; &ldquo;Please sign in to view your watchlist&rdquo; for guests (<code>:316-325</code>); empty-watchlist CTA; AI modal shows rate-limit info, loading, error + retry, result.</dd>
+  </dl>
+</article>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/user/watchlist</code></td><td>GET, POST, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>List/create/rename/delete the user's watchlists (Prisma + audit). Zod-validated; 401, 400, 500. <span class="muted">app/api/user/watchlist/route.ts:18-138</span></td></tr>
+  <tr><td><code>/api/user/watchlist/[id]</code></td><td>GET, POST, DELETE</td><td><span class="pill auth">auth</span></td><td>Items of one watchlist; add a symbol (409-style 400 when duplicate) or remove by <code>itemId</code>/<code>symbol</code>. 401/404/400. <span class="muted">app/api/user/watchlist/[id]/route.ts:13-136</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="alerts">7. Alerts</h2>
+
+<article class="card">
+  <h3><code>/alerts</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth required</span></div>
+  <p class="file">app/alerts/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Five tabs: <em>My Alerts</em> (simple price/corporate-action alerts + AI analyze), <em>Alert Rules</em>, <em>Channels</em>, <em>Event History</em>, <em>Telegram Bot</em>.</dd>
+    <dt>Data</dt><dd><code>/api/alerts</code>, <code>/api/alerts/check</code>, <code>/api/nse/stock/[symbol]/quote</code>, <code>/api/ai/query</code>; child components use <code>/api/alerts/rules</code>, <code>/channels</code>, <code>/events</code>, and the Telegram subscription APIs.</dd>
+    <dt>States</dt><dd>&ldquo;Please sign in to view alerts&rdquo; when there is no session (<code>:588-594</code>); loading; fetch-error with Retry; empty state; per-tab states inside child components.</dd>
+    <dt>Delete</dt><dd>Resolved (Round 3): the UI calls <code>DELETE /api/alerts?action=delete&amp;id=…</code> (<code>app/alerts/page.tsx:219</code>) and the route now exports DELETE (<code>app/api/alerts/route.ts:175-210</code>): 401 without a session, 400 for a missing/unknown action or id, ownership-scoped through <code>deleteAlert(alertId, userId)</code> (a foreign id is a no-op), audited as <code>ALERT_DELETE</code>. The UI still does not surface the response. <span class="pill src">source-verified</span> <span class="pill rt">runtime not verified</span></dd>
+  </dl>
+</article>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/alerts</code></td><td>GET, POST, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>Legacy <code>Alert</code> list (with actions such as mark-seen/mark-all-seen), create, update and delete; SQLite mirror fallback on DB errors. DELETE requires <code>action=delete&amp;id=</code>, is owner-scoped (<code>deleteAlert</code>) and audited <code>ALERT_DELETE</code>; 401/400. <span class="muted">app/api/alerts/route.ts:44,111,175-210,212</span></td></tr>
+  <tr><td><code>/api/alerts/rules</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>List/create <code>AlertRule</code> rows; condition must be a valid screener <code>FilterGroup</code>; audit-logged. <span class="muted">app/api/alerts/rules/route.ts:14-... </span></td></tr>
+  <tr><td><code>/api/alerts/rules/[id]</code></td><td>GET, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>One rule: read, update, delete (owner-scoped). <span class="muted">app/api/alerts/rules/[id]/route.ts:12,46,104</span></td></tr>
+  <tr><td><code>/api/alerts/channels</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>List alert channels with masked secrets / create email or webhook channels (Zod, audit). <span class="muted">app/api/alerts/channels/route.ts:16-101</span></td></tr>
+  <tr><td><code>/api/alerts/channels/[id]</code></td><td>GET, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>One channel: read, update, delete; 404 when not owned. <span class="muted">app/api/alerts/channels/[id]/route.ts:12-126</span></td></tr>
+  <tr><td><code>/api/alerts/channels/[id]/test</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Sends a test email or webhook through the channel and returns <code>{success,error}</code>. <span class="muted">app/api/alerts/channels/[id]/test/route.ts:13-72</span></td></tr>
+  <tr><td><code>/api/alerts/events</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>Event history for the user's rules (<code>?ruleId,status,limit,offset</code>) and acknowledge action; only own rules are queryable. <span class="muted">app/api/alerts/events/route.ts:12-133</span></td></tr>
+  <tr><td><code>/api/alerts/evaluate</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>POST evaluates the user's active rules (optionally <code>ruleIds</code>) through <code>lib/alerts/alert-engine.ts</code>; GET returns evaluation stats. <span class="muted">app/api/alerts/evaluate/route.ts:18-93</span></td></tr>
+  <tr><td><code>/api/alerts/check</code></td><td>POST</td><td><span class="pill auth">signed-in</span></td><td>Price-alert check. 401 without a session. An <strong>admin</strong> runs the global scan: untriggered <code>Alert</code> rows, all active <code>UserAlert</code> rows, NSE quotes, trigger updates + notifications, plus corporate-action checks. A <strong>non-admin</strong> checks only their own active <code>UserAlert</code> rows (price_above / price_below) and does not run the corporate-action scan. <span class="muted">app/api/alerts/check/route.ts:10-41,70-121</span></td></tr>
+  <tr><td><code>/api/user/alerts</code></td><td>GET, POST, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>User-scoped <code>UserAlert</code> CRUD used by the alerts page's newer flows. <span class="muted">app/api/user/alerts/route.ts:16-135</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="dividends">8. Dividends</h2>
+
+<article class="card">
+  <h3><code>/dividends</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/dividends/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Dividend calendar with month navigation, Calendar / List / Income tabs, summary cards and an income chart.</dd>
+    <dt>Data</dt><dd>Three parallel fetches of <code>/api/dividends/calendar</code> (<code>view=calendar|upcoming|income</code>) per month (<code>:36-40</code>); the page itself is public.</dd>
+    <dt>States</dt><dd>Summary cards fall back to zeros; red error banner with Retry when the calendar call fails (<code>:107-115</code>); loading flags per view.</dd>
+  </dl>
+</article>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/dividends/calendar</code></td><td>GET</td><td><span class="pill pub">public</span> + optional session</td><td>Views: <code>calendar</code> (default), <code>upcoming</code> (next 100 + summary), <code>income</code> (monthly projection). When a session exists it enriches with the user's holdings (<code>dividendCalendarService</code>); 400 for month outside 1&ndash;12, 500 on failure. <span class="muted">app/api/dividends/calendar/route.ts:19-58</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="fo">9. F&amp;O</h2>
+
+<article class="card">
+  <h3><code>/fo</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server shell + client</span><span class="pill auth">positions = auth</span></div>
+  <p class="file">app/fo/page.tsx &rarr; FoClient.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>F&amp;O analytics: positions dashboard, option chain, expiries, Greeks, P&amp;L summary.</dd>
+    <dt>Data</dt><dd><code>/api/fo/positions*</code> only when authenticated (<code>FoClient.tsx:64</code>); chain/expiries from the public NSE F&amp;O routes.</dd>
+    <dt>States</dt><dd>Loading while the session resolves; 401 responses leave positions empty (<code>:48</code>).</dd>
+  </dl>
+</article>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/fo/chain</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>NSE option chain via <code>fetchOptionChain(symbol, expiry)</code> (<code>lib/services/nse-fo-api.ts</code>); 500 on error. <span class="muted">app/api/fo/chain/route.ts:12-24</span></td></tr>
+  <tr><td><code>/api/fo/expiries</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Available expiries via <code>fetchExpiries(symbol)</code>; 500 on error. <span class="muted">app/api/fo/expiries/route.ts:12-23</span></td></tr>
+  <tr><td><code>/api/fo/positions</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>List the user's positions with computed P&amp;L + summary, or create one (validates type FUTURES/CALL/PUT, direction LONG/SHORT, required fields). <span class="muted">app/api/fo/positions/route.ts:17-71</span></td></tr>
+  <tr><td><code>/api/fo/positions/[id]</code></td><td>GET, PUT, DELETE</td><td><span class="pill auth">auth</span></td><td>One position (with P&amp;L), mark-to-market/close update, delete; 404 when not owned. <span class="muted">app/api/fo/positions/[id]/route.ts:16-94</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="recs">10. Recommendations &amp; IPOs</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/recommendations</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span><span class="pill auth">Subscribe tab = auth</span></div>
+  <p class="file">app/recommendations/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Eight sections in a sticky sidebar: Today's Picks, Swing, History, Performance, Dividends, IPOs, Ideas, Subscribe (hidden for guests, <code>:232</code>).</dd>
+    <dt>Data</dt><dd><code>/api/recommendations</code> (<code>:100</code>) for picks/run/freshness; the other tabs use the APIs below; dividend sub-tab reuses <code>/api/dividends/calendar</code>.</dd>
+    <dt>States</dt><dd>Buy/Sell summary cards; error banner with Retry (<code>:357-367</code>); AI-unavailable notice when the newest run failed and an older good run is shown (<code>:262-270</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3>Performance tab — runtime capture</h3>
+  <div class="pills"><span class="pill">tab of <code>/recommendations</code></span><span class="pill pub">public page</span><span class="pill">local capture</span></div>
+  <figure class="shot">
+    <img src="./images/explainer-recommendations-performance.png" alt="Recommendations Performance tab with status, category and AI-view filters, a column selector and a table of tracked picks with entry, current, target, stop loss and return columns." loading="lazy" />
+    <figcaption>Captured 2026-12-12 by opening <code>/recommendations</code> on the local dev server (Chrome, 1440×900, signed-in admin session) and clicking the <strong>Performance</strong> section. The tab shows status/category/AI-view filters, a column selector and a table of tracked picks with entry, current, target, stop-loss, return %, days tracked, analysis mode and confidence. The prices and returns are local sandbox database values, <strong>not live NSE quotes</strong>; no market value is asserted from this capture.</figcaption>
+  </figure>
+  <p class="what"><strong>What you can do here:</strong> pick the read surface (<code>Daily recommendations</code> or <code>Swing signals</code>), filter by status (All, Tracking, Target Hit, SL Hit, Expired &mdash; the UI's <em>Tracking</em> filter matches the dominant stored <code>active</code> status plus legacy <code>tracking</code> rows), category or AI view, choose which columns to show and sort the table. Status badges render <code>active</code> as &ldquo;Tracking&rdquo; and <code>expired</code> as &ldquo;Expired&rdquo;; confidence is rounded to one decimal and the <code>analysisMode</code> chip shows AI Targets or Prediction Targets. This is the read surface behind <code>/api/recommendations/performance</code> (with <code>scope</code> / <code>includeToday</code>); rows only appear after the performance check has recorded them, and Daily rows expire after 90 days, so an empty or partially stale table is a data state, not necessarily a bug.</p>
+</article>
+
+<article class="card">
+  <h3><code>/recommendations/ipos/[symbol]</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill pub">public</span><span class="pill auth">AI analysis = auth</span></div>
+  <p class="file">app/recommendations/ipos/[symbol]/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>IPO landing page: issue card (dates, price band, issue size, lot, series) + AI analysis panel.</dd>
+    <dt>Data</dt><dd>Issue from the cached NSE IPO feed; per-issue detail (24h cache); cached AI analysis preloaded only for signed-in users (<code>:64-79</code>).</dd>
+    <dt>States</dt><dd><code>notFound()</code> when the symbol is not in the feed (<code>:33-35</code>); detail failures fall back to the list payload (<code>:40-46</code>); guests see a sign-in prompt in the panel.</dd>
+  </dl>
+</article>
+</div>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/recommendations</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Latest good run + stocks. Read chain: plan-limit breaker &rarr; SQLite mirror &rarr; memory route cache (60s) &rarr; Prisma service, then background SQLite sync. Adds freshness fields (<code>nextRunAt,lastUpdatedAt,isStale,scheduleCron</code>); falls back to SQLite/memory on errors, else 500. <span class="muted">app/api/recommendations/route.ts:73-259</span></td></tr>
+  <tr><td><code>/api/recommendations/[symbol]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Tracker detail + history + status history for one symbol; 404 when no recommendation exists. <span class="muted">app/api/recommendations/[symbol]/route.ts:7-61</span></td></tr>
+  <tr><td><code>/api/recommendations/top-stocks</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Distinct latest stock per symbol via <code>dynamicRawQuery</code>, memory-cached; SQLite-mirror rebuild during plan-limit hold; supports limit/offset/recommendation filter. <span class="muted">app/api/recommendations/top-stocks/route.ts</span></td></tr>
+  <tr><td><code>/api/recommendations/swing</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Swing feed (30-min cache) with <code>force=1</code> and <code>analyze=0</code>; fires the seed-once auto trigger without awaiting it. 500 on failure. <span class="muted">app/api/recommendations/swing/route.ts:15-40</span></td></tr>
+  <tr><td><code>/api/recommendations/history</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Past runs incl. stocks, <code>limit</code> &le; 100, <code>offset</code>. 500 on failure. <span class="muted">app/api/recommendations/history/route.ts:8-69</span></td></tr>
+  <tr><td><code>/api/recommendations/performance</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Performance list + column metadata; Zod-validated <code>limit,offset,status,category,recommendation,sort,order,scope,includeToday</code>. Spec 53: <code>scope=daily</code> (default) reads <code>RecommendationTracker</code>, <code>scope=swing</code> reads a bounded read-only <code>SwingSignal</code> projection; <code>includeToday</code> defaults <code>true</code> (<code>"false"</code> excludes rows created today); <code>status=tracking</code> matches stored <code>active</code> + <code>tracking</code>. Service cache 15 min. 400 invalid query, 500. <span class="muted">app/api/recommendations/performance/route.ts:14-41,62-71</span></td></tr>
+  <tr><td><code>/api/recommendations/ideas</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>TradingView NSE community ideas (DB-backed sync, <code>?refresh=1</code>); 500 with empty ideas. <span class="muted">app/api/recommendations/ideas/route.ts:8-44</span></td></tr>
+  <tr><td><code>/api/recommendations/ipos</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Upcoming/current NSE IPO issues (<code>?refresh=1</code>) via <code>nseIpoService</code>; graceful empty with warning instead of 500. <span class="muted">app/api/recommendations/ipos/route.ts:9-50</span></td></tr>
+  <tr><td><code>/api/recommendations/ipos/closed</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Recently closed IPOs (<code>?days</code>, default 30, max 90) enriched with batch quotes and gain vs price-band low; 1h memory cache, max 50 quotes. <span class="muted">app/api/recommendations/ipos/closed/route.ts:17-193</span></td></tr>
+  <tr><td><code>/api/recommendations/ipos/[symbol]/analysis</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>AI IPO analysis (14-step brief), 12h cache, <code>?refresh=1</code> forces regeneration; audit on 401 and generation; 503 when AI is not configured, 502 otherwise. <span class="muted">app/api/recommendations/ipos/[symbol]/analysis/route.ts:13-79</span></td></tr>
+  <tr><td><code>/api/recommendations/ipos/[symbol]/detail</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Per-symbol NSE IPO detail (bid lot, issue size, price range, registrar), 24h cache, <code>?refresh=1</code>; audit on failure; 500 with <code>detail:null</code>. <span class="muted">app/api/recommendations/ipos/[symbol]/detail/route.ts:11-60</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="profile">11. Profile / notifications / users / join</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/profile</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth required</span></div>
+  <p class="file">app/profile/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Account info (name, email, role) and Telegram notification linking.</dd>
+    <dt>Data</dt><dd>Session only; <code>TelegramSubscription</code> component uses the Telegram APIs below.</dd>
+    <dt>States</dt><dd>Redirects to <code>/auth/signin</code> when unauthenticated (<code>:12-16</code>); spinner while loading; renders nothing without a session.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/notifications</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill auth">auth required</span><span class="pill admin">tasks/system tabs = admin</span></div>
+  <p class="file">app/notifications/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Feed of personal notifications, announcements, worker tasks and system logs with All/Alerts/Tasks/System tabs.</dd>
+    <dt>Data</dt><dd><code>/api/updates</code> (<code>:84</code>).</dd>
+    <dt>States</dt><dd>401 &rarr; access-denied card; loading spinner; error card; empty &ldquo;All caught up&rdquo;; Tasks/System tabs hidden for non-admins (<code>:207, :334, :386</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/users</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server component</span><span class="pill pub">public</span></div>
+  <p class="file">app/users/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Public user directory (name/email/joined) and a link to the join flow.</dd>
+    <dt>Data</dt><dd>Server fetch of <code>/api/users?paginate=true&amp;page=1&amp;limit=50</code> (<code>:12</code>).</dd>
+    <dt>States</dt><dd>Fetch errors collapse to an empty list (<code>:15-17</code>); &ldquo;No users found.&rdquo; empty state (<code>:38-39</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/users/new</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill stub">deprecated</span></div>
+  <p class="file">app/users/new/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Nothing but <code>redirect("/auth/join")</code> &mdash; legacy self-signup was disabled in v3.6.0 (<code>:3-6</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/auth/join</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/auth/join/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Join-request form (name, email, mobile, message) for admin approval.</dd>
+    <dt>Data</dt><dd><code>POST /api/auth/join</code> (<code>:25-29</code>).</dd>
+    <dt>States</dt><dd>Success screen (<code>:45-69</code>); error banner (Zod message or duplicate email); submit disabled while loading.</dd>
+  </dl>
+</article>
+</div>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/users</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>All users (<code>{users}</code>) or paginated (<code>?paginate=true&amp;page&amp;limit</code>); returns only id/name/email/createdAt (<code>lib/services/userService.ts:10-22</code>). Zod query validation &rarr; 400; 500 on failure. <span class="muted">app/api/users/route.ts:14-64</span></td></tr>
+  <tr><td><code>/api/users/profile</code></td><td>PUT</td><td><span class="pill auth">auth</span></td><td>Update own name/mobile and optionally password (bcrypt hash) via Prisma; 401 without session. <span class="muted">app/api/users/profile/route.ts:6-32</span></td></tr>
+  <tr><td><code>/api/users/signup</code></td><td>POST</td><td><span class="pill stub">deprecated</span></td><td>Always 410: &ldquo;Self-signup is disabled. Request access via the join flow instead.&rdquo; with <code>redirectTo:/auth/join</code>. <span class="muted">app/api/users/signup/route.ts:7-14</span></td></tr>
+  <tr><td><code>/api/updates</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Personal notifications (50) + unread count + active announcements; admins also get 20 worker tasks (with 5 events each) and important audit logs. 401 without session, 500 on error. <span class="muted">app/api/updates/route.ts:8-89</span></td></tr>
+  <tr><td><code>/api/notifications</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>Latest 20 notifications + unread count for the user; DB errors degrade to empty at 200 with a warning. <span class="muted">app/api/notifications/route.ts:9-44</span></td></tr>
+  <tr><td><code>/api/notifications/read-all</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Marks all of the user's unread notifications read. <span class="muted">app/api/notifications/read-all/route.ts:5-22</span></td></tr>
+  <tr><td><code>/api/user/notifications</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>List (50, optional <code>?unread=true</code>) + unread count, or create a notification for self with a Zod-validated type enum. <span class="muted">app/api/user/notifications/route.ts:8-70</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="auth">12. Auth (signin, join, verify, password reset)</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/auth/signin</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/auth/signin/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Email/password credentials form with <code>callbackUrl</code> support.</dd>
+    <dt>Data</dt><dd><code>signIn("credentials", {redirect:false})</code> &rarr; NextAuth handlers (<code>:21-26</code>).</dd>
+    <dt>States</dt><dd>Inline error &ldquo;Invalid email or password&rdquo; or unexpected-error text; links to password reset and join; admin OTP hint when the DB is unavailable (<code>:96-98</code>).</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/auth/verify</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/auth/verify/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>6-digit email verification with resend.</dd>
+    <dt>Data</dt><dd><code>POST /api/auth/verify</code> (<code>:19</code>), <code>POST /api/auth/resend-verification</code> (<code>:44</code>); email/code prefill from query params.</dd>
+    <dt>States</dt><dd>Loading spinner in the button; success message then redirect to sign-in; error message; resend disabled after success.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/auth/password-reset</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/auth/password-reset/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Requests an admin-approved password reset (email + optional reason).</dd>
+    <dt>Data</dt><dd><code>POST /api/auth/password-reset</code> (<code>:21-25</code>).</dd>
+    <dt>States</dt><dd>Success screen explaining admin review; error banner; loading button.</dd>
+  </dl>
+</article>
+</div>
+
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/auth/[...nextauth]</code></td><td>GET, POST</td><td><span class="pill pub">public</span></td><td>NextAuth handlers from <code>lib/auth.ts</code> (credentials provider, session cookies); nodejs runtime. <span class="muted">app/api/auth/[...nextauth]/route.ts:1-10</span></td></tr>
+  <tr><td><code>/api/auth/join</code></td><td>POST</td><td><span class="pill pub">public</span></td><td>Zod-validated join request (name&ge;2, email, optional mobile/message) &rarr; <code>createJoinRequest</code> + audit <code>JOIN_REQUEST_CREATED</code>. 400 invalid/duplicate email, 500. <span class="muted">app/api/auth/join/route.ts:7-49</span></td></tr>
+  <tr><td><code>/api/auth/verify</code></td><td>POST</td><td><span class="pill pub">public</span></td><td>Checks code + expiry against the <code>User</code> row and marks the email verified. 400 missing/already verified/wrong/expired, 404 unknown user, 500. <span class="muted">app/api/auth/verify/route.ts:4-40</span></td></tr>
+  <tr><td><code>/api/auth/resend-verification</code></td><td>POST</td><td><span class="pill pub">public</span></td><td>Issues a new 6-digit code (24h expiry) up to 3 resends. Email is <strong>mocked</strong> (console log, <code>:37-39</code>). 400 missing/already verified/limit, 404 unknown user. <span class="muted">app/api/auth/resend-verification/route.ts:5-45</span></td></tr>
+  <tr><td><code>/api/auth/password-reset</code></td><td>POST</td><td><span class="pill pub">public</span></td><td>Creates an admin-approval reset request for existing accounts (deduped), notifies admins, audits. Always returns success for unknown emails (no enumeration). 400 bad email, 500. <span class="muted">app/api/auth/password-reset/route.ts:22-86</span></td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="legal">13. Public legal</h2>
+
+<div class="grid">
+<article class="card">
+  <h3><code>/privacy</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server (static)</span><span class="pill pub">public</span></div>
+  <p class="file">app/privacy/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Privacy policy: what is collected (account, user data, contact form, server logs, AI inputs), how it is used, and the short SQLite-mirror retention window (14 days). Static content with <code>metadata</code>; no data fetching.</dd>
+    <dt>Capture</dt><dd>Screenshot <code>not captured</code> in this pass.</dd>
+  </dl>
+</article>
+
+<article class="card">
+  <h3><code>/terms</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">server (static)</span><span class="pill pub">public</span></div>
+  <p class="file">app/terms/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Terms of service: acceptance (18+), service description, &ldquo;not financial advice&rdquo; disclaimer, and further sections below the fold. Static content with <code>metadata</code>; no data fetching.</dd>
+    <dt>Capture</dt><dd>Screenshot <code>not captured</code> in this pass.</dd>
+  </dl>
+</article>
+</div>
+
+<!-- ==================================================================== -->
+<h2 id="other">14. Other public pages</h2>
+
+<article class="card">
+  <h3><code>/analysis</code></h3>
+  <div class="pills"><span class="pill">page</span><span class="pill">client</span><span class="pill pub">public</span></div>
+  <p class="file">app/analysis/page.tsx</p>
+  <dl>
+    <dt>Does</dt><dd>Generic tabbed NSE tables (advances/declines, dividends, bulk deals, most active, gainers, losers) rendered by <code>Tabs</code>/<code>MarketTable</code>.</dd>
+    <dt>Data</dt><dd>Each tab is a URL: <code>/api/nse/advance-decline</code>, <code>/api/nse/corporate-info</code>, <code>/api/nse/deals</code>, <code>/api/nse/deals</code> (most active), <code>/api/nse/gainers</code>, <code>/api/nse/losers</code> (<code>:5-12</code>).</dd>
+    <dt>Quirk</dt><dd>The &ldquo;Most Active&rdquo; tab points at <code>/api/nse/deals</code> even though <code>/api/nse/most-active</code> exists (<code>:9</code>) &mdash; source-verified; intent unclear.</dd>
+  </dl>
+</article>
+
+<!-- ==================================================================== -->
+<h2 id="platform">15. MCP, OpenAPI, prices SSE, system events, web-vitals, Telegram webhook, platform APIs</h2>
+
+<h4>MCP &amp; OpenAPI</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/mcp</code></td><td>GET, POST</td><td><span class="pill pub">public</span> + optional <code>x-api-key</code></td><td>Unified NSE data interface (quotes, indices, chart/history, gainers/losers, corporate actions/info/news, events, heatmap, symbols, trends, IPOs, option chain, expiries, investment intelligence, and discovery functions <code>listFunctions/describe/help/schema</code>). Optional key check only when <code>MCP_API_KEY</code> is set (<code>:84-94</code>). Each function is a server-side NSE proxy with per-function memory caches; some read the DB (backtest data, IPO, events). Errors are returned as 200 with <code>data:null</code> and a warning. <span class="muted">app/api/mcp/route.ts:18-50, 84-94, 289-633, 886-983</span></td></tr>
+  <tr><td><code>/api/openapi</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Returns the OpenAPI 3.0.3 JSON document (title TradeNext API, version 1.14.0) describing the public endpoints. <span class="muted">app/api/openapi/route.ts:18-..., 2077-2078</span></td></tr>
+</table>
+
+<h4>Prices SSE</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/prices/stream</code></td><td>GET (SSE)</td><td><span class="pill pub">public</span></td><td>Server-Sent Events for live prices. <code>?symbols=</code> required, max 50. Sends <code>initial</code> cached prices, <code>connected</code>, then <code>price</code>/<code>heartbeat</code> events; cleans up on abort. Backed by the in-process <code>priceEventBus</code> and <code>priceCache</code> (<code>lib/services/priceSyncService.ts</code>, <code>lib/services/priceCache.ts</code>); per-instance in-memory, so cross-instance delivery is <span class="pill rt">runtime not verified</span>. <span class="muted">app/api/prices/stream/route.ts:22-119</span></td></tr>
+</table>
+
+<h4>System events &amp; web vitals</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/system/events</code></td><td>GET</td><td><span class="pill admin">admin</span></td><td>Queries unified events (<code>unifiedEventService</code>) with type/subtype/source/severity/date filters and limit &le; 200. 403 for non-admins, 500 on failure. <span class="muted">app/api/system/events/route.ts:8-38</span></td></tr>
+  <tr><td><code>/api/metrics/web-vitals</code></td><td>GET, POST</td><td><span class="pill pub">public</span></td><td>POST validates a Core Web Vitals payload and only writes a pino log (DB persistence removed in v3.20.1). GET returns a static description &mdash; <span class="pill stub">placeholder</span>, no aggregated data. 400 invalid body. <span class="muted">app/api/metrics/web-vitals/route.ts:35-101</span></td></tr>
+</table>
+
+<h4>Telegram</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/telegram/webhook</code></td><td>GET, POST</td><td><span class="pill pub">public</span> (Telegram callback)</td><td>POST receives Telegram updates and delegates text commands to <code>handleBotCommand</code> (rate limits, verification, audit in <code>telegramBotService</code>); 503 when Telegram is not configured, ignores non-text updates. GET returns configuration status without secrets. No webhook-secret header check in this route. <span class="muted">app/api/telegram/webhook/route.ts:35-82</span></td></tr>
+  <tr><td><code>/api/user/telegram</code></td><td>GET, POST, DELETE</td><td><span class="pill auth">auth</span></td><td>Read (masked chat id), register/update, or remove the user's Telegram chat ID; format-validated and uniqueness-checked. <span class="muted">app/api/user/telegram/route.ts:18-121</span></td></tr>
+  <tr><td><code>/api/user/telegram/test</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Sends a test Telegram message to the registered chat via <code>sendAlertToUser</code>. 400 when no chat id, 502 when sending fails. <span class="muted">app/api/user/telegram/test/route.ts:16-68</span></td></tr>
+  <tr><td><code>/api/user/telegram/verify</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Two-step chat verification: <code>{action:"send"}</code> messages a code, <code>{action:"confirm",code}</code> checks it and marks the chat verified. 400 invalid action/code, 401. <span class="muted">app/api/user/telegram/verify/route.ts:95-274</span></td></tr>
+</table>
+
+<h4>Recommendation subscription &amp; user data</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/user/recommendations/subscribe</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>Get/subscribe/unsubscribe Telegram delivery of recommendations (<code>RecommendationAlertSubscription</code>, <code>notifyOn</code>), recording Telegram events. 400 missing chat id/invalid action. <span class="muted">app/api/user/recommendations/subscribe/route.ts:10-76</span></td></tr>
+  <tr><td><code>/api/user/subscriptions</code></td><td>GET, POST, DELETE</td><td><span class="pill auth">auth</span></td><td>Per-recommendation subscriptions (<code>RecommendationSubscription</code>, UUID-validated): list with the recommendation, subscribe (400 when already subscribed), unsubscribe. <span class="muted">app/api/user/subscriptions/route.ts:12-... </span></td></tr>
+  <tr><td><code>/api/user/recommendations</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>The signed-in user's recommendations. 401/500. <span class="muted">app/api/user/recommendations/route.ts:7-22</span></td></tr>
+</table>
+
+<h4>AI</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/ai/query</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>General AI query through the orchestrator (safety, rate limit ~6 req/min, context, persistence). Body query &le; 2000 chars + analysisType in screener/portfolio/dividend/market/alert/general. 401/400/503 (not configured)/429/500. Usage tracked in the <code>finally</code> block. <span class="muted">app/api/ai/query/route.ts:25-118</span></td></tr>
+  <tr><td><code>/api/ai/alerts</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>AI analysis of 1&ndash;20 triggered alerts via the alert agent; empty list short-circuits. 401/400/503/500. <span class="muted">app/api/ai/alerts/route.ts:14-78</span></td></tr>
+  <tr><td><code>/api/ai/conversations</code></td><td>GET, POST</td><td><span class="pill auth">auth</span></td><td>List (limit 1&ndash;100, offset) or create an <code>AIConversation</code> context for an analysis type; 503 when AI is not configured; usage tracked. <span class="muted">app/api/ai/conversations/route.ts:14-130</span></td></tr>
+  <tr><td><code>/api/ai/screener</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>AI screener agent over a natural-language query; rate-limited with headers and 429 + violation recording; query &le; 2000 chars; 503 when AI is not configured. <span class="muted">app/api/ai/screener/route.ts:21-90</span></td></tr>
+</table>
+
+<h4>Backtest</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/backtest/run</code></td><td>POST</td><td><span class="pill auth">auth</span></td><td>Runs the condition-tree backtest over historical bars (memory &rarr; <code>backtest_history</code> &rarr; <code>daily_prices</code> &rarr; NSE), persists a <code>BacktestRun</code> + trades, returns metrics/trades/dataSource. Validates the filter group (400), needs &ge; 50 bars (400). <span class="muted">app/api/backtest/run/route.ts:31-178</span></td></tr>
+  <tr><td><code>/api/backtest/runs</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>The user's runs (limit &le; 100, offset) with trade counts. <span class="muted">app/api/backtest/runs/route.ts:15-59</span></td></tr>
+  <tr><td><code>/api/backtest/runs/[id]</code></td><td>GET</td><td><span class="pill auth">auth</span></td><td>One run with all trades; 404 missing, 403 when not the owner. <span class="muted">app/api/backtest/runs/[id]/route.ts:14-72</span></td></tr>
+</table>
+
+<h4>Corporate actions, events, announcements, deals</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/corporate-actions</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Filters stored <code>CorporateAction</code> rows by type/symbol/source/from/to dates, newest ex-date first. <span class="muted">app/api/corporate-actions/route.ts:6-50</span></td></tr>
+  <tr><td><code>/api/corporate-actions/combined</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Hot read route: memory cache &rarr; SQLite mirror (breaker open) &rarr; Prisma <code>CorporateAction</code> + fire-and-forget NSE refresh (<code>nseFetch</code>), with latest close-price enrichment via <code>dynamicRawQuery</code>. SQLite backup on DB failure. <span class="muted">app/api/corporate-actions/combined/route.ts:1-14, 154, 253-430</span></td></tr>
+  <tr><td><code>/api/events</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>NSE events/notifications feed via <code>nseEventsService</code> (<code>?refresh=1</code>), DB-synced. On failure it audits and returns an empty result with a warning instead of 500. <span class="muted">app/api/events/route.ts:10-50</span></td></tr>
+  <tr><td><code>/api/announcements</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Paginated <code>CorporateAnnouncement</code> rows (<code>?page&amp;limit</code> &le; 100) with a 5-minute memory cache. Zod query validation &rarr; 400. <span class="muted">app/api/announcements/route.ts:7-91</span></td></tr>
+  <tr><td><code>/api/deals</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Stored <code>BlockDeal</code>/<code>BulkDeal</code> rows by type and day or date range, newest first, max 1000. <span class="muted">app/api/deals/route.ts:4-40</span></td></tr>
+</table>
+
+<h4>Platform &amp; debug</h4>
+<table>
+  <tr><th>Route</th><th>Methods</th><th>Access</th><th>What it does / data source</th></tr>
+  <tr><td><code>/api/health</code></td><td>GET</td><td><span class="pill pub">public</span></td><td>Process uptime/memory/node/platform, runtime flags (Netlify/Vercel/blobs) and a sanitized env subset (allowlist; secrets excluded). <code>no-store</code>. <span class="muted">app/api/health/route.ts:7-108</span></td></tr>
+  <tr><td><code>/api/cache</code></td><td>GET</td><td>admin role</td><td><code>?action=cleanup|clear-hot|clear-static|clear-all|metrics</code> mutates or reports the in-memory caches; default returns key counts. Spec 52 added <code>requireAdmin()</code> (401/403). <span class="muted">app/api/cache/route.ts</span></td></tr>
+  <tr><td><code>/api/jobs/[jobId]</code></td><td>GET</td><td><span class="pill pub">public</span></td><td><span class="pill stub">stub</span> Always returns <code>{status:"disabled"}</code> &mdash; background jobs need Redis, which is not configured. <span class="muted">app/api/jobs/[jobId]/route.ts:6-26</span></td></tr>
+  <tr><td><code>/api/ingest/run</code></td><td>POST</td><td>admin role</td><td>Runs synchronous CSV ingestion (<code>runIngestion(csvPath)</code>) in-request; Zod body <code>{csvPath?,sync?}</code>. Spec 52 added <code>requireAdmin()</code> (401/403). 400 invalid, 500 on failure. <span class="muted">app/api/ingest/run/route.ts</span></td></tr>
+  <tr><td><code>/api/ingest/from-zip</code></td><td>POST</td><td>admin role</td><td>Spawns <code>scripts/ingest_nse_zip.ts</code> detached with the caller-supplied <code>zipPath</code> and returns <code>{status:"started"}</code>. Spec 52 added <code>requireAdmin()</code> (401/403). The path is resolved against <code>dailyUploads/zip</code> and rejected (400) on <code>..</code> traversal or absolute escape; symlinks are not resolved (best-effort lexical confinement, documented follow-up). <span class="muted">app/api/ingest/from-zip/route.ts:9-40</span></td></tr>
+</table>
+
+<h4>Public non-API endpoints</h4>
+<table>
+  <tr><th>Path</th><th>Source</th><th>What it does</th></tr>
+  <tr><td><code>/llms.txt</code></td><td><code>app/llms.txt/route.ts</code></td><td>Static plain-text index for LLMs/agents (public pages, public APIs, data sources, boundaries). <code>force-static</code>; no credentials or internal paths.</td></tr>
+  <tr><td><code>/robots.txt</code></td><td><code>app/robots.ts</code></td><td>Crawler rules: allow search engines + LLM crawlers, explicitly allow <code>/llms.txt</code>, block <code>/api/</code>, <code>/admin/</code>, <code>/users/</code> and tooling paths.</td></tr>
+  <tr><td><code>/sitemap.xml</code></td><td><code>app/sitemap.ts</code></td><td>Public pages only &mdash; never admin, API, user or repo-internal files (<code>app/sitemap.ts:14-17</code>).</td></tr>
+</table>
+
+<!-- ==================================================================== -->
+<h2 id="stubs">16. Stubs, deprecated routes &amp; known mismatches</h2>
+
+<table>
+  <tr><th>Surface</th><th>Status</th><th>Evidence</th></tr>
+  <tr><td><code>/users/new</code></td><td><span class="pill stub">deprecated</span> redirects to <code>/auth/join</code></td><td>app/users/new/page.tsx:3-6</td></tr>
+  <tr><td><code>POST /api/users/signup</code></td><td><span class="pill stub">deprecated</span> always 410</td><td>app/api/users/signup/route.ts:7-14</td></tr>
+  <tr><td><code>GET /api/jobs/[jobId]</code></td><td><span class="pill stub">stub</span> always <code>status:"disabled"</code></td><td>app/api/jobs/[jobId]/route.ts:13-20</td></tr>
+  <tr><td><code>GET /api/metrics/web-vitals</code></td><td><span class="pill stub">placeholder</span> static description, no aggregation</td><td>app/api/metrics/web-vitals/route.ts:81-101</td></tr>
+  <tr><td><code>POST /api/auth/resend-verification</code></td><td><span class="pill stub">mocked email</span> code printed to console</td><td>app/api/auth/resend-verification/route.ts:37-39</td></tr>
+  <tr><td><code>DELETE /api/alerts</code></td><td><span class="pill">fixed (Round 3)</span> route exports DELETE; owner-scoped + audited; UI does not surface the response</td><td>app/api/alerts/route.ts:175-210 &middot; app/alerts/page.tsx:219</td></tr>
+  <tr><td><code>/api/ingest/from-zip</code> path</td><td><span class="pill">confined (lexical)</span> restricted to <code>dailyUploads/zip</code>; symlinks are not resolved</td><td>app/api/ingest/from-zip/route.ts:19-27</td></tr>
+  <tr><td><code>/analysis</code> &ldquo;Most Active&rdquo; tab</td><td><span class="pill stub">wrong URL</span> reuses <code>/api/nse/deals</code></td><td>app/analysis/page.tsx:9</td></tr>
+  <tr><td>Guard status after Spec 52 / Round 3</td><td><code>/api/cache</code>, <code>/api/ingest/run</code>, <code>/api/ingest/from-zip</code> = admin role; <code>/api/alerts/check</code> = signed-in user (admin global, non-admin only own alerts); <code>/api/admin/nse/results-comparison</code> = admin (admin surface)</td><td>paths in &sect;7, &sect;15 and the recent-changes table</td></tr>
+</table>
+<p class="note">These are source observations, not fixes. This document changes no code; each item needs its own approved change before behavior changes.</p>
+
+<!-- ==================================================================== -->
+<h2 id="verify">17. Verification status</h2>
+
+<div class="card">
+  <h3>What was verified</h3>
+  <ul>
+    <li><span class="pill src">source-verified</span> Every page and route listed above was enumerated from the filesystem (<code>app/**/page.tsx</code>, <code>app/api/**/route.ts</code>) and its claims were read from the cited source files (methods, auth checks, data sources, fallback branches). Re-enumerated 2026-12-12: 72 pages total &minus; 35 under <code>app/admin/**</code> = <strong>37 in scope</strong>; 206 route files total &minus; 78 under <code>app/api/admin/**</code> = <strong>128 in scope</strong> &mdash; unchanged from the first draft.</li>
+    <li>Access labels come from the code: <code>auth()</code>/session checks for auth routes, role checks for admin routes, and the absence of any check for public routes.</li>
+    <li>The auth middleware question was checked: <code>proxy.ts</code> contains no session gating, only CORS/rate-limit/security headers.</li>
+    <li>This pass also re-checked the recent-change claims in their source files (Spec 52 guards, alert DELETE + scoping, from-zip confinement, Spec 53 performance scope/lifecycle) and validated the HTML structurally (balanced tags, CSS braces, and the one embedded <code>&lt;img&gt;</code> path exists on disk).</li>
+    <li><span class="pill rt">local runtime</span> A Chrome capture pass on 2026-12-12 rendered 36 of the 37 in-scope pages at 1440&times;900 against the local dev server (the 37th, <code>/posts/[id]</code>, has no row in the local database). Every screenshot is embedded in &sect;18, and each PNG was checked to exist and be non-zero on disk. All captures returned HTTP 200; <code>/users/new</code> redirected to <code>/auth/join</code>, and <code>/portfolio/new</code> rendered the &ldquo;Something went wrong&rdquo; error boundary.</li>
+  </ul>
+
+  <h3>What was not verified</h3>
+  <ul>
+    <li><span class="pill rt">runtime not verified</span> No Playwright, curl, or Jest run in the writing pass. No request was sent to any endpoint, and no page was rendered for the source audit. A later capture pass rendered only <code>/recommendations</code> (Performance tab) in Chrome against the local dev server. No app test, <code>tsc</code>, lint or build was run in this documentation pass either.</li>
+    <li>Screenshots: 36 page screenshots are embedded in &sect;18 (plus the earlier Performance-tab image in &sect;10) &mdash; all local only, not production. Not covered: <code>/posts/[id]</code> (no post exists locally), other browsers and viewports, dark mode, and production rendering.</li>
+    <li>Live NSE responsiveness, AI provider availability, Telegram delivery, SSE multi-instance behavior, and the exact runtime effect of the &ldquo;known mismatches&rdquo; above are untested.</li>
+    <li>Admin pages and <code>app/api/admin/**</code> were deliberately excluded; the admin explainer and <code>docs/explainers/index.html</code> are owned by other agents.</li>
+  </ul>
+</div>
+
+<!-- ==================================================================== -->
+<h2 id="gallery">18. Page gallery (local screenshots)</h2>
+
+<div class="card">
+  <p><span class="pill rt">local only</span> <span class="pill rt">not production</span> Capture pass on 2026-12-12: Chrome (Playwright Chromium), viewport <strong>1440&times;900</strong>, full-page screenshots, against the local dev server at <code>http://localhost:3000</code> with the local Docker database. Public and auth pages were captured <strong>logged out</strong>; <code>/portfolio</code>, <code>/portfolio/new</code>, <code>/portfolio/tax</code>, <code>/portfolio/rebalance</code>, <code>/watchlist</code>, <code>/alerts</code>, <code>/notifications</code>, <code>/profile</code>, <code>/users</code> and <code>/posts/new</code> were captured with the documented demo sandbox account. These are local development renders &mdash; not production &mdash; and <strong>no live NSE value is asserted</strong> (prices, indices and data rows are whatever the local run returned).</p>
+  <p style="margin:0"><strong>Coverage:</strong> 37 non-admin pages &mdash; <strong>36 captured</strong>; 1 not captured (<code>/posts/[id]</code>: the local database has no post, so there is no real id to render). Dynamic routes used real values: <code>/company/RELIANCE</code>, <code>/markets/NIFTY%2050</code> (decoded &ldquo;NIFTY 50&rdquo;), <code>/recommendations/ipos/ADD</code> (a live NSE IPO symbol). One page redirected (<code>/users/new</code> &rarr; <code>/auth/join</code>) and one rendered an error boundary (<code>/portfolio/new</code>: &ldquo;Something went wrong&rdquo;, HTTP 200).</p>
+</div>
+
+<h3>Home &amp; markets</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-home-1440.png" alt="TradeNext home dashboard with index chart, corporate announcements and upcoming actions." loading="lazy" />
+  <figcaption><code>/</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
+  <p class="what">What you can do here: see the market dashboard &mdash; index chart, corporate announcements, upcoming actions and the NSE events feed &mdash; and jump into markets, recommendations and news.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-markets-1440.png" alt="Markets index directory page with index cards." loading="lazy" />
+  <figcaption><code>/markets</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: browse the index directory; each card links to its index detail page.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-markets-NIFTY-50-1440.png" alt="NIFTY 50 index detail page with quote header, chart, constituents heatmap and table." loading="lazy" />
+  <figcaption><code>/markets/NIFTY%2050</code> &mdash; loaded (HTTP 200), decoded index key &ldquo;NIFTY 50&rdquo;.</figcaption>
+  <p class="what">What you can do here: inspect one index &mdash; quote header, chart, constituents heatmap and table, announcements and corporate actions.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-markets-analytics-1440.png" alt="Market analytics tabs with aggregate market data." loading="lazy" />
+  <figcaption><code>/markets/analytics</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: read market-wide analytics tabs that aggregate index and breadth data.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-markets-calendar-1440.png" alt="Corporate actions calendar month view." loading="lazy" />
+  <figcaption><code>/markets/calendar</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: see corporate actions on a calendar.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-markets-screener-1440.png" alt="Stock screener with filter fields and results table." loading="lazy" />
+  <figcaption><code>/markets/screener</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: filter the NSE universe with screener fields, apply templates and export results.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-markets-screener-advanced-1440.png" alt="Advanced screener with Chartink and TradingView template registry." loading="lazy" />
+  <figcaption><code>/markets/screener/advanced</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: run curated Chartink/TradingView screener templates through the unified runner.</p>
+</figure>
+
+<h3>Company &amp; compare</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-company-RELIANCE-1440.png" alt="Company page for RELIANCE with quote header, intelligence panel, chart and corporate data tabs." loading="lazy" />
+  <figcaption><code>/company/RELIANCE</code> &mdash; loaded (HTTP 200), real NSE symbol.</figcaption>
+  <p class="what">What you can do here: inspect a company &mdash; quote header, AI intelligence panel, chart and corporate-data tabs.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-compare-1440.png" alt="Stock comparison page in its initial empty state." loading="lazy" />
+  <figcaption><code>/compare</code> &mdash; loaded (HTTP 200), initial state.</figcaption>
+  <p class="what">What you can do here: compare stocks side by side; starts empty until symbols are picked.</p>
+</figure>
+
+<h3>News, posts, contact &amp; docs</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-news-1440.png" alt="News feed page with market and corporate headlines." loading="lazy" />
+  <figcaption><code>/news</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: read the news feed.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-news-market-1440.png" alt="Market news view." loading="lazy" />
+  <figcaption><code>/news/market</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: read the market-news view.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-posts-1440.png" alt="Posts list page showing the empty state." loading="lazy" />
+  <figcaption><code>/posts</code> &mdash; loaded (HTTP 200) &mdash; empty state (no posts in the local database; <code>/api/posts</code> returned zero rows).</figcaption>
+  <p class="what">What you can do here: browse community posts; with rows present, open a post or create a new one.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-posts-new-1440.png" alt="Create-post form." loading="lazy" />
+  <figcaption><code>/posts/new</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: write and submit a new post (requires sign-in; logged-out visitors are redirected to sign-in).</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-contact-1440.png" alt="Contact page with a feedback form." loading="lazy" />
+  <figcaption><code>/contact</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: send a question or feedback through the contact form.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-docs-1440.png" alt="Short documentation landing page." loading="lazy" />
+  <figcaption><code>/docs</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: open the short in-app documentation page.</p>
+</figure>
+
+<h3>Portfolio</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-portfolio-1440.png" alt="Portfolio page with holdings and analytics for the demo user." loading="lazy" />
+  <figcaption><code>/portfolio</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: manage holdings and transactions and explore portfolio analytics with live-price overlays.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-portfolio-new-1440.png" alt="Error boundary reading Something went wrong on the add-holding page." loading="lazy" />
+  <figcaption><code>/portfolio/new</code> &mdash; <strong>error boundary</strong>: rendered &ldquo;Something went wrong&rdquo; (HTTP 200) in this local capture. Not fixed by this document.</figcaption>
+  <p class="what">What you can do here: intended to add a holding; the page failed to render its form in this run.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-portfolio-tax-1440.png" alt="Capital gains tax report by financial year." loading="lazy" />
+  <figcaption><code>/portfolio/tax</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: view short/long-term capital-gains reports by financial year.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-portfolio-rebalance-1440.png" alt="Portfolio rebalancer with target allocation editor." loading="lazy" />
+  <figcaption><code>/portfolio/rebalance</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: set target allocations and review drift and trade suggestions.</p>
+</figure>
+
+<h3>Watchlist, alerts &amp; dividends</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-watchlist-1440.png" alt="Watchlist page showing the empty state for the demo user." loading="lazy" />
+  <figcaption><code>/watchlist</code> &mdash; loaded (HTTP 200), demo session &mdash; empty state for the demo user.</figcaption>
+  <p class="what">What you can do here: track symbols with live-price overlays once added.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-alerts-1440.png" alt="Alerts page tabs for the demo user." loading="lazy" />
+  <figcaption><code>/alerts</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: manage simple alerts, rules, channels, event history and Telegram delivery.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-dividends-1440.png" alt="Dividend calendar page." loading="lazy" />
+  <figcaption><code>/dividends</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: follow the dividend calendar (upcoming ex-dates and amounts).</p>
+</figure>
+
+<h3>F&amp;O &amp; recommendations</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-fo-1440.png" alt="F&amp;O analytics page." loading="lazy" />
+  <figcaption><code>/fo</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: explore F&amp;O analytics (positions, expiries, option chain).</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-recommendations-1440.png" alt="Recommendations page with picks, history and performance tabs." loading="lazy" />
+  <figcaption><code>/recommendations</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: review today's picks, history, performance tracking, dividends and the Telegram subscribe wizard.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-recommendations-ipos-ADD-1440.png" alt="IPO landing page for symbol ADD with issue card and signed-out analysis panel." loading="lazy" />
+  <figcaption><code>/recommendations/ipos/ADD</code> &mdash; loaded (HTTP 200), live NSE IPO symbol; signed-out view.</figcaption>
+  <p class="what">What you can do here: read the issue card for one IPO and (after sign-in) run or view the AI analysis panel.</p>
+</figure>
+
+<h3>Profile, notifications, users &amp; join</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-profile-1440.png" alt="Profile page with account info and Telegram notification settings." loading="lazy" />
+  <figcaption><code>/profile</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: review account info and configure Telegram notifications.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-notifications-1440.png" alt="Notifications inbox showing the empty state." loading="lazy" />
+  <figcaption><code>/notifications</code> &mdash; loaded (HTTP 200), demo session &mdash; empty inbox.</figcaption>
+  <p class="what">What you can do here: read system notifications once any exist.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-users-1440.png" alt="Users directory page." loading="lazy" />
+  <figcaption><code>/users</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
+  <p class="what">What you can do here: browse the paginated user directory.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-users-new-1440.png" alt="Join request form, the redirect target of /users/new." loading="lazy" />
+  <figcaption><code>/users/new</code> &mdash; <strong>redirected</strong> to <code>/auth/join</code> (deprecated path, &sect;16).</figcaption>
+  <p class="what">What you can do here: apply for an account through the join-request form.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-auth-join-1440.png" alt="Join request form." loading="lazy" />
+  <figcaption><code>/auth/join</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
+  <p class="what">What you can do here: submit a join request; an admin approves it and the applicant receives the default password.</p>
+</figure>
+
+<h3>Auth &amp; public legal</h3>
+
+<figure class="shot">
+  <img src="./images/explainer-user-auth-signin-1440.png" alt="Sign-in form with email and password fields." loading="lazy" />
+  <figcaption><code>/auth/signin</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
+  <p class="what">What you can do here: sign in with email and password; it is also the callback target for protected pages.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-auth-verify-1440.png" alt="Email verification page prompt state without a token." loading="lazy" />
+  <figcaption><code>/auth/verify</code> &mdash; loaded (HTTP 200); no verification token in the URL, so it shows the prompt state.</figcaption>
+  <p class="what">What you can do here: complete email verification when arriving with a valid token link.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-auth-password-reset-1440.png" alt="Password reset request form." loading="lazy" />
+  <figcaption><code>/auth/password-reset</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
+  <p class="what">What you can do here: request a password reset.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-privacy-1440.png" alt="Privacy policy page." loading="lazy" />
+  <figcaption><code>/privacy</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: read the public privacy policy.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-terms-1440.png" alt="Terms of use page." loading="lazy" />
+  <figcaption><code>/terms</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: read the public terms of use.</p>
+</figure>
+
+<figure class="shot">
+  <img src="./images/explainer-user-analysis-1440.png" alt="Market analysis page with movers tabs." loading="lazy" />
+  <figcaption><code>/analysis</code> &mdash; loaded (HTTP 200).</figcaption>
+  <p class="what">What you can do here: scan market-wide movers and activity tabs (see the &ldquo;Most Active&rdquo; mismatch in &sect;16).</p>
+</figure>
+
+<p class="note"><strong>Not captured:</strong> <code>/posts/[id]</code> &mdash; no post exists in the local database, so there is no real id to render. The list page (<code>/posts</code>) is shown instead. Screenshots are local-only and not production; they are not a substitute for the source-verified route descriptions above.</p>
+
+<p class="muted">Generated by the doc-writer subagent from repository source. Files owned by this document: <code>docs/explainers/user-pages-and-apis.html</code> only.</p>
+
+</main>
+</body>
+</html>

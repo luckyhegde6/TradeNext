@@ -172,6 +172,43 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await auth();
+
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userId = parseInt(session.user.id);
+    const url = new URL(req.url);
+    const action = url.searchParams.get("action");
+    const alertId = url.searchParams.get("id");
+
+    if (action !== "delete") {
+      return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+    }
+    if (!alertId) {
+      return NextResponse.json({ error: "Alert id required" }, { status: 400 });
+    }
+
+    // deleteAlert is ownership-scoped: a foreign alert id is a no-op.
+    await deleteAlert(alertId, userId);
+
+    await createAuditLog({
+      userId,
+      action: 'ALERT_DELETE',
+      resource: 'Alert',
+      resourceId: alertId
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    logger.error({ msg: "Error deleting alert", error });
+    return NextResponse.json({ error: "Failed to delete alert" }, { status: 500 });
+  }
+}
+
 export async function PUT(req: NextRequest) {
   try {
     const session = await auth();

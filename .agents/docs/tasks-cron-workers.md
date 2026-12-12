@@ -51,7 +51,7 @@ flowchart TD
 | Aspect | Value |
 |--------|-------|
 | Worker poll interval | **30s** (`startWorker(30_000)`; was 5s; DB-down backoff ×2 → 300s cap; `WORKER_POLL_BASE_MS`) |
-| Scheduler | **in-process `node-cron`** daemon (`startCronDaemon`), UTC, + **5-min resync + `catchUpMissedCronJobs` + `ensureDailyRecommendationRan`**; legacy `checkScheduledJobs`/`startScheduler(60s)` **removed** |
+| Scheduler | **in-process `node-cron`** daemon (`startCronDaemon`), UTC, + **5-min resync + `catchUpMissedCronJobs` + `ensureDailyRecommendationRan`**; `syncCronJobs` re-registers when expression OR `config.timezone` changes; per-job timezone, default UTC; legacy `checkScheduledJobs`/`startScheduler(60s)` **removed** |
 | Heartbeat | worker 5-min SQLite + stateful Prisma + 4-min task-busy; cron-daemon 15-min; leader 5-min (`LEADER_HEARTBEAT_MS`), `LEADER_STALENESS_MS=10min` |
 | Task categories | `cron` / `async` / `regular` |
 | Task statuses | `pending` → `running` → `completed` \| `failed` \| `cancelled` |
@@ -260,7 +260,7 @@ The in-process `node-cron` and `startWorker()` loops remain the supported mode f
 
 ### Intended Netlify model
 
-1. A standalone Netlify Scheduled Function runs on a UTC one-minute schedule. It does not query Prisma or execute work; it only invokes a protected Background Function.
+1. A standalone Netlify Scheduled Function runs on a UTC five-minute schedule. It does not query Prisma or execute work; it only invokes a protected Background Function.
 2. A standalone Netlify Background Function (filename suffix `-background`) validates `WORKER_DISPATCH_SECRET` and a fixed small envelope. It acquires the database-backed runner lease with fail-closed semantics.
 3. The runner uses the existing `CronJob.nextRun` and WorkerTask records as the source of truth. It recovers due cron jobs and claims at most one task at a time through the existing atomic pending→running update.
 4. The runner stops claiming before its 15-minute platform deadline. A task that cannot safely finish in the remaining budget is deferred, not claimed and then abandoned.
