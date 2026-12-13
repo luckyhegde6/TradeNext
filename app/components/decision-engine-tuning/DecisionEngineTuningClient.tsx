@@ -7,29 +7,39 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import type { TuningScope } from "@/lib/services/decision-engine-tuning/types";
 import AnalyticsSection from "./AnalyticsSection";
 import ConfigPanel from "./ConfigPanel";
+import ScanWorkflowSection from "./ScanWorkflowSection";
 import SwingSection from "./SwingSection";
 
 type ModelContext = {
   registerTool?: (tool: unknown, options?: { signal?: AbortSignal }) => unknown;
 };
 
-const SCOPES: TuningScope[] = ["daily", "swing"];
+const TABS = ["daily", "swing", "scan"] as const;
+type Tab = (typeof TABS)[number];
+
+const TAB_LABEL: Record<Tab, string> = {
+  daily: "Daily",
+  swing: "Swing",
+  scan: "Scan Workflow",
+};
 
 export default function DecisionEngineTuningClient() {
-  const [scope, setScope] = useState<TuningScope>("daily");
+  const [tab, setTab] = useState<Tab>("daily");
+  // Daily/Swing panels keep their tuning scope; Scan Workflow is a separate tab.
+  const tuningScope: TuningScope = tab === "swing" ? "swing" : "daily";
 
   // Deep link (?scope=swing) is read once; tabs stay the source of truth after.
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("scope");
-    if (fromUrl === "daily" || fromUrl === "swing") setScope(fromUrl);
+    if (fromUrl === "daily" || fromUrl === "swing") setTab(fromUrl);
   }, []);
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const index = SCOPES.indexOf(scope);
-    const delta = event.key === "ArrowRight" ? 1 : SCOPES.length - 1;
-    setScope(SCOPES[(index + delta) % SCOPES.length]);
+    const index = TABS.indexOf(tab);
+    const delta = event.key === "ArrowRight" ? 1 : TABS.length - 1;
+    setTab(TABS[(index + delta) % TABS.length]);
   };
 
   const stateRef = useRef<Record<string, unknown>>({});
@@ -38,8 +48,8 @@ export default function DecisionEngineTuningClient() {
   }, []);
 
   useEffect(() => {
-    updateState({ scope });
-  }, [updateState, scope]);
+    updateState({ scope: tab });
+  }, [updateState, tab]);
 
   // WebMCP: small read-only tool surface, feature-detected (no writes, no secrets).
   useEffect(() => {
@@ -77,7 +87,7 @@ export default function DecisionEngineTuningClient() {
               isError: true,
             };
           }
-          setScope(next);
+          setTab(next);
           return { content: [{ type: "text", text: `Scope set to ${next}.` }] };
         },
       },
@@ -102,37 +112,43 @@ export default function DecisionEngineTuningClient() {
         aria-label="Tuning scope"
         className="flex gap-1 border-b border-gray-200 dark:border-slate-700"
       >
-        {SCOPES.map((s) => (
+        {TABS.map((t) => (
           <button
-            key={s}
+            key={t}
             type="button"
             role="tab"
-            id={`scope-tab-${s}`}
-            aria-selected={scope === s}
-            aria-controls={`scope-panel-${s}`}
-            tabIndex={scope === s ? 0 : -1}
-            onClick={() => setScope(s)}
+            id={`scope-tab-${t}`}
+            aria-selected={tab === t}
+            aria-controls={`scope-panel-${t}`}
+            tabIndex={tab === t ? 0 : -1}
+            onClick={() => setTab(t)}
             onKeyDown={onTabKeyDown}
             className={`px-4 py-2 text-sm font-medium rounded-t-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-              scope === s
+              tab === t
                 ? "bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 border border-gray-200 dark:border-slate-700 border-b-0"
                 : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
             }`}
           >
-            {s === "daily" ? "Daily" : "Swing"}
+            {TAB_LABEL[t]}
           </button>
         ))}
       </div>
 
       <div
         role="tabpanel"
-        id={`scope-panel-${scope}`}
-        aria-labelledby={`scope-tab-${scope}`}
+        id={`scope-panel-${tab}`}
+        aria-labelledby={`scope-tab-${tab}`}
         className="space-y-6"
       >
-        <ConfigPanel scope={scope} onState={updateState} />
-        <AnalyticsSection scope={scope} onState={updateState} />
-        {scope === "swing" && <SwingSection />}
+        {tab === "scan" ? (
+          <ScanWorkflowSection />
+        ) : (
+          <>
+            <ConfigPanel scope={tuningScope} onState={updateState} />
+            <AnalyticsSection scope={tuningScope} onState={updateState} />
+            {tuningScope === "swing" && <SwingSection />}
+          </>
+        )}
       </div>
     </div>
   );

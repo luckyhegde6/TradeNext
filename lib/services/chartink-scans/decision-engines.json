@@ -1,0 +1,34 @@
+[
+  {
+    "id": "decision-engines.swing-buy",
+    "name": "ENGINE_SWING_BUY",
+    "url": "https://chartink.com/screener/engine-swing-buy",
+    "scanClause": "( {cash} (  daily close >  100 and  daily volume >  200000 and  daily close >  daily ema(  daily close , 50 ) and  daily ema(  daily close , 9 ) >  daily ema(  daily close , 21 ) and  daily adx( 14 ) >  20 and  daily close >  1 day ago max( 20 ,  daily high ) and  daily rsi( 14 ) >  55 and  daily rsi( 14 ) <  75 and  daily volume >  daily sma(  daily volume , 20 ) *  1.5 ) )",
+    "debugClause": "groupcount( 1 where  daily close >  100),groupcount( 1 where  daily volume >  200000),groupcount( 1 where  daily close >  daily ema(  daily close , 50 )),groupcount( 1 where  daily ema(  daily close , 9 ) >  daily ema(  daily close , 21 )),groupcount( 1 where  daily adx( 14 ) >  20),groupcount( 1 where  daily close >  1 day ago max( 20 ,  daily high )),groupcount( 1 where  daily rsi( 14 ) >  55),groupcount( 1 where  daily rsi( 14 ) <  75),groupcount( 1 where  daily volume >  daily sma(  daily volume , 20 ) *  1.5)",
+    "columnClause": " Daily Close as 'scan-column-default-close',  Daily \"close - 1 candle ago close / 1 candle ago close * 100\" as 'scan-column-default-percent-change', filternumber( daily close >  1 day ago close,1) as 'default-percent-change-conditional-filters-color',  Daily Volume as 'scan-column-default-volume'"
+  },
+  {
+    "id": "decision-engines.swing-sell",
+    "name": "ENGINE_SWING_SELL",
+    "url": "https://chartink.com/screener/engine-swing-sell",
+    "scanClause": "( {cash} (  daily close >  100 and  daily volume >  200000 and  daily rsi( 14 ) <  45 and (  daily ema(  daily close , 9 ) <  daily ema(  daily close , 21 ) or  daily close <  daily ema(  daily close , 21 ) ) ) )",
+    "debugClause": "groupcount( 1 where  daily close >  100),groupcount( 1 where  daily volume >  200000),groupcount( 1 where  daily rsi( 14 ) <  45),groupcount( 1 where  daily ema(  daily close , 9 ) <  daily ema(  daily close , 21 )),groupcount( 1 where  daily close <  daily ema(  daily close , 21 ))",
+    "columnClause": " Daily Close as 'scan-column-default-close',  Daily \"close - 1 candle ago close / 1 candle ago close * 100\" as 'scan-column-default-percent-change', filternumber( daily close >  1 day ago close,1) as 'default-percent-change-conditional-filters-color',  Daily Volume as 'scan-column-default-volume'"
+  },
+  {
+    "id": "decision-engines.intraday-short",
+    "name": "ENGINE_INTRADAY_SHORT",
+    "url": "https://chartink.com/screener/engine-intraday-short",
+    "scanClause": "( {cash} (  daily close >  100 and  daily volume >  300000 and  daily close <  daily ema(  daily close , 50 ) and  [0] 15 minute close <  [0] 15 minute vwap and  [0] 15 minute close <  1 day ago low and  [0] 15 minute rsi( 14 ) <  40 and  [0] 15 minute volume >  [0] 15 minute sma(  volume , 20 ) *  1.5 ) )",
+    "debugClause": "groupcount( 1 where  daily close >  100),groupcount( 1 where  daily volume >  300000),groupcount( 1 where  daily close <  daily ema(  daily close , 50 )),groupcount( 1 where  [0] 15 minute close <  [0] 15 minute vwap),groupcount( 1 where  [0] 15 minute close <  1 day ago low),groupcount( 1 where  [0] 15 minute rsi( 14 ) <  40),groupcount( 1 where  [0] 15 minute volume >  [0] 15 minute sma(  volume , 20 ) *  1.5)",
+    "columnClause": " Daily Close as 'scan-column-default-close',  Daily \"close - 1 candle ago close / 1 candle ago close * 100\" as 'scan-column-default-percent-change', filternumber( daily close >  1 day ago close,1) as 'default-percent-change-conditional-filters-color',  Daily Volume as 'scan-column-default-volume'"
+  },
+  {
+    "id": "decision-engines.btst-buy",
+    "name": "ENGINE_BTST_BUY",
+    "url": "https://chartink.com/screener/engine-btst-buy",
+    "scanClause": "( {cash} (  daily close >  100 and  daily volume >  300000 and  daily close >  daily open and (  daily close -  daily low ) / (  daily high -  daily low ) >  0.75 and  daily close >  daily ema(  daily close , 20 ) and  daily close >  1 day ago high and  daily volume >  daily sma(  daily volume , 20 ) *  1.8 ) )",
+    "debugClause": "groupcount( 1 where  daily close >  100),groupcount( 1 where  daily volume >  300000),groupcount( 1 where  daily close >  daily open),groupcount( 1 where (  daily close -  daily low ) / (  daily high -  daily low ) >  0.75),groupcount( 1 where  daily close >  daily ema(  daily close , 20 )),groupcount( 1 where  daily close >  1 day ago high),groupcount( 1 where  daily volume >  daily sma(  daily volume , 20 ) *  1.8)",
+    "columnClause": " Daily Close as 'scan-column-default-close',  Daily \"close - 1 candle ago close / 1 candle ago close * 100\" as 'scan-column-default-percent-change', filternumber( daily close >  1 day ago close,1) as 'default-percent-change-conditional-filters-color',  Daily Volume as 'scan-column-default-volume'"
+  }
+]

@@ -288,6 +288,26 @@ Production behavior until deployed; live `max_connections`/role limit; pooled en
 
 ---
 
+## v3.64.16 (draft) — Chartink Decision Engine scan increment (2026-12-14)
+
+Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-14):** `npx tsc --noEmit` clean; full `npm run test` **186/186 suites, 2477 passed, 4 skipped, 0 failed**; `npm run lint` **0 errors** (warnings only); `npm run quickbuild` success with **212 static pages**. No schema/package/env/prod change; no auto git.
+
+**Engine templates.** Four Decision Engine Chartink templates in `lib/services/chartink-scans/decision-engines.json`: `ENGINE_SWING_BUY`, `ENGINE_SWING_SELL`, `ENGINE_INTRADAY_SHORT`, `ENGINE_BTST_BUY`, registered as the "Decision Engine Scans" category.
+
+**Shared Chartink session.** New `lib/services/chartinkSession.ts`: cookie jar holding `XSRF-TOKEN` + `ci_session` (10 min) and `chartinkFetch` with one 419/403 refresh-retry and one 429 `Retry-After` retry (cap 5s). Used by `chartinkScanService`, `chartinkBacktestService`, `chartinkService`.
+
+**Live validation (2026-12-14).** Swing BUY **8**, Swing SELL **227**, Intraday SHORT **37**, BTST BUY **15** matches. The Chartink UI flow (prompt → Generate → Run Scan) returned the same **8** symbols as the API for Swing BUY (same set; only ordering differs).
+
+**Decision Engine Scan Workflow tab.** Engine dropdown; run now with IST window guards; results table with selection; prediction preview (`ready`/`reduced`/`unavailable`) persisted in `ChartinkScreenerResult.raw`; confirmed publish (`StockRecommendation` + one manual Today's Picks run + one Telegram broadcast, idempotent).
+
+**Visual spec.** `docs/explainers/specs/56-chartink-engine-scan-visual-spec.html`.
+
+**Lesson 197.** Chartink XSRF cookie pair (already appended to `Lessons.md`).
+
+**Open, not fixed.** Chartink webhook receiver not built; dedicated `EngineScanConfig`/`Run`/`Result` tables not built; concurrent confirmed publishes could double-send; remote-DB migration incident still awaiting the owner's decision.
+
+**Docs updated.** `AGENTS.md` v3.64.16; `.agents/CHANGELOG.md` + this file; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; `.agents/session-todos.md`. **Swagger/OpenAPI unchanged** in this doc pass (no route contract documented here).
+
 ## v3.64.15 (draft) — Specs 54 + 55 + visual-explainer system (2026-12-13)
 
 Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-13):** `npx tsc --noEmit` clean; full `npm run test` **180/180 suites, 2403 passed, 4 skipped, 0 failed**; `npm run lint` **0 errors** (warnings only); `npm run quickbuild` success with **211 static pages**; local migration `20261212T2246_add_market_scan` applied to **LOCAL Docker only** (`migration status` Up to date). No auto git.

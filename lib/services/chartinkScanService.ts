@@ -11,6 +11,7 @@
 
 import logger from "@/lib/logger";
 import { staticCache } from "@/lib/cache";
+import { chartinkFetch } from "@/lib/services/chartinkSession";
 import {
   getChartinkTemplate,
   type ChartinkTemplate,
@@ -84,6 +85,9 @@ const CACHE_PREFIX = "chartink-scan";
 /** Cache TTL: 5 minutes (matches chartinkService). */
 const CACHE_TTL = 300;
 
+/** CSRF cookie reset stays public here; the jar lives in chartinkSession. */
+export { resetChartinkCookieCache } from "@/lib/services/chartinkSession";
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -140,7 +144,8 @@ export async function fetchChartinkScan(
   });
 
   const start = Date.now();
-  const response = await fetch(CHARTINK_SCAN_URL, {
+
+  const response = await chartinkFetch(CHARTINK_SCAN_URL, {
     method: "POST",
     headers: CHARTINK_HEADERS,
     body: JSON.stringify(body),

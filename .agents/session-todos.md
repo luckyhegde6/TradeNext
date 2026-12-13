@@ -1,3 +1,17 @@
+## Current (2026-12-14 — Chartink Decision Engine scan increment; v3.64.16 draft; `feature/admin-tuning-analytics`)
+
+### Done
+- [x] Four Decision Engine Chartink templates in `lib/services/chartink-scans/decision-engines.json` (`ENGINE_SWING_BUY`, `ENGINE_SWING_SELL`, `ENGINE_INTRADAY_SHORT`, `ENGINE_BTST_BUY`), registered as the "Decision Engine Scans" category.
+- [x] Shared Chartink session `lib/services/chartinkSession.ts`: cookie jar (`XSRF-TOKEN` + `ci_session`, 10 min) + `chartinkFetch` with one 419/403 refresh-retry and one 429 `Retry-After` retry (cap 5s); used by `chartinkScanService`, `chartinkBacktestService`, `chartinkService`.
+- [x] Decision Engine Scan Workflow tab: engine dropdown, run now with IST window guards, results table + selection, prediction preview (`ready`/`reduced`/`unavailable`) persisted in `ChartinkScreenerResult.raw`, confirmed publish (`StockRecommendation` + one manual Today's Picks run + one Telegram broadcast, idempotent).
+- [x] Live validation 2026-12-14: Swing BUY 8, Swing SELL 227, Intraday SHORT 37, BTST BUY 15 matches; Chartink UI flow returned the same 8 symbols as the API for Swing BUY (same set, ordering differs). Lesson 197 (Chartink XSRF cookie pair). Visual spec `docs/explainers/specs/56-chartink-engine-scan-visual-spec.html`.
+- [x] Verified (observed 2026-12-14): `npx tsc --noEmit` clean; full Jest **186/186 suites, 2477 passed, 4 skipped, 0 failed**; `npm run lint` 0 errors (warnings only); `npm run quickbuild` **212 static pages**.
+- [x] Docs: `AGENTS.md` v3.64.16; `.agents/CHANGELOG.md` + `.agents/changelog/versions-v3.64.md`; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; this file. No auto git.
+
+### Blockers / carry-forward
+- [ ] **Open (recorded, not fixed):** Chartink webhook receiver not built; dedicated `EngineScanConfig`/`Run`/`Result` tables not built; concurrent confirmed publishes could double-send.
+- [ ] **Remote-DB migration incident** still awaiting the owner's decision (see Lesson 196; production cutover requires explicit approval).
+
 ## Current (2026-12-13 — Specs 54 + 55 + visual-explainer system; v3.64.15 draft; `feature/admin-tuning-analytics`)
 
 ### Done

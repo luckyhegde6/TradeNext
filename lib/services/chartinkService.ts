@@ -4,6 +4,7 @@
 
 import logger from "@/lib/logger";
 import { staticCache } from "@/lib/cache";
+import { chartinkFetch } from "@/lib/services/chartinkSession";
 import { advancedScan } from "@/lib/services/tradingview-service";
 
 // ---------------------------------------------------------------------------
@@ -162,7 +163,7 @@ async function tryChartink(screener: ScreenerDef): Promise<ChartinkStock[]> {
     ? { template: screener.chartinkTemplate }
     : { query: screener.chartinkTemplate };
 
-  const response = await fetch(CHARTINK_SCAN_URL, {
+  const response = await chartinkFetch(CHARTINK_SCAN_URL, {
     method: "POST",
     headers: CHARTINK_HEADERS,
     body: JSON.stringify(body),

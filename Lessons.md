@@ -2441,3 +2441,11 @@ The failure was logged at **`debug`**, which made it invisible in production. Th
 **Root cause / evidence:** the CLI loads environment from `.env`/`prisma.config.ts`; shell-level overrides are not proof of the effective target. The subagent did not read `.env`, yet the connection resolved to the remote URL.
 
 **Rule:** before applying any migration, verify the effective host (`npx prisma db migrate --show` or equivalent) and pass the target explicitly (`--db postgresql://postgres:postgres@localhost:5432/tradenext`), never relying on the ambient environment. Local Docker only unless production is separately approved. On a wrong-target apply: STOP, do not rollback, report, and let the human decide. Remote removal is destructive and needs explicit approval + backup.
+
+### 197. Chartink `/screener/process` needs the XSRF cookie pair, not just browser headers
+
+**Issue:** server-side POSTs to `https://chartink.com/screener/process` returned HTTP 419 with browser-like headers only. The four Decision Engine clauses looked untestable.
+
+**Root cause / evidence:** Chartink sets `XSRF-TOKEN` and `ci_session` on `GET https://chartink.com/screener/` and expects the URL-decoded token in the `X-XSRF-TOKEN` header plus the cookies. Sending `X-CSRFToken` or no header stays 419. With the pair, the same request returns 200 and real rows (verified 2026-12-14 from both Chromium and plain Node: 8 rows for the Swing BUY clause).
+
+**Rule:** for Chartink scans, GET the screener page first, keep the cookie pair (10-minute cache), send `Cookie` + `X-XSRF-TOKEN`, and retry once on 419 after refreshing. Never log the cookie values. A clause returning 0 rows is a valid result, not a transport error.

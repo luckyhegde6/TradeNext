@@ -22,6 +22,14 @@ jest.mock("@/lib/cache", () => ({
   },
 }));
 
+// These tests cover parsing/normalisation, not the shared CSRF session
+// (covered by chartinkSession.test.ts) — pass straight through.
+jest.mock("@/lib/services/chartinkSession", () => ({
+  __esModule: true,
+  chartinkFetch: (url: string, init?: RequestInit) => fetch(url, init),
+  resetChartinkCookieCache: jest.fn(),
+}));
+
 // ─── Imports ──────────────────────────────────────────────────────────────
 
 import {

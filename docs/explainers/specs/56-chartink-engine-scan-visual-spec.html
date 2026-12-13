@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chartink Decision Engine scan workflow — visual spec</title>
+<link rel="stylesheet" href="_style.css">
+<style>
+  .wire { font: 12px/1.5 ui-monospace, Consolas, monospace; background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; color: var(--ink); }
+  .cols { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .engine { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .engine h4 { margin: 0 0 2px; font-size: 14px; }
+  .engine p { margin: 0; color: var(--muted); font-size: 12px; }
+  .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; color: var(--muted); }
+  .tag.now { color: var(--accent); border-color: currentColor; }
+  .tag.later { color: var(--warn); border-color: currentColor; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 56 visual spec</p>
+
+<header>
+  <h1>Chartink Decision Engine scan workflow</h1>
+  <p class="sub">Versioned scan configs on the Decision Engine page, scheduled or manual runs, a dedicated results store, run-detail drilldown and performance tracking for four engines: Swing BUY, Swing SELL, Intraday SHORT and BTST BUY.</p>
+  <div class="meta">
+    <span><span class="badge warn">brainstorm · proposed</span></span>
+    <span>2026-12-14</span>
+    <span>related <code>Spec 54</code> · <code>Spec 55</code></span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    An admin defines four scanning engines on the Decision Engine page. Each engine stores its Chartink scan clause, schedule, trading window and risk settings as an immutable version in a dedicated table. A button schedules the engine or runs it once. Every run (scheduled, manual or webhook) writes a run row and per-symbol result rows, predicts target/stop/confidence for each pick, and shows the run in a scan-results drilldown. Each pick becomes a performance-tracked position that stays open until it hits target, stop, expires or is squared off.
+  </div>
+</section>
+
+<section>
+  <h2>The four engines</h2>
+  <div class="cols">
+    <div class="engine"><h4>Swing BUY</h4><p>Multi-day momentum and trend breakout. Runs 15:15 IST, or 09:30 for next-day confirmation.</p></div>
+    <div class="engine"><h4>Swing SELL</h4><p>Trend breakdown / long exit. Runs 15:15 IST against open swing longs.</p></div>
+    <div class="engine"><h4>Intraday SHORT</h4><p>Same-day MIS only. Accepted 09:30–11:30 IST, squared off by 15:10 IST.</p></div>
+    <div class="engine"><h4>BTST BUY</h4><p>Overnight momentum on a strong close. Runs 15:15 IST, exit next morning.</p></div>
+  </div>
+  <table style="margin-top:14px">
+    <tr><th>Engine</th><th>Scan window</th><th>Published action</th><th>Exit rule</th></tr>
+    <tr><td>Swing BUY</td><td>15:15 or 09:30 IST</td><td>BUY (long entry)</td><td>target / stop / 10-day hold</td></tr>
+    <tr><td>Swing SELL</td><td>15:15 IST</td><td>SELL (long exit)</td><td>close tracked long</td></tr>
+    <tr><td>Intraday SHORT</td><td>09:30–11:30 IST only</td><td>SHORT (MIS)</td><td>square off 15:10 IST</td></tr>
+    <tr><td>BTST BUY</td><td>15:15 IST</td><td>BUY (overnight)</td><td>next day 09:15–10:00</td></tr>
+  </table>
+  <div class="note warn"><strong>Data delay matters.</strong><p>Chartink free scans can lag 5–15 minutes; a 15:15 BTST or a 09:30–11:30 short window needs real-time data (premium) or must accept the lag and re-check the price at execution time.</p></div>
+</section>
+
+<section>
+  <h2>Live UI verification (2026-12-14)</h2>
+  <p class="sub">The exact Chartink UI flow was driven once in Chromium: paste the prompt, Generate, Run Scan. The UI returned 8 rows; the API for the same clause returned <code>recordsTotal: 8</code> with the identical symbol set (the UI sorts by % change, the API does not).</p>
+  <figure><img src="../images/spec54-55/14-chartink-generate.webp" alt="Chartink screener with the magic filter prompt and generated filters"><figcaption>Generate turned the prompt into the cash-segment filters (close, volume, EMA 50/9/21, ADX, 20-day high, RSI 55–75, volume vs SMA20).</figcaption></figure>
+  <figure><img src="../images/spec54-55/15-chartink-run-scan.webp" alt="Chartink scan results table after Run Scan"><figcaption>Run Scan returned 8 stocks (SWIGGY, HIKAL, APOLLOTYRE, CEATLTD, ARKADE, INDIGO, JKTYRE, RUNWALENTR), matching the API set exactly.</figcaption></figure>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <div class="flow">
+    <span class="node">admin config (versioned)</span><span class="arrow">→</span>
+    <span class="node">schedule / run now</span><span class="arrow">→</span>
+    <span class="node">Chartink clause execution</span><span class="arrow">→</span>
+    <span class="node">risk gates</span><span class="arrow">→</span>
+    <span class="node">run + results rows</span><span class="arrow">→</span>
+    <span class="node">decision-engine drilldown</span><span class="arrow">→</span>
+    <span class="node">performance tracking</span>
+  </div>
+  <div class="note"><strong>Transport finding (verified 2026-12-14).</strong><p>A bare POST to <code>chartink.com/screener/process</code> returns <strong>HTTP 419</strong>, but GET <code>/screener/</code> issues <code>XSRF-TOKEN</code> + <code>ci_session</code>; sending the <code>Cookie</code> header and <code>X-XSRF-TOKEN</code> (URL-decoded) returns <strong>200</strong> from both the browser and a plain server-side fetch. The scan service now keeps a 10-minute cookie jar and retries once on 419. All four clauses validated live: Swing BUY 8, Swing SELL 227, Intraday SHORT 37, BTST BUY 15 matches.</p></div>
+  <div class="note"><strong>Two ways in, one pipeline (revised).</strong><p><span class="tag now">reliable</span> Chartink alert webhook (Chartink pushes to us; no CSRF) for premium users, entering the run pipeline after token validation and dedupe. <span class="tag later">fallback</span> The existing unified screener chain, which falls back to TradingView when Chartink rejects a request. Internal direct scanning stays available only where a valid Chartink session already exists.</p></div>
+</section>
+
+<section>
+  <h2>Webhook path (optional fast lane)</h2>
+  <p class="sub">Chartink posts a fixed, unsigned body. The URL token is the only credential, so the receiver must be unguessable, rate-limited and time-guarded.</p>
+  <div class="wire">POST /api/chartink/webhook/&lt;engineToken&gt;
+{
+  "stocks": "TATAPOWER,BEL,TRENT",
+  "trigger_prices": "412.50,298.10,6420.00",
+  "triggered_at": "3:15 pm",
+  "scan_name": "ENGINE_BTST_BUY",
+  "scan_url": "engine-btst-buy",
+  "alert_name": "Alert for ENGINE_BTST_BUY",
+  "webhook_url": "https://tradenext6.netlify.app/api/chartink/webhook/..."
+}
+
+receiver: token lookup -> engine enabled? -> time window? -> dedupe (engine, day, symbol)
+        -> parse stocks/prices -> risk gates -> run + results -> trackers -> optional Telegram</div>
+  <div class="note bad"><strong>No signature field exists.</strong><p>Treat the payload as untrusted: verify the token, cap body size, rate-limit, ignore unknown scan names, and never trust <code>trigger_prices</code> as an execution price without a live quote cross-check.</p></div>
+</section>
+
+<section>
+  <h2>Risk gates</h2>
+  <table>
+    <tr><th>Gate</th><th>Rule</th><th>Status</th></tr>
+    <tr><td>Dedupe</td><td>unique (engineKey, tradingDate, symbol); repeat alerts ignored</td><td><span class="tag now">build</span></td></tr>
+    <tr><td>Regime (BUY/BTST)</td><td>NIFTY 50 above 20 EMA; above intraday VWAP when available</td><td><span class="tag now">build (EMA)</span> <span class="tag later">VWAP needs intraday data</span></td></tr>
+    <tr><td>Position size</td><td>qty = riskPerTrade / (entry − stop), capped by capital</td><td><span class="tag now">build</span></td></tr>
+    <tr><td>Circuit / price band</td><td>skip if LTP is at the upper/lower band</td><td><span class="tag now">build (NSE priceBand)</span></td></tr>
+    <tr><td>ASM / GSM</td><td>skip surveillance-listed symbols</td><td><span class="tag later">admin list v1; NSE feed later</span></td></tr>
+    <tr><td>Intraday guard</td><td>reject SHORT outside 09:30–11:30, force square-off 15:10</td><td><span class="tag now">build</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Data model (proposed)</h2>
+  <table>
+    <tr><th>Table</th><th>Key fields</th><th>Purpose</th></tr>
+    <tr><td><code>EngineScanConfig</code></td><td>id, engineKey, version, scanClause, chartinkScanName, schedule, windowStart, windowEnd, riskPerTrade, capital, maxPicks, enabled, createdBy, createdAt, supersededAt</td><td>Append-only versions per engine; one active row.</td></tr>
+    <tr><td><code>EngineScanRun</code></td><td>id, engineKey, configId, source (scheduled|manual|webhook), status, tradingDate, startedAt, completedAt, regime, counts, error</td><td>One row per execution.</td></tr>
+    <tr><td><code>EngineScanResult</code></td><td>id, runId, symbol, triggerPrice, action, targetPrice, stopLoss, confidence, analysisMode, quantity, status, trackerId, posted</td><td>Per-symbol outcome + link to the tracker.</td></tr>
+    <tr><td><code>RecommendationTracker</code> (existing)</td><td>symbol, entryPrice, targetPrice, stopLoss, status, analysisMode…</td><td>Performance is tracked by the existing checker until target/stop/expiry.</td></tr>
+    <tr><td><code>OutboundNotification</code> (existing)</td><td>channel, message, status…</td><td>Durable Telegram ledger when the admin posts.</td></tr>
+  </table>
+  <p class="sub">Config versions are immutable rows; rollback activates an older row as a new version pointer (no history rewrite), mirroring the tuning KV semantics but in a real table.</p>
+</section>
+
+<section>
+  <h2>Decision Engine page wireframe</h2>
+<pre class="wire">/admin/decision-engine-tuning
+┌ Daily | Swing | Scan Workflow ─────────────────────────────────────────────┐
+│ [Swing BUY]  v3 active   schedule 15:15 IST   last run 2h ago  +12 -3    │
+│   [Run now] [Unschedule] [Edit config] [History v3 ▾]                     │
+│ [Swing SELL] v1 active   schedule 15:15 IST   last run 2h ago   +4 -1    │
+│ [Intraday SHORT] v2 active  09:30-11:30 IST   square-off 15:10  +8 -2    │
+│ [BTST BUY]   v1 active   schedule 15:15 IST   last run 1d ago   +6 -0    │
+├ Scan results ────────────────────────────────────────────────────────────┤
+│ [run card 15:15 · ok · 20 picks · BUY 12 · SHORT 8]  [run card ...]       │
+│ click a card -> drilldown:                                                │
+│ Symbol  Action  Entry   Target  Stop   Qty  Status      Return  Posted   │
+│ TMCINDIA BUY    770.00  847.00 731.50  20  target_hit  +10.0%  yes       │
+│ ...                                                                      │
+└──────────────────────────────────────────────────────────────────────────┘</pre>
+  <p class="sub">Config editor fields: Chartink scan name/URL, clause textarea (dry-run validated before save), schedule dropdown, trading window, risk per trade, capital, max picks, enabled. Save creates a new version; rollback points at an old one.</p>
+</section>
+
+<section>
+  <h2>Reuse map</h2>
+  <table>
+    <tr><th>Piece</th><th>Reuse</th><th>Evidence</th></tr>
+    <tr><td>Chartink clause execution</td><td><code>chartinkScanService</code> POST <code>/screener/process</code></td><td><code>lib/services/chartinkScanService.ts:71</code></td></tr>
+    <tr><td>Clause templates</td><td>150 registry entries, 137 with clauses (static grep count, not runtime)</td><td><code>lib/services/chartinkTemplates.ts:20-56</code></td></tr>
+    <tr><td>Versioned config pattern</td><td>optimistic versioning + immutable sets + rollback-as-new-version</td><td><code>lib/services/decision-engine-tuning/persistence.ts</code></td></tr>
+    <tr><td>Worker + cron</td><td><code>market_scan</code> task pattern and system cron registration</td><td><code>lib/services/recommendationCronService.ts:58</code>, <code>worker-service.ts:57</code></td></tr>
+    <tr><td>Performance</td><td><code>RecommendationTracker</code> + <code>checkRecommendationPerformance</code></td><td><code>lib/services/dailyRecommendationService.ts:1985</code></td></tr>
+    <tr><td>Indicators</td><td>SMA/EMA/RSI/ATR</td><td><code>lib/services/decision/technical.ts</code></td></tr>
+    <tr><td>Telegram</td><td>broadcast + outbound ledger</td><td><code>lib/services/telegramBotService.ts</code></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Open decisions</h2>
+  <table>
+    <tr><th>#</th><th>Question</th><th>My recommendation</th></tr>
+    <tr><td>1</td><td>Internal scan, webhook, or both?</td><td><strong>Both, internal first.</strong> Scheduled runs through our Chartink service; the webhook is an optional premium fast lane into the same pipeline.</td></tr>
+    <tr><td>2</td><td>Config in a dedicated table?</td><td><strong>Yes</strong> <code>EngineScanConfig</code> append-only versions (needs your schema approval).</td></tr>
+    <tr><td>3</td><td>New run/result tables or extend <code>ChartinkScreenerRun/Result</code>?</td><td><strong>New</strong> <code>EngineScanRun</code>/<code>EngineScanResult</code>: the existing tables are tied to saved screener rows, not engine runs.</td></tr>
+    <tr><td>4</td><td>Performance tracker?</td><td><strong>Reuse <code>RecommendationTracker</code></strong> and link it from the result; intraday gets a 15:10 force-close job.</td></tr>
+    <tr><td>5</td><td>Where does the drilldown live?</td><td><strong>New "Scan Workflow" tab</strong> on the Decision Engine page, reusing the existing card→drilldown pattern.</td></tr>
+    <tr><td>6</td><td>Regime gate when VWAP is unavailable?</td><td>Use the 20 EMA from index data and label <code>regime: ema-only</code>; never claim a VWAP check that did not run.</td></tr>
+    <tr><td>7</td><td>ASM/GSM source?</td><td>Admin-maintained symbol list in v1; NSE surveillance feed is a follow-up.</td></tr>
+    <tr><td>8</td><td>Auto-post to Telegram?</td><td><strong>No.</strong> Only a confirmed admin action posts, reusing the outbound ledger.</td></tr>
+    <tr><td>9</td><td>What happens to open swing positions when Swing SELL fires?</td><td>Close the matching tracked long and record the exit in the run drilldown.</td></tr>
+    <tr><td>10</td><td>Scan clause validation?</td><td>Dry-run the clause through the Chartink service before saving; reject empty/error results.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Non-goals</h2>
+  <ul class="paths">
+    <li>Automatic order placement or broker integration.</li>
+    <li>Guaranteed real-time signals on the free Chartink tier.</li>
+    <li>Replacing the existing daily/swing recommendation engine.</li>
+    <li>NSE surveillance or intraday VWAP feeds in v1 (labeled gaps instead).</li>
+    <li>Schema/package/env/production changes until explicitly approved.</li>
+  </ul>
+</section>
+
+<footer>
+  Visual spec only, no code changed · repo-internal explainer, never served in production · 2026-12-14
+</footer>
+</div>
+</body>
+</html>

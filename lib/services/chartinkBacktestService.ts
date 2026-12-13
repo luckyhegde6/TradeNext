@@ -20,6 +20,7 @@
 
 import logger from "@/lib/logger";
 import { staticCache } from "@/lib/cache";
+import { chartinkFetch } from "@/lib/services/chartinkSession";
 import {
   getChartinkTemplate,
   type ChartinkTemplate,
@@ -223,7 +224,7 @@ export async function fetchChartinkBacktest(
   });
 
   const start = Date.now();
-  const response = await fetch(CHARTINK_BACKTEST_URL, {
+  const response = await chartinkFetch(CHARTINK_BACKTEST_URL, {
     method: "POST",
     headers: CHARTINK_HEADERS,
     body: JSON.stringify(body),
