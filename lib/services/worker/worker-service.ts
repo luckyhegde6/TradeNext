@@ -54,6 +54,9 @@ export async function executeTask(taskId: string, taskType: string, payload?: Re
       case "historical_price_sync":
         result = await executeHistoricalPriceSync(payload);
         break;
+      case "market_scan":
+        result = await executeMarketScan(payload);
+        break;
       case "ipo_analysis_prewarm":
         result = await executeIpoAnalysisPrewarm(payload);
         break;
@@ -350,6 +353,26 @@ export async function executeHistoricalPriceSync(payload?: Record<string, unknow
     logger.warn({ msg: "Historical price sync completed with per-symbol errors", errorCount: result.errors.length });
   }
   return result;
+}
+
+/**
+ * Market Scan (Spec 55) - snapshot NSE movers, compute prediction targets and
+ * persist one idempotent slot per trading day/slot. runMarketScan owns the
+ * market-day/market-open guard, so a tick outside market hours is a no-op.
+ * Errors are logged and rethrown so the task is marked failed (executeTask
+ * catches them - the worker never crashes).
+ */
+export async function executeMarketScan(_payload?: Record<string, unknown>): Promise<unknown> {
+  logger.info({ msg: "Starting market scan" });
+  try {
+    const { runMarketScan } = await import("@/lib/services/market-scan/service");
+    const result = await runMarketScan();
+    logger.info({ msg: "Market scan finished", ...result });
+    return result;
+  } catch (error) {
+    logger.error({ msg: "Market scan failed", error: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
 }
 
 /**

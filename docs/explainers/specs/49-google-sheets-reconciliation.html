@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 49: Google Sheets Publication Reconciliation — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 49</p>
+
+<header>
+  <h1>Google Sheets Publication Reconciliation (Issue #138)</h1>
+  <p class="sub">A ledger-derived, admin-visible publication summary per run and tab, plus a per-tab Retry that reuses the existing sync drain.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/49-google-sheets-reconciliation.md</code> · <a href="../../../.agents/specs/49-google-sheets-reconciliation-capability.md">capability plan</a></span>
+    <span>capability dated 2026-12-09</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Issue #138 asked for proof of what happened to a Google Sheets publication. The spec adds a read-only
+    summary over the existing append-only <code>google_sheets_ledger</code>: expected/written/failed rows,
+    first/last timestamps, last success and failure, and a sanitized error category for each run and tab. The
+    admin page gets per-tab last-success/failure columns, a publication panel, a per-tab Retry (posting to the
+    existing <code>/sync</code> with <code>{tabs:[tab]}</code>) and a seq-level Inspect drill-down. No schema
+    change and no change to producers or encoders.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s routes, functions and expected behavior.</p>
+  <div class="flow">
+    <span class="node">append-only ledger rows</span><span class="arrow">→</span>
+    <span class="node">bounded SQL GROUP BY run_id + tab</span><span class="arrow">→</span>
+    <span class="node">summarizePublication (counts, timestamps, sanitized category)</span><span class="arrow">→</span>
+    <span class="node">additive /status.publication</span><span class="arrow">→</span>
+    <span class="node">admin panel: last success/failure, Retry per tab, Inspect</span><span class="arrow">→</span>
+    <span class="node">/publication seq drill-down (no row_json)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/sqlite.ts</code> — read-only <code>getGoogleSheetsLedgerSummaries</code> + <code>getGoogleSheetsLedgerRowsByRun</code> over <code>google_sheets_ledger</code></li>
+    <li><code>lib/services/googleSheets/reconciliationService.ts</code> (new) — pure <code>summarizePublication</code> + <code>sanitizeAppendError</code></li>
+    <li><code>lib/services/googleSheets/statusService.ts</code> — adds <code>publication</code>, non-fatal on summary failure</li>
+    <li><code>GET /api/admin/google-sheets/status</code> — additive <code>publication</code> block; existing keys unchanged</li>
+    <li><code>GET /api/admin/google-sheets/publication</code> (new) — admin-gated drill-down, Zod-validated <code>runId</code>/<code>tab</code>/<code>limit</code></li>
+    <li><code>POST /api/admin/google-sheets/sync</code> — no code change; per-tab Retry uses its existing body</li>
+    <li><code>app/admin/google-sheets/page.tsx</code> — columns, panel, Retry, Inspect, empty/error states</li>
+    <li><code>app/api/openapi/route.ts</code> — additive response schema</li>
+    <li><code>lib/__tests__/googleSheets*.test.ts</code>, <code>e2e/admin-google-sheets.spec.ts</code> — summarizer, routes, sync, drill-down</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code>, <code>npm run test</code>, <code>npm run lint</code>, <code>npm run quickbuild</code></td><td>In the Definition of Done; no result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Playwright admin Google Sheets spec incl. 375px</td><td>Planned; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live verification on :3000 with admin credentials</td><td>Planned; no result recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-google-sheets-1440.webp" alt="Admin Google Sheets page at 1440px showing tabs, sync status and table controls">
+    <figcaption>Admin Google Sheets page, desktop width. Captured 2026-12-12; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec header marks it DRAFT pending human approval, while the capability HANDOFF records approval of the drafts on 2026-12-09; the badge follows the spec’s own status text. Publication is append-only
+    at-least-once, never exactly-once, and the panel must be labelled “delivery state from local ledger;
+    sheet contents not re-read”. Read-back verification is explicitly deferred (capability open question 1).
+    <code>row_json</code> and raw provider error text are never returned. Metrics runs with
+    <code>runId: null</code> are grouped as <code>(manual)</code>. No schema/migration, no package/env change,
+    no production deploy.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/49-google-sheets-reconciliation.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

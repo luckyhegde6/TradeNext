@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/03-stock-analysis-skill.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Analysis Skill: Equity Research Decision Engine — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 03-stock-analysis-skill</p>
+
+<header>
+  <h1>Stock Analysis Skill: Equity Research Decision Engine</h1>
+  <p class="sub">Deep upgrade of AI Investment Intelligence into a 12-section institutional investment memorandum with an 8-level verdict, conviction, valuation zones and optional document ingestion.</p>
+  <div class="meta">
+    <span><span class="badge warn">awaiting approval</span></span>
+    <span>spec <code>.agents/specs/03-stock-analysis-skill.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Replaces the 3-level BUY/HOLD/SELL intelligence output with a decision-oriented memo: 8 verdicts (STRONG BUY to AVOID), conviction /10, entry/fair/overvaluation zones, bull/base/bear scenarios, a contrarian test, thesis-invalidation conditions, portfolio action for existing and new investors, management-DNA analysis and explicit evidence labels.</div>
+  <p>It also accepts optional annual-report and concall text as secondary evidence. Documents are in-memory only (no new table), raw text or pasted Markdown only (PDFs would be recorded as a data gap), and the model is required to state "Data unavailable" rather than invent numbers.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's orchestrator and UI design (§4B–C, §8).</p>
+  <div class="flow">
+    <span class="node">adapters (+ documents)</span><span class="arrow">→</span>
+    <span class="node">buildStockAnalysisPrompt</span><span class="arrow">→</span>
+    <span class="node">AI + model chain</span><span class="arrow">→</span>
+    <span class="node">parseStockAnalysisResponse</span><span class="arrow">→</span>
+    <span class="node">12-section panel</span><span class="arrow">→</span>
+    <span class="node">data-gaps banner</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/intelligenceTypes.ts</code> — expanded analysis types (Verdict, EvidencePoint, ManagementDna, RiskItem, …)</li>
+    <li><code>lib/services/ai/intelligence-prompt.ts</code> — memo prompt builder + parser (legacy wrappers kept)</li>
+    <li><code>lib/services/ai/intelligence.ts</code> — orchestrator with optional documents and verdict/conviction audit</li>
+    <li><code>lib/services/intelligence/adapters.ts</code> — best-effort sma200 and null-safe data-gap population</li>
+    <li><code>lib/services/document/normalize.ts</code> — server-only text normalize/truncate</li>
+    <li><code>app/api/company/[ticker]/intelligence/route.ts</code> — POST body Zod for <code>documents</code></li>
+    <li><code>app/components/intelligence/IntelligencePanel.tsx</code> + <code>sections/</code> — memo sections, DataGapsBanner, document input</li>
+    <li><code>lib/__tests__/stock-analysis-prompt.test.ts</code>, <code>stock-analysis-service.test.ts</code>, <code>document-normalize.test.ts</code> — planned tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit tests (§12)</td><td>Planned counts (~20, ~8, ~5) plus existing intelligence tests; no results recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Definition of Done (§15)</td><td>All items unchecked; the spec is marked for review and approval before implementation</td><td><span class="badge warn">no evidence</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No new Prisma model or migration: the report is stored as JSON in the existing cache envelope, and legacy cached rows are null-coalesced by the parser and UI. No new NSE scraping or anti-bot bypass is in scope; inaccessible material becomes a recorded data gap. MarkItDown is deferred, so there is no PDF conversion. This is a proposal, not a verified implementation.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/03-stock-analysis-skill.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

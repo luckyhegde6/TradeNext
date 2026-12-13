@@ -1,0 +1,440 @@
+[
+  {
+    "id": "table.market_scan_items",
+    "label": "Create table \"market_scan_items\"",
+    "summary": "Creates table \"market_scan_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "market_scan_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"market_scan_items\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"market_scan_items\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"market_scan_items\"",
+        "sql": "CREATE TABLE \"public\".\"market_scan_items\" (\n  \"added\" bool DEFAULT false NOT NULL,\n  \"analysisMode\" text,\n  \"category\" text NOT NULL,\n  \"companyName\" text,\n  \"confidence\" float8,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"ltp\" float8,\n  \"pChange\" float8,\n  \"posted\" bool DEFAULT false NOT NULL,\n  \"predictionStatus\" text DEFAULT 'unavailable' NOT NULL,\n  \"recommendation\" text,\n  \"selected\" bool DEFAULT false NOT NULL,\n  \"slotId\" text NOT NULL,\n  \"stopLoss\" float8,\n  \"symbol\" text NOT NULL,\n  \"targetPrice\" float8,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"market_scan_items\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"market_scan_items\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.market_scan_slots",
+    "label": "Create table \"market_scan_slots\"",
+    "summary": "Creates table \"market_scan_slots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "market_scan_slots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"market_scan_slots\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_slots\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"market_scan_slots\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"market_scan_slots\"",
+        "sql": "CREATE TABLE \"public\".\"market_scan_slots\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"durationMs\" int4,\n  \"error\" text,\n  \"id\" text NOT NULL,\n  \"readyCount\" int4 DEFAULT 0 NOT NULL,\n  \"reducedCount\" int4 DEFAULT 0 NOT NULL,\n  \"slot\" text NOT NULL,\n  \"status\" text DEFAULT 'running' NOT NULL,\n  \"totalCount\" int4 DEFAULT 0 NOT NULL,\n  \"tradingDate\" text NOT NULL,\n  \"unavailableCount\" int4 DEFAULT 0 NOT NULL,\n  \"updatedAt\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"market_scan_slots\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_slots\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"market_scan_slots\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.market_scan_items.market_scan_items_category_idx",
+    "label": "Create index \"market_scan_items_category_idx\" on \"market_scan_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "market_scan_items_category_idx",
+        "table": "market_scan_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"market_scan_items_category_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_category_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"market_scan_items_category_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"market_scan_items_category_idx\"",
+        "sql": "CREATE INDEX \"market_scan_items_category_idx\" ON \"public\".\"market_scan_items\" (\"category\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"market_scan_items_category_idx\" exists on \"market_scan_items\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_category_idx\"",
+          "i",
+          "I",
+          "\"public\".\"market_scan_items\"",
+          "btree",
+          "[\"category\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.market_scan_items.market_scan_items_slotId_idx",
+    "label": "Create index \"market_scan_items_slotId_idx\" on \"market_scan_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "market_scan_items_slotId_idx",
+        "table": "market_scan_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"market_scan_items_slotId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_slotId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"market_scan_items_slotId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"market_scan_items_slotId_idx\"",
+        "sql": "CREATE INDEX \"market_scan_items_slotId_idx\" ON \"public\".\"market_scan_items\" (\"slotId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"market_scan_items_slotId_idx\" exists on \"market_scan_items\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_slotId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"market_scan_items\"",
+          "btree",
+          "[\"slotId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.market_scan_items.market_scan_items_slotId_symbol_category_key",
+    "label": "Create index \"market_scan_items_slotId_symbol_category_key\" on \"market_scan_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "market_scan_items_slotId_symbol_category_key",
+        "table": "market_scan_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"market_scan_items_slotId_symbol_category_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_slotId_symbol_category_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"market_scan_items_slotId_symbol_category_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"market_scan_items_slotId_symbol_category_key\"",
+        "sql": "CREATE UNIQUE INDEX \"market_scan_items_slotId_symbol_category_key\" ON \"public\".\"market_scan_items\" (\"slotId\", \"symbol\", \"category\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"market_scan_items_slotId_symbol_category_key\" exists on \"market_scan_items\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_slotId_symbol_category_key\"",
+          "i",
+          "I",
+          "\"public\".\"market_scan_items\"",
+          "btree",
+          "[\"slotId\",\"symbol\",\"category\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.market_scan_items.market_scan_items_symbol_idx",
+    "label": "Create index \"market_scan_items_symbol_idx\" on \"market_scan_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "market_scan_items_symbol_idx",
+        "table": "market_scan_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"market_scan_items_symbol_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_symbol_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"market_scan_items_symbol_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"market_scan_items_symbol_idx\"",
+        "sql": "CREATE INDEX \"market_scan_items_symbol_idx\" ON \"public\".\"market_scan_items\" (\"symbol\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"market_scan_items_symbol_idx\" exists on \"market_scan_items\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_items_symbol_idx\"",
+          "i",
+          "I",
+          "\"public\".\"market_scan_items\"",
+          "btree",
+          "[\"symbol\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.market_scan_slots.market_scan_slots_createdAt_idx",
+    "label": "Create index \"market_scan_slots_createdAt_idx\" on \"market_scan_slots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "market_scan_slots_createdAt_idx",
+        "table": "market_scan_slots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"market_scan_slots_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_slots_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"market_scan_slots_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"market_scan_slots_createdAt_idx\"",
+        "sql": "CREATE INDEX \"market_scan_slots_createdAt_idx\" ON \"public\".\"market_scan_slots\" (\"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"market_scan_slots_createdAt_idx\" exists on \"market_scan_slots\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_slots_createdAt_idx\"",
+          "i",
+          "I",
+          "\"public\".\"market_scan_slots\"",
+          "btree",
+          "[\"createdAt\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.market_scan_slots.market_scan_slots_tradingDate_slot_key",
+    "label": "Create index \"market_scan_slots_tradingDate_slot_key\" on \"market_scan_slots\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "market_scan_slots_tradingDate_slot_key",
+        "table": "market_scan_slots"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"market_scan_slots_tradingDate_slot_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_slots_tradingDate_slot_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"market_scan_slots_tradingDate_slot_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"market_scan_slots_tradingDate_slot_key\"",
+        "sql": "CREATE UNIQUE INDEX \"market_scan_slots_tradingDate_slot_key\" ON \"public\".\"market_scan_slots\" (\"tradingDate\", \"slot\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"market_scan_slots_tradingDate_slot_key\" exists on \"market_scan_slots\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"market_scan_slots_tradingDate_slot_key\"",
+          "i",
+          "I",
+          "\"public\".\"market_scan_slots\"",
+          "btree",
+          "[\"tradingDate\",\"slot\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.market_scan_items.market_scan_items_slotId_fkey",
+    "label": "Add foreign key \"market_scan_items_slotId_fkey\" on \"market_scan_items\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "market_scan_items_slotId_fkey",
+        "table": "market_scan_items"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"market_scan_items_slotId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "market_scan_items_slotId_fkey",
+          "public",
+          "\"public\".\"market_scan_items\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"market_scan_items_slotId_fkey\" on \"market_scan_items\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"market_scan_items_slotId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"market_scan_items\"\nADD CONSTRAINT \"market_scan_items_slotId_fkey\"\nFOREIGN KEY (\"slotId\")\nREFERENCES \"public\".\"market_scan_slots\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"market_scan_items_slotId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "market_scan_items_slotId_fkey",
+          "public",
+          "\"public\".\"market_scan_items\"",
+          "f",
+          "[\"slotId\"]",
+          "\"public\".\"market_scan_slots\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  }
+]

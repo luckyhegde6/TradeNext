@@ -1,0 +1,99 @@
+<!doctype html>
+<!-- Spec explainer for 27-async-rescan.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Async Google Sheets re-scan — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 27</p>
+
+<header>
+  <h1>Async Google Sheets re-scan</h1>
+  <p class="sub">Moves the admin console's Re-scan off the HTTP request path onto the worker task queue, returning 202 with a taskId.</p>
+  <div class="meta">
+    <span><span class="badge warn">DRAFT</span></span>
+    <span>spec <code>.agents/specs/27-async-rescan.md</code></span>
+    <span>2026-10-10</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    On production, Re-scan returned HTTP 502 because the route ran the whole scan synchronously inside the request &mdash;
+    a full-universe Chartink + TradingView fallback pass that exceeds the Netlify function/gateway budget. The spec keeps
+    all cheap validation, enqueues a new <code>google_sheets_rescan</code> worker task via <code>spawnRegularTask()</code>,
+    and returns <code>202 { queued, taskId, tab }</code>. The console polls the already-existing
+    <code>GET /api/admin/workers?taskId=</code> surface and renders the same notice it rendered before. The new type is
+    registered <strong>not degraded-safe</strong> (external, irreversible append) and gets <code>maxRetries: 0</code>.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's route, executor and console steps.</p>
+  <div class="flow">
+    <span class="node">Admin clicks Rescan</span><span class="arrow">&rarr;</span>
+    <span class="node">Validate + custom pre-check</span><span class="arrow">&rarr;</span>
+    <span class="node">Enqueue task &rarr; 202 taskId</span><span class="arrow">&rarr;</span>
+    <span class="node">Worker runs rescanService scan</span><span class="arrow">&rarr;</span>
+    <span class="node">Console polls every 3 s (&le;200)</span><span class="arrow">&rarr;</span>
+    <span class="node">Notice + refreshed counts</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/api/admin/google-sheets/rescan/route.ts</code> &mdash; enqueue + 202; custom pre-check 404/409/503; audit at enqueue</li>
+    <li><code>lib/services/worker/worker-service.ts</code> &mdash; <code>case "google_sheets_rescan"</code> + <code>executeGoogleSheetsRescan()</code></li>
+    <li><code>lib/services/googleSheets/rescanService.ts</code> &mdash; new <code>precheckCustomRescan()</code>; <code>rescanCustomConfig()</code> reuses it</li>
+    <li><code>lib/services/worker/degradedTaskRegistry.ts</code> &mdash; union + array + unsafe <code>REGISTRY</code> entry with reason</li>
+    <li><code>app/admin/google-sheets/page.tsx</code> &mdash; enqueue + poll + result render; <code>AbortController</code> on unmount</li>
+    <li><code>app/api/admin/workers/route.ts</code> &mdash; reused poll surface (<code>?taskId=</code>, unchanged)</li>
+    <li><code>lib/__tests__/googleSheetsRescanTask.test.ts</code> &mdash; new executor tests; <code>googleSheetsRescan.test.ts</code> &mdash; route tests rewritten to the enqueue contract</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Live run recorded in spec &sect;16 (local :3000, 2026-10-10)</td><td>11:34:00 task <code>bbd49e8c&hellip;</code> spawned (<code>google_sheets_rescan</code>, route 202); 11:40:38 worker claim; 11:40:52 scan complete, hits=1410, executionMs=13045; appended=1410, total=1410, delegatedExport=true; task completed</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td>Console after completion (recorded)</td><td>Screener Queued/Retained rose 2904 &rarr; 4314</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td><code>npm run test</code> (spec &sect;15 marks done)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> (46 baseline, prod 0)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code> / <code>npm run quickbuild</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-google-sheets-1440.webp" alt="TradeNext admin Google Sheets console at 1440 px">
+    <figcaption>Captured 2026-12-12 on the production admin page; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec header still says DRAFT while &sect;15 marks the Definition of Done and &sect;16 records live evidence; the badge
+    reflects the header. The 6-minute pending window in that run was a dev leader-lease artifact, and a local
+    <code>invalid_grant</code> (expired GS OAuth) meant rows were captured in the ledger but nothing reached the sheet.
+    <code>PATCH runNow</code> stays synchronous for every task type (pre-existing), and there is no automatic retry by design.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/27-async-rescan.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

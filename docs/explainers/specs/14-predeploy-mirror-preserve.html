@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/14-predeploy-mirror-preserve.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predeploy Mirror Preservation Guard — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 14</p>
+
+<header>
+  <h1>Spec 14 — Predeploy Mirror Preservation Guard</h1>
+  <p class="sub">Runs as the first Netlify production build step: snapshots the SQLite mirror to disk and Blobs, keeps a versioned backup, and drains the outbox when Prisma is not on hold.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/14-predeploy-mirror-preserve.md</code></span>
+    <span>2026-09-19</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Closes two data-loss windows at the riskiest moment, a deploy. Window A: the SQLite → Prisma outbox never drains while the plan-limit breaker is open. Window B: the mirror is a single Blobs key refreshed on a 60 s timer, with no SIGTERM flush, so a container recycle loses every write since the last upload.
+    A token-authenticated admin endpoint (dual auth: <code>x-deploy-guard-token</code> or admin session) forces the snapshot to disk and Blobs, writes a versioned timestamped backup (newest 5 kept), and pushes the outbox when the breaker is closed. A Node-only script invokes it from the build.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §1, §4C–§4E of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">Netlify build starts</span><span class="arrow">→</span>
+    <span class="node">preserve-mirror.mjs (production gate + token)</span><span class="arrow">→</span>
+    <span class="node">POST /api/admin/predeploy/preserve</span><span class="arrow">→</span>
+    <span class="node">snapshot disk + canonical Blobs key</span><span class="arrow">→</span>
+    <span class="node">versioned backup (keep 5)</span><span class="arrow">→</span>
+    <span class="node">breaker closed? push outbox : keep backup</span><span class="arrow">→</span>
+    <span class="node">one summary line, exit 0</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/mirrorBackup.ts</code> (created) — versioned Blobs backups, retention pruning</li>
+    <li><code>app/api/admin/predeploy/preserve/route.ts</code> (created) — GET status / POST preserve, dual auth</li>
+    <li><code>scripts/predeploy/preserve-mirror.mjs</code> (created) — Node 20 build step, soft-fail</li>
+    <li><code>lib/sqlite.ts</code> — exported <code>getMirrorBlobsStore</code>, widened store type, <code>"deploy"</code> sync trigger</li>
+    <li><code>netlify.toml</code>, <code>package.json</code>, <code>.env.example</code> — guard wired first, <code>predeploy:preserve</code> script, token placeholder</li>
+    <li><code>app/api/openapi/route.ts</code> — documents the new secure route</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">No observed results are recorded in the spec; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td><code>mirrorBackup.test.ts</code> (11 cases)</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>predeployPreserveRoute.test.ts</code> (9 cases)</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>check-tsc-baseline.mjs</code></td><td>target 46/46, prod 0</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Manual POST under P6003</td><td>expects <code>mode: "backed_up"</code>, no result</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The guard is deliberately soft-fail: any failure warns loudly and exits 0 so it can never wedge a deploy. It is gated to <code>CONTEXT === "production"</code> and needs <code>DEPLOY_GUARD_TOKEN</code> configured in Netlify env (builds + runtime scope); with no token it skips with a warning. A SIGTERM/beforeExit shutdown flush remains deferred, and a standalone GitHub Action was rejected because Netlify publishes the instant a merge lands.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/14-predeploy-mirror-preserve.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

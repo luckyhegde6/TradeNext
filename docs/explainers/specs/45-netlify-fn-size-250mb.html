@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 45: Netlify 250 MB Function Size Regression — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 45-netlify-fn-size-250mb</p>
+
+<header>
+  <h1>Netlify 250 MB Serverless-Function Size Regression</h1>
+  <p class="sub">Reduce what <code>@netlify/plugin-nextjs</code> ships per function and restore a hard size gate so <code>worker-runner-background</code> and <code>__csp-violations</code> upload again.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/45-netlify-fn-size-250mb.md</code></span>
+    <span>investigation session 2026-11-28</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Production <code>main@50d9522</code> failed at <code>Deploy site</code> with HTTP 400
+    <code>uploadDeployFunction</code> because two serverless functions exceed Netlify’s 250 MB per-function
+    limit, even though the Next.js build, pruning and function bundling succeed. The spec narrows what is
+    shipped per function: trim <code>external_node_modules</code> to runtime-only packages and scope them per
+    function, broaden tracing excludes and pruning for build-only Prisma/TypeScript/SQLite artifacts, pin the
+    Netlify Next plugin, and keep a fail-loud PR size gate. App code and runtime contracts are unchanged.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s overview, functions and expected behavior.</p>
+  <div class="flow">
+    <span class="node">prod deploy fails: uploadDeployFunction 400</span><span class="arrow">→</span>
+    <span class="node">measure artifacts (local sizes recorded in spec)</span><span class="arrow">→</span>
+    <span class="node">identify inflation: plugin bump + externals + origin:ui + worker fn + Prisma 7 compilers + @typescript</span><span class="arrow">→</span>
+    <span class="node">tracing excludes + prune + per-function scoping + plugin pin</span><span class="arrow">→</span>
+    <span class="node">check-function-size gate (250 MB, strict warn, content asserts)</span><span class="arrow">→</span>
+    <span class="node">prod deploy ready</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>netlify.toml</code> — <code>[functions]</code> externals trim + per-function scoping, <code>[[plugins]]</code> pin, remove <code>origin:ui</code> duplicate</li>
+    <li><code>next.config.ts</code> — <code>outputFileTracingExcludes</code> + <code>serverExternalPackages</code></li>
+    <li><code>scripts/predeploy/prune-standalone.mjs</code> — prune non-runtime weight, keep PostgreSQL query compiler, fail-loud <code>patched:</code></li>
+    <li><code>scripts/dev-checks/check-function-size.mjs</code> — 250 MB limit, strict warn limit, artifact-content assertions</li>
+    <li><code>.github/workflows/netlify-function-size.yml</code> — PR gate on ubuntu + <code>npm ci</code> + <code>npx @netlify/build</code></li>
+    <li><code>.gitignore</code> / <code>package.json</code> / <code>package-lock.json</code> — hygiene, plugin pin, untrack <code>graphify-out</code></li>
+    <li>Serverless functions (code unchanged): <code>___netlify-server-handler</code>, <code>worker-runner-background</code>, <code>worker-dispatch</code>, <code>__csp-violations</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Local artifact sizes (recorded in the spec’s expected behavior)</td><td><code>__csp-violations</code> = 162.6 MB; <code>worker-runner-background</code> = 77.9 MB; prod <code>__csp-violations</code> &gt; 250 MB</td><td><span class="badge warn">recorded, not re-measured</span></td></tr>
+    <tr><td><code>npx @netlify/build</code> with fresh <code>npm ci</code> (prod parity)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>node scripts/dev-checks/check-function-size.mjs</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Prod <code>get-deploy</code> <code>state=ready</code> with functions &lt; 250 MB</td><td>Cannot be verified from the sandbox; requires human/dashboard</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>This is build/deploy infrastructure; the flow above is reconstructed from the spec text and no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Analysis-only: the spec records that no code was changed. The primary mechanism (the plugin ships too much
+    per function and <code>external_node_modules</code> re-adds it) is described as verified, but the
+    production-only inflation is not byte-measured because the prod zip is not inspectable from the sandbox.
+    The plugin pin target is deferred to prod-parity size-gate verification. The local Windows edge-bundling
+    issue is separate and not part of this fix.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/45-netlify-fn-size-250mb.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

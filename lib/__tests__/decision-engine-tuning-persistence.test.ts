@@ -181,3 +181,150 @@ describe("decision-engine-tuning persistence", () => {
     if (!res.ok && Array.isArray(res.error)) expect(res.error[0].field).toBe("targetParamSetId");
   });
 });
+
+// ─── Spec 54 T1: scoped KV, per-scope version, legacy migration, scoped rollback ───
+
+const scopedParam = (id: string, version: number, minConfidence: number) => ({
+  id,
+  version,
+  values: { FALLBACK_MIN_CONFIDENCE: minConfidence },
+  baselineId: null,
+  reason: `set ${id}`,
+  createdBy: 1,
+  createdAt: "2026-12-13T00:00:00.000Z",
+  status: "active" as const,
+});
+
+function scopedState(dailyVersion: number, swingVersion: number) {
+  return {
+    shapeVersion: 2,
+    scopes: {
+      daily: {
+        ...config,
+        version: dailyVersion,
+        currentParamSetId: "ps-daily",
+        values: { FALLBACK_MIN_CONFIDENCE: 50 },
+        paramSets: { "ps-daily": scopedParam("ps-daily", dailyVersion, 50) },
+      },
+      swing: {
+        ...config,
+        version: swingVersion,
+        currentParamSetId: "ps-swing",
+        values: { FALLBACK_MIN_CONFIDENCE: 70 },
+        paramSets: { "ps-swing": scopedParam("ps-swing", swingVersion, 70) },
+      },
+    },
+  };
+}
+
+function lastWrittenMetadata() {
+  return secret.update.mock.calls[0][0].data.metadata as {
+    shapeVersion: number;
+    scopes: { daily: TuningConfig; swing: TuningConfig };
+  };
+}
+
+describe("scoped persistence (Spec 54 T1)", () => {
+  it("migrates the legacy flat config into BOTH scopes without loss", async () => {
+    secret.findFirst.mockResolvedValue({ id: "s1", metadata: config });
+
+    expect(await readTuningConfig("daily")).toEqual(config);
+    expect(await readTuningConfig("swing")).toEqual(config);
+  });
+
+  it("a daily apply does not change the swing version or currentParamSetId", async () => {
+    process.env.DECISION_ENGINE_TUNING_ENABLED = "true";
+    secret.findFirst.mockResolvedValue({ id: "s1", metadata: config });
+    secret.update.mockResolvedValue({});
+
+    const res = await writeTuningConfig({
+      scope: "daily",
+      values: { FALLBACK_MIN_CONFIDENCE: 45 },
+      version: 1,
+      reason: "daily only",
+      adminId: 1,
+    });
+
+    expect(res.ok).toBe(true);
+    const written = lastWrittenMetadata();
+    expect(written.shapeVersion).toBe(2);
+    expect(written.scopes.daily.version).toBe(2);
+    expect(written.scopes.daily.values).toEqual({ FALLBACK_MIN_CONFIDENCE: 45 });
+    expect(written.scopes.swing).toEqual(config);
+  });
+
+  it("a swing apply leaves the daily scope untouched", async () => {
+    process.env.DECISION_ENGINE_TUNING_ENABLED = "true";
+    secret.findFirst.mockResolvedValue({ id: "s1", metadata: config });
+    secret.update.mockResolvedValue({});
+
+    const res = await writeTuningConfig({
+      scope: "swing",
+      values: { FALLBACK_MIN_CONFIDENCE: 60 },
+      version: 1,
+      reason: "swing only",
+      adminId: 1,
+    });
+
+    expect(res.ok).toBe(true);
+    const written = lastWrittenMetadata();
+    expect(written.scopes.swing.version).toBe(2);
+    expect(written.scopes.daily).toEqual(config);
+  });
+
+  it("concurrent apply in one scope still detects a stale version", async () => {
+    process.env.DECISION_ENGINE_TUNING_ENABLED = "true";
+    secret.findFirst.mockResolvedValue({ id: "s1", metadata: scopedState(3, 8) });
+
+    const res = await writeTuningConfig({
+      scope: "daily",
+      values: { FALLBACK_MIN_CONFIDENCE: 55 },
+      version: 2,
+      reason: "stale daily",
+      adminId: 1,
+    });
+
+    expect(res).toEqual({ ok: false, error: "stale" });
+    expect(secret.update).not.toHaveBeenCalled();
+  });
+
+  it("rollback restores only within its scope", async () => {
+    process.env.DECISION_ENGINE_TUNING_ENABLED = "true";
+    const state = scopedState(3, 8);
+    state.scopes.daily.paramSets["ps-old"] = scopedParam("ps-old", 1, 40);
+    secret.findFirst.mockResolvedValue({ id: "s1", metadata: state });
+    secret.update.mockResolvedValue({});
+
+    const res = await rollbackTuningConfig({
+      scope: "daily",
+      targetParamSetId: "ps-old",
+      version: 3,
+      reason: "revert daily",
+      adminId: 9,
+    });
+
+    expect(res.ok).toBe(true);
+    const written = lastWrittenMetadata();
+    expect(written.scopes.daily.version).toBe(4);
+    expect(written.scopes.daily.values).toEqual({ FALLBACK_MIN_CONFIDENCE: 40 });
+    expect(written.scopes.swing.version).toBe(8);
+    expect(written.scopes.swing.currentParamSetId).toBe("ps-swing");
+  });
+
+  it("rollback cannot target a param set from another scope", async () => {
+    process.env.DECISION_ENGINE_TUNING_ENABLED = "true";
+    secret.findFirst.mockResolvedValue({ id: "s1", metadata: scopedState(3, 8) });
+
+    const res = await rollbackTuningConfig({
+      scope: "daily",
+      targetParamSetId: "ps-swing",
+      version: 3,
+      reason: "cross-scope",
+      adminId: 9,
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok && Array.isArray(res.error)) expect(res.error[0].field).toBe("targetParamSetId");
+    expect(secret.update).not.toHaveBeenCalled();
+  });
+});

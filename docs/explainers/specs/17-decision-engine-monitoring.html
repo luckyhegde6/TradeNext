@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/17-decision-engine-monitoring.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Engine Performance Tracing — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 17</p>
+
+<header>
+  <h1>Spec 17 — Decision Engine Performance Tracing (AI Monitoring)</h1>
+  <p class="sub">Adds an in-memory trace ring buffer, stats, an admin API and a "Decision Engine" tab so the black-box engine's latency, retries, providers and gates become visible.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/17-decision-engine-monitoring.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Follows the Decision Engine epic (spec 16), which shipped the engine core and POC wiring with zero observability.
+    New <code>lib/services/decision/monitoring.ts</code> keeps the last 500 traces in a global ring buffer and aggregates counts, success rate, average latency and attempts, question totals, and breakdowns by kind, provider and gate.
+    Instrumentation in the client records <code>evaluate</code> and <code>ping</code> traces (including the inert "engine off" case and failures before rethrow), while the POC A screener pass and POC B swing gate record their own aggregate traces. <code>GET/DELETE /api/admin/decision/monitoring</code> feeds a third tab on the AI Monitoring page.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">evaluate / ping</span><span class="arrow">+</span>
+    <span class="node">POC A screener</span><span class="arrow">+</span>
+    <span class="node">POC B autoseed gate</span><span class="arrow">→</span>
+    <span class="node">trackDecisionTrace</span><span class="arrow">→</span>
+    <span class="node">ring buffer, max 500</span><span class="arrow">→</span>
+    <span class="node">GET stats / traces, DELETE clear</span><span class="arrow">→</span>
+    <span class="node">AI Monitoring "Decision Engine" tab</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/decision/monitoring.ts</code> (created) — ring buffer, stats, clear</li>
+    <li><code>lib/services/decision/client.ts</code> — evaluate/ping instrumentation, attempts in the retry result</li>
+    <li><code>lib/services/chartinkUnifiedScreenerService.ts</code> and <code>lib/services/swingAutoSeedService.ts</code> — POC A pass aggregate and POC B gate traces</li>
+    <li><code>app/api/admin/decision/monitoring/route.ts</code> (created) — admin GET stats/traces + DELETE clear</li>
+    <li><code>app/admin/utils/ai-monitoring/page.tsx</code> — third tab reusing <code>StatCard</code> / <code>BreakdownBar</code> plus <code>DecisionTraceRow</code></li>
+    <li><code>app/api/openapi/route.ts</code> and <code>lib/__tests__/decisionMonitoring.test.ts</code> (created)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">The spec records no test output; only the §4 functions are marked done in the Definition of Done.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>§4 functions implemented</td><td>checked in the Definition of Done</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td><code>decisionMonitoring.test.ts</code> (9 cases)</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Routes curl-verified</td><td>unchecked</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>UI states, 375/768/1440, dark mode</td><td>unchecked</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> / <code>npm run lint</code></td><td>unchecked</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.
+    The tab it describes (stat cards, breakdowns, expandable trace rows) was not captured.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Traces are in-memory only and lost on restart; persistence is explicitly deferred until the real Laya provider lands, and no Prisma schema changes. Instrumentation is fire-and-forget and must never alter decision behavior. The admin UI was audited later in the repo's history and is not guaranteed to match this design page-for-page today.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/17-decision-engine-monitoring.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/02-public-legal-pages.html
+  Shared style: _style.css (same folder). Real images only where they match the spec surface.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public Legal Pages (Privacy + Terms) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 02-public-legal-pages</p>
+
+<header>
+  <h1>Public Legal Pages (Privacy + Terms)</h1>
+  <p class="sub">Two static public pages describing what TradeNext does with data, plus links from the contact footer, the header nav, the sitemap and llms.txt.</p>
+  <div class="meta">
+    <span><span class="badge">done (per spec DoD)</span></span>
+    <span>spec <code>.agents/specs/02-public-legal-pages.md</code></span>
+    <span>dated 2026-09-28</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Adds <code>/privacy</code> and <code>/terms</code> as static server components with metadata, no client JS, no DB and no API. Content is written to match real app behavior: sessions, portfolio and alert data, contact form, audit and request logs, AI analysis providers, the optional Google Sheets export and the SQLite write-behind mirror.</div>
+  <p>Terms state the "tool, not adviser" position, NSE data disclaimers, 18+ requirement, acceptable use, liability limits and the laws of India. Entry points: the contact-page footer strip, Header nav (desktop and mobile), <code>app/sitemap.ts</code> and <code>app/llms.txt/route.ts</code>.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's file list and expected behavior (§5, §10).</p>
+  <div class="flow">
+    <span class="node">contact footer</span><span class="arrow">+</span>
+    <span class="node">Header nav (desktop/mobile)</span><span class="arrow">→</span>
+    <span class="node">/privacy · /terms</span><span class="arrow">→</span>
+    <span class="node">static prose pages</span><span class="arrow">→</span>
+    <span class="node">sitemap + llms.txt</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/privacy/page.tsx</code> + <code>app/terms/page.tsx</code> — the two static pages</li>
+    <li><code>app/contact/page.tsx</code> — legal-links strip below the FAQ</li>
+    <li><code>app/Header.tsx</code> — Privacy and Terms links in desktop and mobile nav</li>
+    <li><code>app/sitemap.ts</code> + <code>app/llms.txt/route.ts</code> — public-page entries</li>
+    <li><code>app/privacy/__tests__/page.test.tsx</code> + <code>app/terms/__tests__/page.test.tsx</code> — render assertions</li>
+    <li><code>e2e/privacy-terms.spec.ts</code> — public nav + content + contact-footer links</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Jest render tests (DoD)</td><td>Recorded as written and passing</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Typecheck / build (DoD)</td><td>Recorded: tsc 0 new errors (baseline 46 exact); <code>npm run quickbuild</code> passes</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Responsive + theme (DoD)</td><td>Recorded as verified at 375px and dark/light on the dev server; 0 console errors</td><td><span class="badge">recorded in spec</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure><img src="../images/explainer-user-privacy-1440.webp" alt="Privacy Policy page rendered at 1440px"><figcaption>Captured 2026-12-12 on the production page; may predate the final spec state.</figcaption></figure>
+  <figure><img src="../images/explainer-user-terms-1440.webp" alt="Terms of Service page rendered at 1440px"><figcaption>Captured 2026-12-12 on the production page; may predate the final spec state.</figcaption></figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Per user decision there is no effective or "Last updated" date line on either page. The spec's DoD notes the e2e spec may be deferred to the PR run. The content is not legal-counsel reviewed and is not legal advice. The AGENTS.md version row was deferred under the per-file size budget; detail lives in the changelog and memory files.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/02-public-legal-pages.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -32,7 +32,7 @@ This API is designed for programmatic access. Key endpoints:
 - **Stock Quotes**: /api/nse/stock/{symbol}/quote
 - **Market Indices**: /api/nse/indexes
 - **Corporate Actions**: /api/corporate-actions/combined
-- **Analytics**: /api/nse/gainers, /api/nse/losers, /api/nse/most-active
+- **Analytics**: /api/nse/gainers, /api/nse/losers, /api/nse/most-active, /api/nse/volume-gainers, /api/nse/price-band-hitters, /api/nse/52-week-high
 
 ### Authentication
 - Session-based auth via NextAuth (cookies)
@@ -240,6 +240,59 @@ This API is designed for programmatic access. Key endpoints:
                     error: { type: 'string', example: 'Bad Request' },
                     message: { type: 'string', example: 'Missing required parameter: symbol' },
                     function: { type: 'string', example: 'getStockQuote' }
+                }
+            },
+            VolumeGainer: {
+                type: 'object',
+                properties: {
+                    symbol: { type: 'string', example: 'SBIN' },
+                    companyName: { type: 'string', example: 'State Bank of India' },
+                    volume: { type: 'string', example: '221.74 L' },
+                    week1AvgVolume: { type: 'number' },
+                    week1volChange: { type: 'number' },
+                    week2AvgVolume: { type: 'number' },
+                    week2volChange: { type: 'number' },
+                    ltp: { type: 'number', example: 520.5 },
+                    pChange: { type: 'number', example: 1.2 },
+                    turnover: { type: 'string', example: '1,753.99 Cr' }
+                }
+            },
+            PriceBandHitter: {
+                type: 'object',
+                properties: {
+                    symbol: { type: 'string', example: 'SBIN' },
+                    series: { type: 'string', example: 'EQ' },
+                    nearWKH: { type: 'number' },
+                    nearWKL: { type: 'number' },
+                    ltp: { type: 'number' },
+                    change: { type: 'number' },
+                    pChange: { type: 'number' },
+                    priceBand: { type: 'string', example: '20' },
+                    highPrice: { type: 'number' },
+                    lowPrice: { type: 'number' },
+                    yearHigh: { type: 'number' },
+                    yearLow: { type: 'number' },
+                    totalTradedVol: { type: 'string' },
+                    turnover: { type: 'string' },
+                    totalTradedVolcsv: { type: 'number' },
+                    turnovercsv: { type: 'number' }
+                }
+            },
+            Week52HighStock: {
+                type: 'object',
+                properties: {
+                    symbol: { type: 'string', example: 'SBIN' },
+                    companyName: { type: 'string', example: 'State Bank of India' },
+                    series: { type: 'string', example: 'EQ' },
+                    ltp: { type: 'number' },
+                    change: { type: 'number' },
+                    pChange: { type: 'number' },
+                    nearWKH: { type: 'number' },
+                    nearWKL: { type: 'number' },
+                    new52WHL: { type: 'number' },
+                    prev52WHL: { type: 'number' },
+                    prevClose: { type: 'number', nullable: true },
+                    prevHLDate: { type: 'string', nullable: true, example: '10-Dec-2026' }
                 }
             }
         }
@@ -932,6 +985,90 @@ This API is designed for programmatic access. Key endpoints:
         '/api/nse/losers': nse('Get losers'),
         '/api/nse/most-active': nse('Get most active'),
         '/api/nse/marquee': nse('Get marquee data'),
+        '/api/nse/volume-gainers': {
+            get: {
+                summary: 'Get volume gainers',
+                tags: ['NSE Analytics'],
+                responses: {
+                    200: {
+                        description: 'Volume gainers',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        data: { type: 'array', items: { $ref: '#/components/schemas/VolumeGainer' } },
+                                        stale: { type: 'boolean' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    500: { description: 'NSE fetch failure' }
+                }
+            }
+        },
+        '/api/nse/price-band-hitters': {
+            get: {
+                summary: 'Get price band hitters',
+                tags: ['NSE Analytics'],
+                responses: {
+                    200: {
+                        description: 'Price band hitters',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        upper: { type: 'array', items: { $ref: '#/components/schemas/PriceBandHitter' } },
+                                        lower: { type: 'array', items: { $ref: '#/components/schemas/PriceBandHitter' } },
+                                        both: { type: 'array', items: { $ref: '#/components/schemas/PriceBandHitter' } },
+                                        data: { type: 'array', items: { $ref: '#/components/schemas/PriceBandHitter' } },
+                                        count: {
+                                            type: 'object',
+                                            properties: {
+                                                TOTAL: { type: 'integer' },
+                                                UPPER: { type: 'integer' },
+                                                LOWER: { type: 'integer' },
+                                                BOTH: { type: 'integer' }
+                                            }
+                                        },
+                                        stale: { type: 'boolean' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    500: { description: 'NSE fetch failure' }
+                }
+            }
+        },
+        '/api/nse/52-week-high': {
+            get: {
+                summary: 'Get 52-week high stocks',
+                tags: ['NSE Analytics'],
+                responses: {
+                    200: {
+                        description: '52-week high stocks',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    properties: {
+                                        high: { type: 'integer' },
+                                        low: { type: 'integer' },
+                                        data: { type: 'array', items: { $ref: '#/components/schemas/Week52HighStock' } },
+                                        timestamp: { type: 'string', example: '11-Dec-2026 16:00:00' },
+                                        stale: { type: 'boolean' }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    500: { description: 'NSE fetch failure' }
+                }
+            }
+        },
 
         // ==================== COMPANY DATA ====================
         '/api/company/{ticker}': {

@@ -1,6 +1,7 @@
 "use client";
 
 import MarketAnalyticsTabs from "@/app/components/MarketAnalyticsTabs";
+import MarketOverview from "@/app/components/analytics/MarketOverview";
 function Freshness({ meta }: { meta: any }) {
     return (
       <div className="text-xs text-gray-500 mb-2 flex gap-2">
@@ -26,6 +27,8 @@ export default function MarketAnalyticsPage() {
           Market-wide insights across all NSE-listed stocks.
         </p>
       </header>
+
+      <MarketOverview />
 
       <MarketAnalyticsTabs />
     </div>

@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/52-admin-api-auth-hardening.html
+  Shared style: _style.css. Reconstructed from the spec text; no UI capture exists.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin API Auth Hardening — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 52</p>
+
+<header>
+  <h1>Admin API Auth Hardening</h1>
+  <p class="sub">Close unauthenticated and under-enforced API surfaces found in the 2026-12-12 admin audit.</p>
+  <div class="meta">
+    <span><span class="badge ok">approved 2026-12-12</span></span>
+    <span>spec <code>.agents/specs/52-admin-api-auth-hardening.md</code></span>
+    <span>2026-12-12</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Seven routes gain a session guard. Cache clearing and DB ingestion were callable without a session,
+    from-zip spawned a detached process with a caller-supplied path, admin routes under-enforced roles,
+    and results-comparison had no guard at all. Admin paths now require <code>role === "admin"</code>;
+    <code>/api/alerts/check</code> needs only a signed-in user. Denial (401 / 403) happens before any
+    cache clear, ingestion, process spawn or NSE call. Allowed callers keep the existing response shapes.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §10 Expected Behavior and §11 Error Handling.</p>
+  <div class="flow">
+    <span class="node">Request to one of 7 routes</span><span class="arrow">→</span>
+    <span class="node">auth() session?</span><span class="arrow">→</span>
+    <span class="node">admin path: role === "admin"?</span><span class="arrow">→</span>
+    <span class="node">existing Zod + handler</span><span class="arrow">→</span>
+    <span class="node">unchanged success shape</span>
+  </div>
+  <p class="sub">The strip exits early on denial: no session → 401, signed-in non-admin → 403. Nothing after the guard runs.</p>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/api/cache/route.ts</code> — GET; now admin session</li>
+    <li><code>app/api/ingest/run/route.ts</code> — POST; now admin session</li>
+    <li><code>app/api/ingest/from-zip/route.ts</code> — POST; now admin session</li>
+    <li><code>app/api/alerts/check/route.ts</code> — POST; now signed-in user session</li>
+    <li><code>app/api/admin/db-health/route.ts</code> — GET/PATCH; adds <code>role === "admin"</code></li>
+    <li><code>app/api/admin/db-usage/route.ts</code> — GET; adds <code>role === "admin"</code></li>
+    <li><code>app/api/admin/nse/results-comparison/route.ts</code> — GET; guard before NSE/DB work</li>
+    <li><code>app/components/MarketAnalyticsTabs.tsx</code> — shows an admin-only notice on 401/403, no retry loop</li>
+    <li><code>lib/__tests__/apiAuthHardening.test.ts</code> (new) or per-route tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Targeted route tests (401 / 403 / allowed path, side effect not called)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run quickbuild</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p><code>from-zip</code> still accepts a caller-supplied path. The spec explicitly defers path confinement to a
+    separate follow-up, so this hardening closes the auth hole but not the path question. No public contract is
+    removed; the only UI caller of results-comparison must handle the denial state.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/52-admin-api-auth-hardening.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

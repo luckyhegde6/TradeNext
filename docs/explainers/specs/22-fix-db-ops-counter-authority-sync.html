@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Spec explainer for 22-fix-db-ops-counter-authority-sync.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fix DB ops counter authority sync — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 22</p>
+
+<header>
+  <h1>Fix DB ops counter authority sync</h1>
+  <p class="sub">An authority-entered reads/writes figure must set today's ledger exactly instead of being inflated by live counters.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/22-fix-db-ops-counter-authority-sync.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The admin DB-health panel accepts Reads/Writes from the Prisma Console Total Operations dashboard and offers
+    Sync Today / Sync Month. After Sync Month the displayed month total did not reflect the entered authority figure,
+    because <code>buildQueryConsumption</code> merged persisted ledger values with live counters using
+    <code>Math.max(persistedToday.reads, live.reads)</code>. This spec makes authority sync persist exactly the entered
+    reads/writes for today's ledger entry, while live ops keep counting normally afterwards. It does not change live
+    counting or month aggregation beyond that merge rule.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's problem and design notes.</p>
+  <div class="flow">
+    <span class="node">Admin enters authority reads/writes</span><span class="arrow">&rarr;</span>
+    <span class="node">Sync Today / Sync Month</span><span class="arrow">&rarr;</span>
+    <span class="node">Ledger entry set exactly</span><span class="arrow">&rarr;</span>
+    <span class="node">buildQueryConsumption (authority wins for today)</span><span class="arrow">&rarr;</span>
+    <span class="node">Month total = authority; live ops continue</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/dbHealth.ts</code> &mdash; <code>buildQueryConsumption</code> and merge logic</li>
+    <li><code>app/api/admin/db-health/route.ts</code> &mdash; <code>syncToday</code> / <code>syncMonth</code></li>
+    <li><code>lib/__tests__/dbHealthRoute.test.ts</code> &mdash; route coverage</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Unit tests for <code>buildQueryConsumption</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route tests for <code>syncToday</code> / <code>syncMonth</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Manual verification on dev</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec is a single record line with no status or date. It flags the IST day boundary (<code>getIstDateKey</code>)
+    and the risk that preferring authority values outside the authority context could mask real growth. Acceptance
+    criteria include no regression for the day/week/all scopes; none of that was re-verified here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/22-fix-db-ops-counter-authority-sync.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

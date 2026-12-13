@@ -1,3 +1,16 @@
+## Current (2026-12-13 — Specs 54 + 55 + visual-explainer system; v3.64.15 draft; `feature/admin-tuning-analytics`)
+
+### Done
+- [x] **Spec 54:** scope-keyed tuning KV, per-scope versions, scoped rollback; fail-safe 60s runtime snapshot consumed by `fallbackAnalysis`/`recommendationLevelEvaluator` with explicit scope; analytics + drilldown admin routes; tuning UI Daily/Swing cards, line chart, drilldown, value presets, version history, Swing predictions/frequent stops/signals table.
+- [x] **Spec 55:** NSE mover routes (`volume-gainers`, `price-band-hitters`, `52-week-high`) + normalizers/tests/OpenAPI; `/markets/analytics` market overview (quote header, mover band, NSE chart deep links, RSS news, fake fallbacks removed); market scan (`MarketScanSlot`/`MarketScanItem`, prediction service, `market_scan` cron `0 4,7,10 * * 1-5` UTC, worker task + runtime budget, admin cards/drilldown/selection/confirmed posting to `StockRecommendation` + market watch + Today's Picks + Telegram); dashboard market watch widget + public `/api/market-watch`; admin stock-recommendations Zod.
+- [x] **Visual explainer system:** `.agents/skills/visual-explainer`, `.agents/agents/visual-explainer.md` wired in `opencode.json`; 63 spec explainers + index under `docs/explainers/specs/`; explainer images WebP; template + README.
+- [x] **Verified (observed 2026-12-13):** `npx tsc --noEmit` clean; full Jest **180/180 suites, 2403 passed, 4 skipped, 0 failed**; lint **0 errors** (warnings only); quickbuild **211 static pages**; local migration `20261212T2246_add_market_scan` on **LOCAL Docker only** (`migration status` Up to date).
+- [x] Docs: `AGENTS.md` v3.64.15; `.agents/CHANGELOG.md` + `.agents/changelog/versions-v3.64.md`; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; this file. No auto git.
+
+### Blockers / carry-forward
+- [ ] **Open findings (recorded, not fixed):** Telegram deliveries page reads `AuditLog` instead of `OutboundNotification` + breadcrumb always Overview; dead `/auth` breadcrumb 404; production `/api/admin/recommendations` ~7.3s and stale since 2026-12-10.
+- [ ] **Incident:** first `prisma db migrate` resolved `.env` and applied the additive scan migration to remote db.prisma.io; no data altered, no rollback attempted (Lesson 196). Production cutover still requires explicit approval.
+
 ## Current (2026-12-11 — `spec-driven-development` + Spec 50 capability DRAFT; v3.64.12 draft; session `2026-12-11-72df774a`)
 
 ### Done

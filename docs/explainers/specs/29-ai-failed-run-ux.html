@@ -1,0 +1,98 @@
+<!doctype html>
+<!-- Spec explainer for 29-ai-failed-run-ux.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-failed-run UX — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 29</p>
+
+<header>
+  <h1>AI-failed-run UX</h1>
+  <p class="sub">A failed run with zero AI verdicts can never be rendered as &ldquo;Today's Picks&rdquo; again.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/29-ai-failed-run-ux.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The prod &ldquo;latest with stocks&rdquo; query accepted <code>status in [completed, failed] AND uniqueStocks &gt; 0</code>,
+    so a single failed run from 2026-09-04 carrying 100 raw HOLD rows rendered as the latest picks. This spec hardens the
+    read path to <code>status: "completed" AND aiProcessed &gt; 0 AND uniqueStocks &gt; 0</code> (with parity in the cache
+    fingerprint query), adds <code>lastSuccessfulRunDate</code> to the API and UI, ensures the amber
+    &ldquo;AI unavailable &mdash; showing last good run&rdquo; notice is passed reliably, and adds an admin-only,
+    idempotent repair sweep that zeroes <code>uniqueStocks</code> on legacy failed/0-AI runs while keeping the stocks journal.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's read-path, API and repair steps.</p>
+  <div class="flow">
+    <span class="node">Failed run keeps raw HOLD rows</span><span class="arrow">&rarr;</span>
+    <span class="node">Predicate: completed + aiProcessed &gt; 0</span><span class="arrow">&rarr;</span>
+    <span class="node">API adds lastSuccessfulRunDate</span><span class="arrow">&rarr;</span>
+    <span class="node">Amber notice: showing last good run</span><span class="arrow">&rarr;</span>
+    <span class="node">One-shot repair sweep zeroes legacy pivot</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/dailyRecommendationService.ts</code> &mdash; honest run predicate, fingerprint parity, <code>getLastSuccessfulRunDate</code>, <code>repairFailedRunsWithPicks</code></li>
+    <li><code>app/api/recommendations/route.ts</code> &mdash; response gains <code>lastSuccessfulRunDate</code></li>
+    <li><code>app/components/recommendations/DailyPicksTab.tsx</code> &mdash; reliable <code>aiUnavailable</code> banner + last-successful date</li>
+    <li><code>app/recommendations/page.tsx</code> &mdash; computes and passes the notice props from <code>latestRun</code>/<code>run</code></li>
+    <li><code>app/api/admin/recommendations/repair-failed-runs/route.ts</code> &mdash; admin-only sweep route</li>
+    <li><code>lib/audit.ts</code> &mdash; <code>RECS_REPAIR_FAILED_RUNS</code></li>
+    <li><code>lib/__tests__/dailyRecommendationService.test.ts</code> &mdash; predicate, repair, helper tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Live evidence recorded in spec (2026-10-11)</td><td><code>GET /api/recommendations</code> run <code>347d6887</code>: <code>status: "failed"</code>, <code>uniqueStocks: 100</code>, <code>aiProcessed: 0</code>, rendered as 100 HOLDs</td><td><span class="badge ok">recorded in spec</span></td></tr>
+    <tr><td>Service tests (predicate, fingerprint parity, helper, repair idempotency)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route test (<code>lastSuccessfulRunDate</code> shape)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>DailyPicksTab component test (notice only when run.id differs)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live check on :3000 after running the repair route</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec leaves one decision to implementation: whether a legacy <code>failed + aiProcessed &gt; 0</code> (partially-AI)
+    run keeps its picks or is excluded by the stricter completed predicate. The repair sweep only zeroes the pick pivot &mdash;
+    the stocks journal and History/Performance (read by explicit runId) are unaffected. This does not fix the AI stage itself;
+    Specs 28 and 30 are companion tracks.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/29-ai-failed-run-ux.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

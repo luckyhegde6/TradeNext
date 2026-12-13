@@ -25,12 +25,25 @@ import type { SwingAction, SwingAnalysis, SwingTimeHorizon } from "@/lib/service
 import type { AIRecommendation } from "@/lib/services/ai/recommendation-agent";
 import type { StockAnalysisInput } from "@/lib/services/ai/recommendation-agent";
 import type { SwingAnalysisInput } from "@/lib/services/ai/swing-agent";
+import { getRuntimeParam } from "@/lib/services/decision-engine-tuning/runtimeConfig";
+import type { TuningScope } from "@/lib/services/decision-engine-tuning/types";
 import { evaluateRecommendationLevels, type RecommendationDirection } from "@/lib/services/recommendationLevelEvaluator";
 
 /** Max confidence the fallback may assign — real AI verdicts always outrank it. */
 export const FALLBACK_MAX_CONFIDENCE = 65;
 /** Min confidence for a directional fallback (vs pure OBSERVE/HOLD). */
 export const FALLBACK_MIN_CONFIDENCE = 40;
+
+/**
+ * Spec 54: confidence band for a scope from the runtime snapshot (in-memory).
+ * No scope -> the static constants. An inverted tuned pair is ignored.
+ */
+function confidenceBand(scope?: TuningScope): { min: number; max: number } {
+  if (!scope) return { min: FALLBACK_MIN_CONFIDENCE, max: FALLBACK_MAX_CONFIDENCE };
+  const min = getRuntimeParam("FALLBACK_MIN_CONFIDENCE", scope, FALLBACK_MIN_CONFIDENCE);
+  const max = getRuntimeParam("FALLBACK_MAX_CONFIDENCE", scope, FALLBACK_MAX_CONFIDENCE);
+  return min < max ? { min, max } : { min: FALLBACK_MIN_CONFIDENCE, max: FALLBACK_MAX_CONFIDENCE };
+}
 
 /** Spec 43: analysis provenance label. */
 export type AnalysisMode = "AI Targets" | "Prediction Targets";
@@ -63,43 +76,35 @@ function volatilityLevels(volatility20: number | null): { targetPct: number; sto
  * Swing keeps LONG/SHORT/OBSERVE (Spec 43). Mild/conflicting momentum may
  * resolve to OBSERVE, but callers MUST still produce valid prediction targets.
  */
-function inferSwingDirection(input: {
-  changePercent: number;
-  momentum20: number | null;
-}): { action: SwingAction; confidence: number } {
+function inferSwingDirection(
+  input: {
+    changePercent: number;
+    momentum20: number | null;
+  },
+  scope?: TuningScope,
+): { action: SwingAction; confidence: number } {
   const { changePercent, momentum20 } = input;
   const mom20 = momentum20 ?? 0;
+  const { min, max } = confidenceBand(scope);
 
   // Strong positive momentum → LONG
   if (changePercent > 1.5 && mom20 > 5) {
     return {
       action: "LONG",
-      confidence: clamp(
-        FALLBACK_MIN_CONFIDENCE + Math.min(mom20, 25),
-        FALLBACK_MIN_CONFIDENCE,
-        FALLBACK_MAX_CONFIDENCE,
-      ),
+      confidence: clamp(min + Math.min(mom20, 25), min, max),
     };
   }
   // Strong negative momentum → SHORT
   if (changePercent < -1.5 && mom20 < -5) {
     return {
       action: "SHORT",
-      confidence: clamp(
-        FALLBACK_MIN_CONFIDENCE + Math.min(Math.abs(mom20), 25),
-        FALLBACK_MIN_CONFIDENCE,
-        FALLBACK_MAX_CONFIDENCE,
-      ),
+      confidence: clamp(min + Math.min(Math.abs(mom20), 25), min, max),
     };
   }
   // Mild/conflicting momentum → OBSERVE (targets still computed by fallback)
   return {
     action: "OBSERVE",
-    confidence: clamp(
-      FALLBACK_MIN_CONFIDENCE + Math.min(Math.abs(changePercent) * 2 + Math.abs(mom20) * 0.5, 12),
-      FALLBACK_MIN_CONFIDENCE,
-      FALLBACK_MAX_CONFIDENCE,
-    ),
+    confidence: clamp(min + Math.min(Math.abs(changePercent) * 2 + Math.abs(mom20) * 0.5, 12), min, max),
   };
 }
 
@@ -107,29 +112,33 @@ function inferSwingDirection(input: {
  * Daily prediction fallback must NEVER return HOLD on weak signals (Spec 43).
  * Deterministic tie-break: prefer positive drift/momentum, else SELL.
  */
-function inferDailyDirection(input: {
-  changePercent: number;
-  momentum20: number | null;
-}): { direction: "BUY" | "SELL"; confidence: number } {
+function inferDailyDirection(
+  input: {
+    changePercent: number;
+    momentum20: number | null;
+  },
+  scope?: TuningScope,
+): { direction: "BUY" | "SELL"; confidence: number } {
   const { changePercent, momentum20 } = input;
   const mom20 = momentum20 ?? 0;
   const score = changePercent + mom20 * 0.25;
+  const { min, max } = confidenceBand(scope);
   if (score >= 0) {
     return {
       direction: "BUY",
       confidence: clamp(
-        FALLBACK_MIN_CONFIDENCE + Math.min(Math.abs(score) * 2 + (changePercent >= 0 ? 5 : 0), 25),
-        FALLBACK_MIN_CONFIDENCE,
-        FALLBACK_MAX_CONFIDENCE,
+        min + Math.min(Math.abs(score) * 2 + (changePercent >= 0 ? 5 : 0), 25),
+        min,
+        max,
       ),
     };
   }
   return {
     direction: "SELL",
     confidence: clamp(
-      FALLBACK_MIN_CONFIDENCE + Math.min(Math.abs(score) * 2 + (changePercent < 0 ? 5 : 0), 25),
-      FALLBACK_MIN_CONFIDENCE,
-      FALLBACK_MAX_CONFIDENCE,
+      min + Math.min(Math.abs(score) * 2 + (changePercent < 0 ? 5 : 0), 25),
+      min,
+      max,
     ),
   };
 }
@@ -150,23 +159,30 @@ function swingActionToDirection(action: SwingAction): RecommendationDirection {
  *
  * Confidence is capped at 65 so real AI verdicts always outrank fallback picks.
  */
-export function calculateFallbackSwingAnalysis(input: SwingAnalysisInput): SwingAnalysis {
+export function calculateFallbackSwingAnalysis(
+  input: SwingAnalysisInput,
+  scope?: TuningScope,
+): SwingAnalysis {
   const { price, changePercent, momentum10, momentum20, volatility20, distanceFrom20dHigh, families } =
     input;
+  const { min, max } = confidenceBand(scope);
 
-  const { action, confidence: dirConfidence } = inferSwingDirection({
-    changePercent,
-    momentum20,
-  });
+  const { action, confidence: dirConfidence } = inferSwingDirection(
+    {
+      changePercent,
+      momentum20,
+    },
+    scope,
+  );
 
   const { targetPct, stopPct } = volatilityLevels(volatility20);
 
   // Pullback context (far from 20d high) → more conservative confidence.
   let confidence = dirConfidence;
   if (distanceFrom20dHigh != null && distanceFrom20dHigh > 10) {
-    confidence = Math.max(confidence - 10, FALLBACK_MIN_CONFIDENCE);
+    confidence = Math.max(confidence - 10, min);
   }
-  confidence = clamp(confidence, FALLBACK_MIN_CONFIDENCE, FALLBACK_MAX_CONFIDENCE);
+  confidence = clamp(confidence, min, max);
 
   const direction = swingActionToDirection(action);
   const entryPrice = round2(price);
@@ -175,6 +191,7 @@ export function calculateFallbackSwingAnalysis(input: SwingAnalysisInput): Swing
     price: entryPrice,
     targetPrice: price * (1 + (direction === "SELL" ? -targetPct : targetPct)),
     stopLoss: price * (1 - (direction === "SELL" ? -stopPct : stopPct)),
+    scope,
   });
 
   const timeHorizon: SwingTimeHorizon =
@@ -217,16 +234,23 @@ export function calculateFallbackSwingAnalysis(input: SwingAnalysisInput): Swing
  * Spec 43: prediction/fallback must NEVER return HOLD on weak signals (always
  * BUY/SELL). Confidence capped at 65 so real AI verdicts always outrank it.
  */
-export function calculateFallbackRecommendation(input: StockAnalysisInput): AIRecommendation {
+export function calculateFallbackRecommendation(
+  input: StockAnalysisInput,
+  scope?: TuningScope,
+): AIRecommendation {
   const { price, changePercent, momentum20, volatility20, screenerNames } = input;
+  const { min, max } = confidenceBand(scope);
 
-  const { direction, confidence: dirConfidence } = inferDailyDirection({
-    changePercent,
-    momentum20: momentum20 ?? null,
-  });
+  const { direction, confidence: dirConfidence } = inferDailyDirection(
+    {
+      changePercent,
+      momentum20: momentum20 ?? null,
+    },
+    scope,
+  );
 
   const { targetPct, stopPct } = volatilityLevels(volatility20 ?? null);
-  const confidence = clamp(dirConfidence, FALLBACK_MIN_CONFIDENCE, FALLBACK_MAX_CONFIDENCE);
+  const confidence = clamp(dirConfidence, min, max);
 
   const entryPrice = round2(price);
   const { targetPrice, stopLoss } = evaluateRecommendationLevels({
@@ -234,6 +258,7 @@ export function calculateFallbackRecommendation(input: StockAnalysisInput): AIRe
     price: entryPrice,
     targetPrice: price * (1 + (direction === "SELL" ? -targetPct : targetPct)),
     stopLoss: price * (1 - (direction === "SELL" ? -stopPct : stopPct)),
+    scope,
   });
 
   const timeHorizon: "short" | "medium" | "long" =

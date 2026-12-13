@@ -77,6 +77,12 @@ export const TASK_RUNTIME_BUDGET_MS: Record<string, number> = {
   cleanup: 2 * 60_000,
   deploy_prep: 2 * 60_000,
   google_sheets_rescan: 5 * 60_000,
+  // market_scan (Spec 55) — capped at 150 history fetches (concurrency 4) plus
+  // six cached NSE source calls and bounded DB writes, so 10 min is a safe
+  // upper bound under the 13-min runner budget minus claim headroom. On
+  // cancellation the slot stays `running` and the next run replaces
+  // failed/running slots; items are idempotent (unique slotId+symbol+category).
+  market_scan: 10 * 60_000,
   // F-Score batches — conservative.
   fscore_calc: 2 * 60_000,
   fscore_single: 1 * 60_000,

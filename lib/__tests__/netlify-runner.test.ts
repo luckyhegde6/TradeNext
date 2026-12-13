@@ -73,6 +73,7 @@ describe("TASK_RUNTIME_BUDGET_MS", () => {
     expect(TASK_RUNTIME_BUDGET_MS.recommendation_performance).toBe(5 * 60_000);
     expect(TASK_RUNTIME_BUDGET_MS.deploy_prep).toBe(2 * 60_000);
     expect(TASK_RUNTIME_BUDGET_MS.google_sheets_rescan).toBe(5 * 60_000);
+    expect(TASK_RUNTIME_BUDGET_MS.market_scan).toBe(10 * 60_000);
   });
 
   it("defines a budget for recommendations (checkpoint phases)", () => {
@@ -85,6 +86,11 @@ describe("taskRuntimeBudget()", () => {
     expect(taskRuntimeBudget("corp_actions")).toBe(3 * 60_000);
     expect(taskRuntimeBudget("recommendations")).toBe(5 * 60_000);
     expect(taskRuntimeBudget("recommendation_performance")).toBe(5 * 60_000);
+  });
+
+  it("returns a 10-minute budget for market_scan (Spec 55), under the runner budget minus claim headroom", () => {
+    expect(taskRuntimeBudget("market_scan")).toBe(10 * 60_000);
+    expect(taskRuntimeBudget("market_scan")!).toBeLessThanOrEqual(RUNNER_BUDGET_MS - CLAIM_HEADROOM_MS);
   });
 
   it("returns undefined for deferred task types", () => {
@@ -105,6 +111,10 @@ describe("taskRuntimeBudget()", () => {
 describe("DEFERRED_TASK_TYPES", () => {
   it("does NOT include recommendations (checkpoint phases enabled)", () => {
     expect(DEFERRED_TASK_TYPES.has("recommendations")).toBe(false);
+  });
+
+  it("does NOT include market_scan (Spec 55 has a measured budget)", () => {
+    expect(DEFERRED_TASK_TYPES.has("market_scan")).toBe(false);
   });
 
   it("includes swing_performance and other long/unknown tasks", () => {

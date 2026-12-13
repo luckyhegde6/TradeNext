@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- Spec explainer for 24-cron-missed-tick-catchup.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cron missed-tick catch-up — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 24</p>
+
+<header>
+  <h1>Cron missed-tick catch-up</h1>
+  <p class="sub">Recover cron ticks missed while Netlify suspended or recycled the process, within a bounded 15-minute window.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/24-cron-missed-tick-catchup.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Netlify suspends the persistent process between requests and recycles it roughly every 2 hours, so a node-cron tick
+    that lands in that window is simply missed &mdash; and nothing re-scanned <code>nextRun</code> afterwards because the
+    60 s <code>checkScheduledJobs</code> poll is never started in production. Once-daily jobs were dropped for the whole
+    day. This spec adds <code>catchUpMissedCronJobs()</code>, piggybacked on the daemon's boot and 5-minute resync tick:
+    jobs missed within 15 minutes are spawned (dedup-guarded), jobs missed beyond 15 minutes are re-armed by advancing
+    <code>nextRun</code> without running, so a long downtime cannot pile up stale runs.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's scope.</p>
+  <div class="flow">
+    <span class="node">Netlify suspends / recycles (~2h)</span><span class="arrow">&rarr;</span>
+    <span class="node">node-cron tick missed</span><span class="arrow">&rarr;</span>
+    <span class="node">Daemon boot / 5-min resync</span><span class="arrow">&rarr;</span>
+    <span class="node">catchUpMissedCronJobs()</span><span class="arrow">&rarr;</span>
+    <span class="node">&le;15 min: spawn (dedup)</span><span class="arrow">&rarr;</span>
+    <span class="node">&gt;15 min: advance nextRun, no run</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/worker/worker-engine.ts</code> &mdash; exported <code>catchUpMissedCronJobs(options?)</code> &rarr; <code>{ recovered, skipped }</code>; <code>CRON_CATCHUP_WINDOW_MS = 15 * 60_000</code></li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> &mdash; call catch-up on boot and on the 5-min resync tick after <code>syncCronJobs()</code>, with <code>isDbUnavailableError</code> handling</li>
+    <li><code>lib/__tests__/worker-engine.test.ts</code> &mdash; spec plans 7 tests</li>
+    <li><code>lib/__tests__/cron-daemon.test.ts</code> &mdash; spec plans 3 tests (boot recover, boot skip-beyond-window, 5-min-tick recover with fake timers)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>New Jest suites (7 + 3 tests) as planned in the spec</td><td>spec records the plan; no results are recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> (46 exact baseline)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Targeted + full <code>npm run test</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Lint 0 errors in new code</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The 15-minute skip policy is intentionally bounded, but Spec 25 later replaced it with a run-any-overdue policy
+    (dedup-guarded) because once-daily jobs could still be dropped. Platform suspension, host clock/TZ hardening and a
+    government-style scheduler are explicitly out of scope. No test result is claimed here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/24-cron-missed-tick-catchup.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

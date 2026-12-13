@@ -1,0 +1,104 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/closed-ipos-ttl-cleanup.html
+  Shared style: _style.css. Reconstructed from the spec text; no UI capture exists.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closed IPOs Section + TTL Cleanup — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / closed-ipos-ttl-cleanup</p>
+
+<header>
+  <h1>Closed IPOs Section + TTL Cleanup</h1>
+  <p class="sub">A collapsible “Recently Closed IPOs” section with current price and gain/loss, plus 90-day cleanup of stale IPO analysis rows.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/closed-ipos-ttl-cleanup.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Below Upcoming on the IPOs tab, a collapsible section lists IPOs closed in the last 30 days with the current
+    stock price and gain/loss % versus issue price, served by a new batch-price endpoint. Separately, a TTL
+    cleanup deletes <code>MarketCache</code> rows of type <code>ipo_analysis</code> older than 90 days, wired into
+    market sync as a non-fatal step and available as a manual worker task.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4 API Design and §6 TTL Cleanup.</p>
+  <div class="flow">
+    <span class="node">IPOs tab loads</span><span class="arrow">→</span>
+    <span class="node">GET /ipos/closed</span><span class="arrow">→</span>
+    <span class="node">filter Closed within days</span><span class="arrow">→</span>
+    <span class="node">batch getStockQuote()</span><span class="arrow">→</span>
+    <span class="node">gainPercent computed</span><span class="arrow">→</span>
+    <span class="node">collapsible section (1h cache)</span>
+  </div>
+  <div class="flow">
+    <span class="node">market-sync runs</span><span class="arrow">→</span>
+    <span class="node">cleanStaleIpoAnalysisRows()</span><span class="arrow">→</span>
+    <span class="node">delete ipo_analysis rows &gt; 90 days</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>GET /api/recommendations/ipos/closed</code> — public; <code>days</code> default 30, max 90</li>
+    <li><code>app/components/recommendations/IposTab.tsx</code> — collapsible Closed section, Current and Gain/Loss columns, skeleton for prices</li>
+    <li><code>lib/services/ipoAnalysisService.ts</code> → <code>cleanStaleIpoAnalysisRows()</code> — deletes old rows, returns the count</li>
+    <li><code>executeMarketDataSync()</code> step 5 — non-fatal try/catch call</li>
+    <li>Worker task <code>ipo_analysis_cleanup</code> — manual trigger</li>
+    <li><code>MarketCache</code> (<code>dataType="ipo_analysis"</code>) — existing storage, no schema change</li>
+    <li><code>lib/__tests__/closedIpoPrices.test.ts</code>, <code>lib/__tests__/ipoAnalysisService.test.ts</code>, <code>IposTab.test.tsx</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Batch price enrichment / gain % tests</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>TTL cleanup tests (deletes old, keeps fresh)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>IposTab component tests</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> · <code>npm run test</code> · <code>npm run lint</code> · <code>npm run quickbuild</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec records no status or date, so the badge says “recorded” and the date is unknown. Price failures are
+    graceful (<code>currentPrice: null</code>). Out of scope: listing-day alerts, allotment tracking, historical
+    IPO performance charts, and real-time price updates in the Closed section (the 1h cache is considered
+    sufficient).</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/closed-ipos-ttl-cleanup.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

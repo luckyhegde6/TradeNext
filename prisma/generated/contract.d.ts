@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'b2e1318e62c3a8ec7dc98cad98e93157cbf4c5388aa654d9c3db4a6268d7e98c'>;
+  StorageHashBase<'4f4b7c0c74d723b466877078bc4d370f07dc8d80a1209832f12bbb805119627d'>;
 export type ExecutionHash =
-  ExecutionHashBase<'6fa2770b05a150f2e4dd23cc40b8ca1cad6aa817a5e9e257cb8eb7beb04b57a7'>;
+  ExecutionHashBase<'266de712b05c525d9770b67ac2a6cad4553709c72c5ea4c041cf609ef1e66841'>;
 export type ProfileHash =
   ProfileHashBase<'acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310'>;
 
@@ -1004,6 +1004,43 @@ export namespace Models {
     updatedAt: FieldOutputTypes['public']['MarketCache']['updatedAt'];
     readonly [RelationKeys]?: never;
   };
+  export type public_MarketScanItem = {
+    added: FieldOutputTypes['public']['MarketScanItem']['added'];
+    analysisMode: FieldOutputTypes['public']['MarketScanItem']['analysisMode'];
+    category: FieldOutputTypes['public']['MarketScanItem']['category'];
+    companyName: FieldOutputTypes['public']['MarketScanItem']['companyName'];
+    confidence: FieldOutputTypes['public']['MarketScanItem']['confidence'];
+    createdAt: FieldOutputTypes['public']['MarketScanItem']['createdAt'];
+    id: FieldOutputTypes['public']['MarketScanItem']['id'];
+    ltp: FieldOutputTypes['public']['MarketScanItem']['ltp'];
+    pChange: FieldOutputTypes['public']['MarketScanItem']['pChange'];
+    posted: FieldOutputTypes['public']['MarketScanItem']['posted'];
+    predictionStatus: FieldOutputTypes['public']['MarketScanItem']['predictionStatus'];
+    recommendation: FieldOutputTypes['public']['MarketScanItem']['recommendation'];
+    selected: FieldOutputTypes['public']['MarketScanItem']['selected'];
+    slotId: FieldOutputTypes['public']['MarketScanItem']['slotId'];
+    stopLoss: FieldOutputTypes['public']['MarketScanItem']['stopLoss'];
+    symbol: FieldOutputTypes['public']['MarketScanItem']['symbol'];
+    targetPrice: FieldOutputTypes['public']['MarketScanItem']['targetPrice'];
+    slot: public_MarketScanSlot;
+    readonly [RelationKeys]?: 'slot';
+  };
+  export type public_MarketScanSlot = {
+    createdAt: FieldOutputTypes['public']['MarketScanSlot']['createdAt'];
+    durationMs: FieldOutputTypes['public']['MarketScanSlot']['durationMs'];
+    error: FieldOutputTypes['public']['MarketScanSlot']['error'];
+    id: FieldOutputTypes['public']['MarketScanSlot']['id'];
+    readyCount: FieldOutputTypes['public']['MarketScanSlot']['readyCount'];
+    reducedCount: FieldOutputTypes['public']['MarketScanSlot']['reducedCount'];
+    slot: FieldOutputTypes['public']['MarketScanSlot']['slot'];
+    status: FieldOutputTypes['public']['MarketScanSlot']['status'];
+    totalCount: FieldOutputTypes['public']['MarketScanSlot']['totalCount'];
+    tradingDate: FieldOutputTypes['public']['MarketScanSlot']['tradingDate'];
+    unavailableCount: FieldOutputTypes['public']['MarketScanSlot']['unavailableCount'];
+    updatedAt: FieldOutputTypes['public']['MarketScanSlot']['updatedAt'];
+    items: public_MarketScanItem[];
+    readonly [RelationKeys]?: 'items';
+  };
   export type public_MarketSnapshot = {
     capturedAt: FieldOutputTypes['public']['MarketSnapshot']['capturedAt'];
     id: FieldOutputTypes['public']['MarketSnapshot']['id'];
@@ -1664,6 +1701,8 @@ export declare const models: {
     IntelligenceCache: Models.public_IntelligenceCache;
     JoinRequest: Models.public_JoinRequest;
     MarketCache: Models.public_MarketCache;
+    MarketScanItem: Models.public_MarketScanItem;
+    MarketScanSlot: Models.public_MarketScanSlot;
     MarketSnapshot: Models.public_MarketSnapshot;
     Notification: Models.public_Notification;
     OutboundNotification: Models.public_OutboundNotification;
@@ -7032,6 +7071,282 @@ type ContractBase = Omit<
               ];
               foreignKeys: readonly [];
             };
+            readonly market_scan_items: {
+              columns: {
+                readonly added: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly analysisMode: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly category: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly companyName: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly confidence: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly ltp: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly pChange: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly posted: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly predictionStatus: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'unavailable'>;
+                  };
+                  readonly many: false;
+                };
+                readonly recommendation: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly selected: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                  readonly many: false;
+                };
+                readonly slotId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly stopLoss: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly symbol: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly targetPrice: {
+                  readonly dataType: 'pg/float8';
+                  readonly codecId: 'pg/float8@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'market_scan_items_category_idx';
+                  readonly columns: readonly ['category'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'market_scan_items_slotId_idx';
+                  readonly columns: readonly ['slotId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'market_scan_items_slotId_symbol_category_key';
+                  readonly columns: readonly ['slotId', 'symbol', 'category'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'market_scan_items_symbol_idx';
+                  readonly columns: readonly ['symbol'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'market_scan_items';
+                    readonly columns: readonly ['slotId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'market_scan_slots';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly market_scan_slots: {
+              columns: {
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly durationMs: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly error: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly readyCount: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly reducedCount: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly slot: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly status: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'running'>;
+                  };
+                  readonly many: false;
+                };
+                readonly totalCount: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly tradingDate: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly unavailableCount: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
+                readonly updatedAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'market_scan_slots_createdAt_idx';
+                  readonly columns: readonly ['createdAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'market_scan_slots_tradingDate_slot_key';
+                  readonly columns: readonly ['tradingDate', 'slot'];
+                  readonly unique: true;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly notifications: {
               columns: {
                 readonly acknowledgedAt: {
@@ -10974,6 +11289,14 @@ type ContractBase = Omit<
     readonly market_cache: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'MarketCache';
+    };
+    readonly market_scan_items: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'MarketScanItem';
+    };
+    readonly market_scan_slots: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'MarketScanSlot';
     };
     readonly notifications: {
       readonly namespace: 'public' & NamespaceId;
@@ -15244,6 +15567,210 @@ type ContractBase = Omit<
                 readonly recordCount: { readonly column: 'recordCount' };
                 readonly syncError: { readonly column: 'syncError' };
                 readonly syncStatus: { readonly column: 'syncStatus' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly MarketScanItem: {
+            readonly fields: {
+              readonly added: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly analysisMode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly category: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly companyName: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly confidence: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly ltp: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly pChange: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly posted: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly predictionStatus: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly recommendation: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly selected: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly slotId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly stopLoss: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+              readonly symbol: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly targetPrice: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
+              };
+            };
+            readonly relations: {
+              readonly slot: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MarketScanSlot';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['slotId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'market_scan_items';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly added: { readonly column: 'added' };
+                readonly analysisMode: { readonly column: 'analysisMode' };
+                readonly category: { readonly column: 'category' };
+                readonly companyName: { readonly column: 'companyName' };
+                readonly confidence: { readonly column: 'confidence' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly id: { readonly column: 'id' };
+                readonly ltp: { readonly column: 'ltp' };
+                readonly pChange: { readonly column: 'pChange' };
+                readonly posted: { readonly column: 'posted' };
+                readonly predictionStatus: { readonly column: 'predictionStatus' };
+                readonly recommendation: { readonly column: 'recommendation' };
+                readonly selected: { readonly column: 'selected' };
+                readonly slotId: { readonly column: 'slotId' };
+                readonly stopLoss: { readonly column: 'stopLoss' };
+                readonly symbol: { readonly column: 'symbol' };
+                readonly targetPrice: { readonly column: 'targetPrice' };
+              };
+            };
+          };
+          readonly MarketScanSlot: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly durationMs: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly error: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly readyCount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly reducedCount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly slot: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly totalCount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly tradingDate: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly unavailableCount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly items: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'MarketScanItem';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['slotId'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'market_scan_slots';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly durationMs: { readonly column: 'durationMs' };
+                readonly error: { readonly column: 'error' };
+                readonly id: { readonly column: 'id' };
+                readonly readyCount: { readonly column: 'readyCount' };
+                readonly reducedCount: { readonly column: 'reducedCount' };
+                readonly slot: { readonly column: 'slot' };
+                readonly status: { readonly column: 'status' };
+                readonly totalCount: { readonly column: 'totalCount' };
+                readonly tradingDate: { readonly column: 'tradingDate' };
+                readonly unavailableCount: { readonly column: 'unavailableCount' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
@@ -20086,6 +20613,63 @@ type ContractBase = Omit<
           };
           readonly ref: {
             readonly entry: 'market_cache';
+            readonly field: 'updatedAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'market_scan_items';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv4'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'market_scan_items';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'market_scan_slots';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv4'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'market_scan_slots';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly onUpdate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'market_scan_slots';
             readonly field: 'updatedAt';
             readonly namespace: 'public';
           };

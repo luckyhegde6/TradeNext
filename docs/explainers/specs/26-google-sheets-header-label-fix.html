@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- Spec explainer for 26-google-sheets-header-label-fix.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Sheets header-label fix — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 26</p>
+
+<header>
+  <h1>Google Sheets header-label fix</h1>
+  <p class="sub">Aligns the admin console's header badge map with the server contract so healthy tabs stop rendering &ldquo;unknown&rdquo;.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/26-google-sheets-header-label-fix.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The server emits <code>HeaderState = "matched" | "drifted" | "absent" | "unknown"</code>, but the client page declared a
+    disjoint union (<code>match | mismatch | empty | unreadable | absent | unknown</code>). <code>HEADER_BADGE[t.headerState]</code>
+    was therefore <code>undefined</code> for <code>matched</code>/<code>drifted</code> and the render silently fell back to
+    &ldquo;unknown&rdquo; &mdash; every healthy tab showed unknown, confirmed live on prod 2026-10-09. The spec replaces the
+    union with the server contract, corrects the map (<code>matched</code> &rarr; &ldquo;header ok&rdquo;,
+    <code>drifted</code> &rarr; &ldquo;header drifted&rdquo;, <code>absent</code> &rarr; &ldquo;no header yet&rdquo; instead of
+    the misleading &ldquo;tab missing&rdquo;, <code>unknown</code> &rarr; &ldquo;unknown&rdquo;) and adds a unit test for the mapping.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's problem statement and fix.</p>
+  <div class="flow">
+    <span class="node">Server emits matched | drifted | absent | unknown</span><span class="arrow">&rarr;</span>
+    <span class="node">Client declares disjoint union</span><span class="arrow">&rarr;</span>
+    <span class="node">Badge lookup undefined &rarr; &ldquo;unknown&rdquo;</span><span class="arrow">&rarr;</span>
+    <span class="node">Fix: import server type + correct labels</span><span class="arrow">&rarr;</span>
+    <span class="node">matched &rarr; header ok, absent &rarr; no header yet</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/admin/google-sheets/page.tsx</code> &mdash; <code>HeaderState</code> union, <code>HEADER_BADGE</code> map, <code>absent</code> label</li>
+    <li><code>lib/services/googleSheets/tabs.ts</code> &mdash; type source of truth (unchanged; type-only import preferred)</li>
+    <li><code>lib/__tests__/googleSheetsHeaderBadge.test.ts</code> &mdash; new badge-mapping test</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Live prod confirmation recorded in spec (2026-10-09)</td><td><code>custom</code> and <code>metrics</code> are <code>matched</code> yet the page shows &ldquo;unknown&rdquo; &mdash; the bug, not the fix</td><td><span class="badge ok">recorded in spec</span></td></tr>
+    <tr><td>Unit test: each server state maps to a defined badge</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Playwright: correct badges on <code>/admin/google-sheets</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> (0 new errors)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-google-sheets-1440.webp" alt="TradeNext admin Google Sheets console at 1440 px">
+    <figcaption>Captured 2026-12-12 on the production admin page; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The server contract (<code>tabs.ts</code>/<code>statusService.ts</code>) is deliberately untouched &mdash; it was correct.
+    This is a render-mapping fix only; empty tabs are a data-starvation symptom addressed by the cron work in Spec 25, not here.
+    The live confirmation above proves the bug existed, not that the fix passed.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/26-google-sheets-header-label-fix.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

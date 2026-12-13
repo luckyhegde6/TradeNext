@@ -52,6 +52,7 @@ export type DegradedTaskType =
   | "swing_performance"
   | "ai_connection_test"
   | "historical_price_sync"
+  | "market_scan"
   | "ipo_analysis_prewarm"
   | "ipo_analysis_cleanup"
   | "market_data"
@@ -80,7 +81,7 @@ export type DegradedTaskType =
   // admin deploy-prep (v3.50.0)
   | "deploy_prep";
 
-/** All 31 dispatchable types, in worker-service.ts order. */
+/** All 32 dispatchable types, in worker-service.ts order. */
 export const DEGRADED_TASK_TYPES: readonly DegradedTaskType[] = [
   "stock_sync",
   "corp_actions",
@@ -91,6 +92,7 @@ export const DEGRADED_TASK_TYPES: readonly DegradedTaskType[] = [
   "swing_performance",
   "ai_connection_test",
   "historical_price_sync",
+  "market_scan",
   "ipo_analysis_prewarm",
   "ipo_analysis_cleanup",
   "market_data",
@@ -178,6 +180,10 @@ const REGISTRY: Record<DegradedTaskType, DegradedTaskCapability> = {
   historical_price_sync: {
     degradedSafe: false,
     reason: "Backfills go to the Prisma daily_prices hypertable, not the temp mirror table.",
+  },
+  market_scan: {
+    degradedSafe: false,
+    reason: "Needs live NSE mover feeds + 20d price history and writes Prisma MarketScanSlot/Item rows; no SQLite mirror or outbox path.",
   },
   ipo_analysis_prewarm: {
     degradedSafe: false,

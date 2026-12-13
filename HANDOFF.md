@@ -4,6 +4,13 @@
 
 ## Current State
 
+### Specs 54 + 55 + visual-explainer system (2026-12-13; v3.64.15 draft; `feature/admin-tuning-analytics`)
+- **Scope:** Spec 54 tuning analytics (scope-keyed KV, per-scope versions + scoped rollback, fail-safe 60s runtime snapshot, analytics/drilldown routes, tuning UI cards/chart/drilldown/presets/history/Swing tables). Spec 55 market data (NSE mover routes + OpenAPI, `/markets/analytics` overview, market scan with `market_scan` cron `0 4,7,10 * * 1-5` UTC + worker task/budget + admin confirmed posting, dashboard market watch + public `/api/market-watch`, admin stock-recommendations Zod). Visual explainer system (skill + agent wired, 63 spec explainers + index, WebP images, template + README).
+- **Verified (observed 2026-12-13):** `npx tsc --noEmit` clean; full Jest **180/180 suites, 2403 passed, 4 skipped, 0 failed**; lint **0 errors** (warnings only); quickbuild **211 static pages**; local migration `20261212T2246_add_market_scan` on LOCAL Docker only (`migration status` Up to date).
+- **Open findings (recorded, not fixed):** Telegram deliveries page reads `AuditLog` instead of `OutboundNotification` + breadcrumb always Overview; dead `/auth` breadcrumb 404; production `/api/admin/recommendations` ~7.3s and stale since 2026-12-10.
+- **Incident (Lesson 196):** first `prisma db migrate` resolved `.env` and applied the additive scan migration to remote db.prisma.io; no data altered, no rollback attempted. Production cutover remains explicit-approval only.
+- Docs: `AGENTS.md` v3.64.15; `.agents/CHANGELOG.md` + `.agents/changelog/versions-v3.64.md`; `TODO.md`; `Primer.md`; `agent-memory.md`; `.agents/session-todos.md`; `.agents/handoffs/active/latest.md`. No auto git.
+
 ### Serverless pg pool cap for `53300` connection exhaustion (2026-12-11; v3.64.10 draft)
 - **Scope:** minimal serverless pool cap; branch `fix/serverless-db-pool-cap`. No `.env*`, secrets, schema/package/env/prod; no commit/push/PR/merge/deploy; no nested; no `experimental.subagent_depth`. `DATABASE_URL` already pooled; `DIRECT_URL` proper.
 - **Root cause:** per-instance pg pools in `lib/prisma.ts` + `lib/db/server.ts`; `instrumentation.ts` boot work on every instance; ~30 cold-start lambdas exceed pooled endpoint backend + `prisma_migration` + server connection limits → `53300`. Pooled URL isn't unlimited; don't claim direct-URL misconfiguration.

@@ -119,6 +119,13 @@ describe("degradedTaskRegistry — safe/unsafe partition", () => {
     }
   });
 
+  it("registers market_scan as known and degraded-unsafe (needs live NSE + history)", () => {
+    const cap = getDegradedCapability("market_scan");
+    expect(cap.known).toBe(true);
+    expect(cap.degradedSafe).toBe(false);
+    expect(cap.reason.trim().length).toBeGreaterThan(0);
+  });
+
   it("keeps every unsafe type off the degraded path", () => {
     for (const t of DEGRADED_TASK_TYPES) {
       const cap = getDegradedCapability(t);

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advanced Analytics (Pulse, Radar, Calm, Orderflow, Liquidity) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 39</p>
+
+<header>
+  <h1>Advanced Analytics (Pulse, Radar, Calm, Orderflow, Liquidity)</h1>
+  <p class="sub">Five NSE-adapted analysis dashboards under one "Advanced Analytics" section with a shared sub-nav.</p>
+  <div class="meta">
+    <span><span class="badge warn">SPEC DRAFT · pending human approval</span></span>
+    <span>spec <code>.agents/specs/39-advanced-analytics-dashboard.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">A new top-level "Advanced Analytics" navigation section with five sub-pages replicating RefSite's analytical dashboards on NSE data: Market Pulse (mood score, indices, VIX, sector treemap, money flow), Stock Radar (8-axis composite per stock with verdict, plan and levels), Calm Zone (low-volatility screener), Order Flow (order book / volume profile / order blocks, v1 daily approximation), and Liquidity Map (price + futures OI buildup + option walls). Data services, API routes and UI components reuse existing NSE data and the <code>market_cache</code> table.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's routes and service sections.</p>
+  <div class="flow">
+    <span class="node">Header link</span><span class="arrow">→</span>
+    <span class="node">/analytics redirects</span><span class="arrow">→</span>
+    <span class="node">/analytics/pulse</span><span class="arrow">→</span>
+    <span class="node">sub-nav: Pulse · Radar · Calm · Order Flow · Liquidity</span>
+  </div>
+  <div class="flow">
+    <span class="node">page</span><span class="arrow">→</span>
+    <span class="node">/api/analytics/*</span><span class="arrow">→</span>
+    <span class="node">analytics service</span><span class="arrow">→</span>
+    <span class="node">market_cache (17s live / 10min closed)</span><span class="arrow">→</span>
+    <span class="node">NSE + daily_prices</span>
+  </div>
+  <div class="flow">
+    <span class="node">pulse mood</span><span class="arrow">=</span>
+    <span class="node">breadth 35%</span><span class="arrow">+</span>
+    <span class="node">flow 30%</span><span class="arrow">+</span>
+    <span class="node">NIFTY 20%</span><span class="arrow">+</span>
+    <span class="node">VIX 15%</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/analytics/{pulse,radar,calm,orderflow,liquidity}/page.tsx</code> + shared <code>layout.tsx</code></li>
+    <li><code>app/api/analytics/{pulse,radar,calm,orderflow,liquidity}/route.ts</code></li>
+    <li><code>lib/services/analytics/{pulse,radar,calm,orderflow,liquidity}Service.ts</code> + <code>analyticsCache.ts</code></li>
+    <li><code>app/components/analytics/*</code> — sub-nav, gauges, treemap, radar, tables, charts</li>
+    <li><code>app/Header.tsx</code> nav link; <code>market_cache</code> reuse (no schema change)</li>
+    <li>Tests: <code>pulseService</code>, <code>radarService</code>, <code>calmService</code>, <code>e2e/analytics.spec.ts</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Unit tests (mood, breadth, flow, radar axes, calm ranking, cache TTL)</td><td>planned in §12, no output</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>E2E (nav, tabs, pulse, radar, calm, 375px, dark)</td><td>planned in §12, no output</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>tsc</code> / Jest / lint / Playwright / live :3000</td><td>DoD items, no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Draft pending human approval (D9) — nothing implemented. v1 is explicitly simplified: order flow and liquidity lack intraday volume profile / delta / OI buildup (needs an <code>intraday_prices</code> table, deferred), and the spec recommends shipping Pulse + Radar + Calm first. Out of scope: Crypto &amp; Gold, News, Journal &amp; Academy. No new packages required; no schema migration.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/39-advanced-analytics-dashboard.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

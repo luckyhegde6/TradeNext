@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/16-decision-engine.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Engine (Laya + Jev) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 16</p>
+
+<header>
+  <h1>Spec 16 — Decision Engine (Laya + Jev, ph22)</h1>
+  <p class="sub">A provider-agnostic "System One" judgment layer: state plus atomic questions become typed answers with calibrated confidence, then a risk-aware gate routes act / review / escalate.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/16-decision-engine.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Adds a server-side <code>lib/services/decision/</code> package with two providers behind one interface: <strong>Laya</strong> (local, free/offline) and <strong>Jev</strong> (TypeSafe hosted API via <code>@typesafe-ai/sdk</code>).
+    Questions are <code>choice</code>, <code>score</code> or <code>noul</code>; answers carry probabilities and confidence, and <code>decide()</code> maps confidence plus risk (<code>read-only</code>, <code>moderate</code>, <code>destructive</code>) to <code>act</code> / <code>review</code> / <code>escalate</code>.
+    Ships inert (<code>DECISION_PROVIDER=none</code>) with POC wiring A (screener composite scoring) and B (Swing AI gatecheck) behind <code>DECISION_POC_ENABLED</code>, plus audit tags and admin debug routes.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §1, §4 and §7 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">state + atomic questions</span><span class="arrow">→</span>
+    <span class="node">decision client (env: none = inert)</span><span class="arrow">→</span>
+    <span class="node">Laya local / Jev hosted</span><span class="arrow">→</span>
+    <span class="node">typed answers + confidence</span><span class="arrow">→</span>
+    <span class="node">decide() by risk thresholds</span><span class="arrow">→</span>
+    <span class="node">act / review / escalate</span><span class="arrow">→</span>
+    <span class="node">audit trail</span>
+  </div>
+  <div class="flow">
+    <span class="node">POC A screener fusion</span><span class="arrow">+</span>
+    <span class="node">POC B Swing gatecheck</span><span class="arrow">→</span>
+    <span class="node">only when DECISION_POC_ENABLED=true</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/decision/types.ts</code>, <code>provider.ts</code>, <code>typesafeProvider.ts</code>, <code>layaProvider.ts</code>, <code>client.ts</code>, <code>gate.ts</code>, <code>fusion.ts</code> (all created)</li>
+    <li><code>app/api/decision/evaluate/route.ts</code> and <code>app/api/admin/decision/ping/route.ts</code> (created) plus <code>app/admin/decision/page.tsx</code></li>
+    <li><code>lib/services/swingAutoSeedService.ts</code> and the screener orchestrator — flag-gated POC B / POC A hooks</li>
+    <li><code>lib/audit.ts</code> — <code>DECISION_EVALUATED</code>, <code>DECISION_PROVIDER_FALLBACK</code>, <code>DECISION_GATE</code></li>
+    <li><code>.env.example</code> — <code>DECISION_PROVIDER</code>, <code>DECISION_POC_ENABLED</code>, <code>TYPESAFE_*</code> placeholders</li>
+    <li><code>scripts/spike-laya/</code> (created) — blocking spike before the real Laya runtime</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">No results are recorded in the spec; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>Unit suites (gate, client, both providers, fusion, swing seed)</td><td>case tables only</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route tests: 401 / 400 / 503 / 200</td><td>contract only</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Admin panel e2e (states, 375px, dark mode)</td><td>required, no result</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Laya spike verdict</td><td>gate before real inference, no verdict in this spec</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.
+    The admin panel states it describes (loading, empty, error, data) were not captured.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Draft requiring human review before implementation. The spec marks sensitive operations that need explicit permission: installing <code>@typesafe-ai/sdk</code>, setting <code>TYPESAFE_API_KEY</code>, and a live smoke test. The real Laya inference path is blocked on a spike; spec 18 continues that work. No Prisma models are added in the POC, and the engine defaults to inert.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/16-decision-engine.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

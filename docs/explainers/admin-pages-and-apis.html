@@ -787,19 +787,19 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Entry &amp; overview</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-1440.png" alt="Admin dashboard at 1440 by 900: admin sidebar on the left and a card grid of console areas." loading="lazy" />
+    <img src="./images/explainer-admin-1440.webp" alt="Admin dashboard at 1440 by 900: admin sidebar on the left and a card grid of console areas." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin</code> · <strong>loaded</strong> · The admin sidebar lists every console area (Dashboard through Ingest CSV, plus Docs) and the card grid links to the day-to-day consoles starting with User Management. Local data, not production.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> jump to any admin area from the cards or the sidebar. This is the console's entry point, so a session or role problem usually appears here first as a redirect or the shared “Checking permissions...” state.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-1440.png" alt="Admin Utils overview page with a utils sidebar and overview cards for users, portfolio, database and system status." loading="lazy" />
+    <img src="./images/explainer-admin-utils-1440.webp" alt="Admin Utils overview page with a utils sidebar and overview cards for users, portfolio, database and system status." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils</code> · <strong>loaded</strong> · The Admin Utils overview: its own sidebar (Overview, AI Agents, AI Monitoring, Users, Sessions, … DB Health, Ingest ZIP/CSV) and the overview cards with a “LAST SYNCED” marker. Values are this local instance's.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> read the user/portfolio/database/system-status markers and use the utils sidebar to reach every ops page.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-access-denied-1440.png" alt="Access Denied page inside the admin shell with the message that the signed-in user has no permission." loading="lazy" />
+    <img src="./images/explainer-admin-access-denied-1440.webp" alt="Access Denied page inside the admin shell with the message that the signed-in user has no permission." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/access-denied</code> · <strong>loaded</strong> · The static “Access Denied” explanation (“You do not have permission to access this page.”) rendered inside the admin shell. Opened directly as an admin, so this is the page's own message, not an error boundary.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> read why access was denied and go back to the dashboard or sign out and try again. The admin layout still wraps this page, so its reachability for a non-admin remains a source observation, not a measured finding.</p>
@@ -807,13 +807,13 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>AI agents &amp; AI monitoring</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-ai-1440.png" alt="AI Agent Configuration page with model settings, custom models and connection test controls." loading="lazy" />
+    <img src="./images/explainer-admin-ai-1440.webp" alt="AI Agent Configuration page with model settings, custom models and connection test controls." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/ai</code> · <strong>loaded</strong> · “AI Agent Configuration” heading and description, then the model settings form (model, temperature, max tokens, enabled) and the custom-model management area. The masked key is shown masked.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> review or change the active model and its settings, add/remove custom models, test the provider connection, clear the in-memory AI buffer and discover models from the live catalog. Changes affect recommendations and intelligence.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-ai-monitoring-1440.png" alt="AI Monitoring page with persisted call statistics, a timeframe selector and a recent-calls list." loading="lazy" />
+    <img src="./images/explainer-admin-utils-ai-monitoring-1440.webp" alt="AI Monitoring page with persisted call statistics, a timeframe selector and a recent-calls list." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/ai-monitoring</code> · <strong>loaded</strong> · “AI Monitoring” marked DB persisted, with the stats cards, timeframe selector and recent calls rendered from local data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> review AI call statistics and recent calls, clear the in-memory buffer, or clear the daily-quota latch. Clearing the latch re-enables AI calls immediately.</p>
@@ -821,7 +821,7 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Decision engine tuning</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-decision-engine-tuning-1440.png" alt="Decision Engine Tuning page with scope and parameter controls, a slider with numeric input, a metrics area and Validate, Apply and Rollback actions." loading="lazy" />
+    <img src="./images/explainer-admin-decision-engine-tuning-1440.webp" alt="Decision Engine Tuning page with scope and parameter controls, a slider with numeric input, a metrics area and Validate, Apply and Rollback actions." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/decision-engine-tuning</code> · <strong>loaded</strong> · The scope/parameter controls, the bounded slider paired with an exact numeric input, the metrics area and the Validate/Apply/Rollback actions. Metrics are local aggregate data, not production performance.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> inspect the allow-listed parameter set and its metrics, dry-run a bounded change, then apply it (version-checked and audited) or roll back as a new version. The feature flag is off by default, so the page is read-only until an operator enables it.</p>
@@ -829,19 +829,19 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Users, sessions &amp; access</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-users-1440.png" alt="User Management admin page with heading, subtitle and the users management interface." loading="lazy" />
+    <img src="./images/explainer-admin-users-1440.webp" alt="User Management admin page with heading, subtitle and the users management interface." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/users</code> · <strong>loaded</strong> · “User Management” with its subtitle (“Manage application users, roles, and access requests.”) and the users/requests/reset interface below. Local sandbox accounts only.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> review users, approve or reject join and password-reset requests, edit roles, block accounts, unlink Telegram and delete users. Every destructive button asks for confirmation.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-users-id-1440.png" alt="Single-user admin detail page for user id 7 with profile fields, role and an edit form." loading="lazy" />
+    <img src="./images/explainer-admin-users-id-1440.webp" alt="Single-user admin detail page for user id 7 with profile fields, role and an edit form." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/users/[id]</code> (real local id 7) · <strong>loaded</strong> · “User Details” with the back link, profile information fields, role and the edit controls. The row is local sandbox data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> inspect one user's profile, role and portfolio, and edit name/email/role/password. The save is a real PUT that can change login and role.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-sessions-1440.png" alt="Session Management page with total, active, expired and user statistics cards, a filter and a session table." loading="lazy" />
+    <img src="./images/explainer-admin-sessions-1440.webp" alt="Session Management page with total, active, expired and user statistics cards, a filter and a session table." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/sessions</code> · <strong>loaded</strong> · “Session Management” with total/active/expired/user stats, a user filter and the session table. Counts are local.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> invalidate one session or all sessions for a user (both confirmed). That logs people out, so treat it as a live-access action.</p>
@@ -849,37 +849,37 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Alerts &amp; Telegram</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-alerts-1440.png" alt="Alert Management page with tabs for alerts, channels, secrets, delivery logs and Telegram." loading="lazy" />
+    <img src="./images/explainer-admin-alerts-1440.webp" alt="Alert Management page with tabs for alerts, channels, secrets, delivery logs and Telegram." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/alerts</code> · <strong>loaded</strong> · “Alert Management” and its tabbed surface (alerts, channels, secrets, delivery logs, Telegram). Secret values stay hidden unless explicitly revealed.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> manage alerts, delivery channels and secrets, acknowledge delivery events, and inspect Telegram subscribers/deliveries. Deleting a channel or secret breaks delivery, and the test action sends a real Telegram message.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-telegram-1440.png" alt="Telegram admin overview with zero linked, verified, Telegram-event and AI-event counters, quick links and a bot command reference." loading="lazy" />
+    <img src="./images/explainer-admin-telegram-1440.webp" alt="Telegram admin overview with zero linked, verified, Telegram-event and AI-event counters, quick links and a bot command reference." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram</code> · <strong>loaded</strong> (zero counts) · The Telegram overview with quick links, 0 TOTAL LINKED / 0 VERIFIED / 0 TELEGRAM EVENTS / 0 AI AGENT EVENTS cards and the bot-command reference. Counts are this local sandbox's.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> jump to Broadcast, Subscribers or Settings and read the bot command list.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-telegram-broadcast-1440.png" alt="Telegram broadcast page with compose form, title and message counters and a send button." loading="lazy" />
+    <img src="./images/explainer-admin-telegram-broadcast-1440.webp" alt="Telegram broadcast page with compose form, title and message counters and a send button." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/broadcast</code> · <strong>loaded</strong> (zero subscribers) · The Compose Broadcast form: title (0/100 counter), message (0/4000 counter) and “Send Broadcast to ? Subscribers” with the subscriber summary above it.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> compose and send a Telegram broadcast to every verified subscriber. It sends real messages, and the page has no confirmation dialog.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-telegram-subscribers-1440.png" alt="Telegram subscribers page with zero total, active and inactive counters and an empty table." loading="lazy" />
+    <img src="./images/explainer-admin-telegram-subscribers-1440.webp" alt="Telegram subscribers page with zero total, active and inactive counters and an empty table." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/subscribers</code> · <strong>empty</strong> · 0 TOTAL / 0 ACTIVE / 0 INACTIVE and “No Telegram subscribers found” with All/Active/Inactive filters and Refresh.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> filter and refresh the subscriber list. Read-only.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-telegram-deliveries-1440.png" alt="Telegram delivery log page showing an All (0) filter, a refresh button and no delivery events." loading="lazy" />
+    <img src="./images/explainer-admin-telegram-deliveries-1440.webp" alt="Telegram delivery log page showing an All (0) filter, a refresh button and no delivery events." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/deliveries</code> · <strong>empty</strong> · “Telegram Delivery Events” with All (0), Refresh and “No delivery events found”. Reads the audit trail, not the outbound-notification ledger.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> filter and refresh delivery events. Read-only.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-telegram-settings-1440.png" alt="Telegram settings page showing configured token and chat id status, a verify button and environment variable reference." loading="lazy" />
+    <img src="./images/explainer-admin-telegram-settings-1440.webp" alt="Telegram settings page showing configured token and chat id status, a verify button and environment variable reference." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/telegram/settings</code> · <strong>loaded</strong> · Bot Configuration shows the token and chat-id env vars as CONFIGURED (values masked), with “Verify Bot Connection” and the env-variable reference. No secret value is displayed.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> verify the bot with a live <code>getMe</code> and read configuration status. The token and full chat id are never shown.</p>
@@ -887,7 +887,7 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Holdings</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-holdings-1440.png" alt="Portfolio Holdings admin page with a user picker and transaction management controls." loading="lazy" />
+    <img src="./images/explainer-admin-holdings-1440.webp" alt="Portfolio Holdings admin page with a user picker and transaction management controls." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/holdings</code> · <strong>loaded</strong> · “Portfolio Holdings” with its subtitle (“Manage user transactions and portfolio equity.”), the user picker and the transaction table/editor. Local portfolio data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> pick a user, inspect and add/edit/delete their transactions. Writes change real portfolio holdings.</p>
@@ -895,13 +895,13 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Recommendations</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-recommendations-1440.png" alt="Stock Recommendations admin page with the picks list and create and edit form." loading="lazy" />
+    <img src="./images/explainer-admin-recommendations-1440.webp" alt="Stock Recommendations admin page with the picks list and create and edit form." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/recommendations</code> · <strong>loaded</strong> · “Stock Recommendations” with its subtitle and the manual-picks list plus create/edit form (symbol search, optional image). No live NSE value is asserted.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> manage the manual stock-picks feed (create, edit, delete, bulk delete). Edits are public-facing.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-recommendations-daily-1440.png" alt="Daily Recommendations Engine admin page with statistics, run history and manual run and performance buttons." loading="lazy" />
+    <img src="./images/explainer-admin-recommendations-daily-1440.webp" alt="Daily Recommendations Engine admin page with statistics, run history and manual run and performance buttons." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/recommendations/daily</code> · <strong>loaded</strong> · “Daily Recommendations Engine” with the engine statistics, recent run list (expandable to stocks) and the Run Now / Check Performance / Check Swing Performance triggers. Counts are local sandbox data, not production results.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> inspect a run, edit or delete a stock, delete a whole run, and queue a manual run or performance check. Every trigger becomes a worker task.</p>
@@ -909,25 +909,25 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Market data</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-corporate-actions-1440.png" alt="Corporate Actions admin page with bulk selection, CSV upload and export controls." loading="lazy" />
+    <img src="./images/explainer-admin-corporate-actions-1440.webp" alt="Corporate Actions admin page with bulk selection, CSV upload and export controls." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/corporate-actions</code> · <strong>loaded</strong> · “Corporate Actions” with its subtitle, the multi-select table, CSV upload and Export CSV. Rows are local data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> review, upload (CSV) or bulk-delete corporate actions and export them. Bulk delete is destructive and confirmed.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-dividends-1440.png" alt="Dividend Management page with statistics, a filterable dividend list and a manual entry form." loading="lazy" />
+    <img src="./images/explainer-admin-dividends-1440.webp" alt="Dividend Management page with statistics, a filterable dividend list and a manual entry form." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/dividends</code> · <strong>loaded</strong> · “Dividend Management” with stats, the filterable dividend list and the manual-entry form. A long page, hence the tall full-page image; records are local.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> review dividends, add a manual entry and delete records. Writes and deletes touch <code>CorporateAction</code> dividend rows.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-live-prices-1440.png" alt="Live Prices SSE dashboard with connected clients, tracked symbols, poll interval and market status cards." loading="lazy" />
+    <img src="./images/explainer-admin-live-prices-1440.webp" alt="Live Prices SSE dashboard with connected clients, tracked symbols, poll interval and market status cards." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/live-prices</code> · <strong>loaded</strong> · The SSE dashboard: connected clients, tracked/cached symbols, active subscriptions, poll interval, market open/closed state, uptime and the tracked-symbol list. State is this local instance's.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> monitor the price stream and restart price sync. Restart briefly interrupts the stream.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-nse-sync-1440.png" alt="NSE Data Synchronization page with sync status, historical range controls, cache clears and a stock index list." loading="lazy" />
+    <img src="./images/explainer-admin-utils-nse-sync-1440.webp" alt="NSE Data Synchronization page with sync status, historical range controls, cache clears and a stock index list." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/nse-sync</code> · <strong>loaded</strong> (skeleton wait capped at 60 s because a pulsing element stayed visible) · “NSE Data Synchronization” with status, Sync Now, historical date-range and data-type controls, per-type cache clears and the stock-index list. No live NSE value is asserted.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> run live/historical syncs, clear caches and sync index stock lists. Every action is confirm-gated and writes market data; requests are long-running.</p>
@@ -935,7 +935,7 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Google Sheets</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-google-sheets-1440.png" alt="Google Sheets Tracking admin console with per-tab header status, configuration and ledger controls." loading="lazy" />
+    <img src="./images/explainer-admin-google-sheets-1440.webp" alt="Google Sheets Tracking admin console with per-tab header status, configuration and ledger controls." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/google-sheets</code> · <strong>loaded</strong> · “Google Sheets Tracking” with its subtitle and the per-tab header status, env/OAuth/config status and ledger controls. The sheet id is masked; no credentials are shown.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> check per-tab status, save/enable config, sync a tab, queue a custom rescan (worker task, polled) and remove unreadable ledger rows. The ledger delete is the only destructive action.</p>
@@ -943,13 +943,13 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Tax &amp; rebalancer</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-tax-1440.png" alt="Tax Management page with a financial-year selector and capital-gains summary cards." loading="lazy" />
+    <img src="./images/explainer-admin-tax-1440.webp" alt="Tax Management page with a financial-year selector and capital-gains summary cards." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/tax</code> · <strong>loaded</strong> · “Tax Management” with its subtitle (“Aggregate capital gains overview across all users”), the financial-year selector and summary cards. Local portfolio data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> switch financial years and read cross-user STCG/LTCG aggregates. The page is read-only; the API's PATCH only logs and echoes the config per the source comment.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-rebalance-1440.png" alt="Rebalancer Management page with aggregate configuration counts, category usage and a configuration table." loading="lazy" />
+    <img src="./images/explainer-admin-rebalance-1440.webp" alt="Rebalancer Management page with aggregate configuration counts, category usage and a configuration table." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/rebalance</code> · <strong>loaded</strong> · “Rebalancer Management” with its subtitle, aggregate config counts, category usage and the configuration table. Local data; empty-state text appears when there is nothing to list.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> read how many users have rebalancer configs and which categories they use. Read-only.</p>
@@ -957,55 +957,55 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Ops utilities</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-tasks-1440.png" alt="Task Manager with cron, tasks and workers cross-links, category and status filters and a task table." loading="lazy" />
+    <img src="./images/explainer-admin-utils-tasks-1440.webp" alt="Task Manager with cron, tasks and workers cross-links, category and status filters and a task table." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/tasks</code> · <strong>loaded</strong> · “Task Manager” with the cron/tasks/workers cross-links, category and status filters and the task table with expandable detail/events. Task names and counts are local sandbox state.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> inspect or create tasks, trigger a cron job, and cancel, re-run or delete a task. These are real queue operations.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-workers-1440.png" alt="Background Workers page with tasks, workers and logs tabs, engine start-stop controls and a scheduler leadership card." loading="lazy" />
+    <img src="./images/explainer-admin-utils-workers-1440.webp" alt="Background Workers page with tasks, workers and logs tabs, engine start-stop controls and a scheduler leadership card." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/workers</code> · <strong>loaded</strong> · “Background Workers” with the tasks/workers/logs tabs, engine start/stop controls, scheduler-leadership card and the Accelerate probe. Heartbeats and leadership are this local instance's.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> manage tasks, read worker heartbeats and leadership, start or stop the in-process engine, probe the database and read/delete worker logs. Engine state is per instance, not cluster-wide truth.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-cron-1440.png" alt="Cron Config page with daemon status and heartbeat plus a scheduled-job table with run-now controls." loading="lazy" />
+    <img src="./images/explainer-admin-utils-cron-1440.webp" alt="Cron Config page with daemon status and heartbeat plus a scheduled-job table with run-now controls." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/cron</code> · <strong>loaded</strong> (skeleton wait capped at 60 s because a pulsing element stayed visible) · “Cron Config” with the daemon status/heartbeat block and the job table (create/edit/toggle/delete/Run now). Job names and next-run times are local data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> create, edit, pause, delete or immediately fire a cron job. Schedules drive real recurring work; in dev the daemon status can read “not running” even while it is alive.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-monitoring-1440.png" alt="API Monitoring page with timeframe buttons and tabs for overview, NSE, HTTP, server, DB and worker logs, anomalies and rate limits." loading="lazy" />
+    <img src="./images/explainer-admin-utils-monitoring-1440.webp" alt="API Monitoring page with timeframe buttons and tabs for overview, NSE, HTTP, server, DB and worker logs, anomalies and rate limits." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/monitoring</code> · <strong>loaded</strong> · “API Monitoring” with timeframe buttons and the tab strip (overview, NSE logs/calls, HTTP logs, server logs, DB logs, worker logs, anomalies, rate limits). Entries are local.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> review logs and anomalies, resolve anomalies, block/unblock identifiers, delete log files and download worker logs. Rate-limit changes affect requests.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-announcements-1440.png" alt="Admin Announcements page for creating banner notifications for users and admins." loading="lazy" />
+    <img src="./images/explainer-admin-utils-announcements-1440.webp" alt="Admin Announcements page for creating banner notifications for users and admins." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/announcements</code> · <strong>loaded</strong> · “Admin Announcements” with its subtitle (“Create and manage banner notifications for users and admins.”) and the announcement editor/list. Local content.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> create or edit announcements, toggle them active and delete them. Creating or updating also fans out in-app notifications to admins.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-notifications-1440.png" alt="Outbound Notifications ledger with filters, a results table and a detail panel." loading="lazy" />
+    <img src="./images/explainer-admin-utils-notifications-1440.webp" alt="Outbound Notifications ledger with filters, a results table and a detail panel." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/notifications</code> · <strong>loaded</strong> · “Outbound Notifications” (“Unified per-recipient send history for Telegram, in-app, …”) with the channel/status/type/source/chat-id/search/date filters, results table and detail panel. Rows are local sandbox data; recipient identifiers and message bodies are not reproduced in this document.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> find a delivery, inspect it, then retry or cancel it. Retry re-sends through Telegram and cancel stops a queued send; both are audited.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-db-health-1440.png" alt="Database Health page with Prisma and SQLite status, ops monitoring and manual maintenance actions." loading="lazy" />
+    <img src="./images/explainer-admin-utils-db-health-1440.webp" alt="Database Health page with Prisma and SQLite status, ops monitoring and manual maintenance actions." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/db-health</code> · <strong>loaded</strong> · “Database Health” with Prisma + SQLite backup status, ops monitoring, price-cache/error-log cards and the manual actions (sync, push, flush, backup/restore, probe, time correction, ops counter, deploy prep). Values are this local instance's readings.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> read the DB/mirror/degraded state and run maintenance. Restore overwrites the SQLite layer and push/flush write to Prisma, so this is the most destructive utility page; deploy prep queues a worker task and returns a task id.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-ingest-csv-1440.png" alt="Ingest CSV page with a table selector, file upload and ingest history." loading="lazy" />
+    <img src="./images/explainer-admin-utils-ingest-csv-1440.webp" alt="Ingest CSV page with a table selector, file upload and ingest history." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/ingest-csv</code> · <strong>loaded</strong> · “Ingest CSV” with its subtitle (“Upload CSV files for Block Deals, Bulk Deals, and Short Selling data.”), the upload control, table selector and ingest history. Local history data.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> upload a CSV for Block Deals, Bulk Deals or Short Selling and review the ingest history. Uploads write rows.</p>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-ingest-zip-1440.png" alt="Ingest NSE ZIP page with an archive upload control and processing feedback area." loading="lazy" />
+    <img src="./images/explainer-admin-utils-ingest-zip-1440.webp" alt="Ingest NSE ZIP page with an archive upload control and processing feedback area." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/utils/ingest-zip</code> · <strong>loaded</strong> · “Ingest NSE ZIP” with its subtitle (“Upload daily index/market charts ZIP file provided by NSE…”) and the upload/feedback area. No archive was uploaded during the capture.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> upload an NSE daily archive ZIP for processing. The file is written to the upload area and then handed to the ingest route, which writes ingested data.</p>
@@ -1013,7 +1013,7 @@ in-process engine (instrumentation.ts)  ── leader-gated (fail-closed) ──
   <h3>Audit</h3>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-audit-1440.png" alt="Audit Management page with action and date filters, colour-coded action badges and a paginated log table." loading="lazy" />
+    <img src="./images/explainer-admin-audit-1440.webp" alt="Audit Management page with action and date filters, colour-coded action badges and a paginated log table." loading="lazy" />
     <figcaption><span class="pill rt">local capture</span> <code>/admin/audit</code> · <strong>loaded</strong> · “Audit Management” with action/date filters, the paginated log table (50/page), colour-coded action badges and Clear Old Logs. Entries are local.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> browse and filter audit entries and delete old logs (the server requires an <code>olderThan</code> date). Deletion is irreversible.</p>

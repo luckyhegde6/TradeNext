@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/v3.40.0-agentic-context-orchestration.html
+  Shared style: _style.css. Reconstructed from the spec text; no UI capture exists.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic Context, Orchestration &amp; Harness (v3.40.0) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / v3.40.0-agentic-context-orchestration</p>
+
+<header>
+  <h1>Agentic Context, Orchestration &amp; Harness</h1>
+  <p class="sub">Stop the compaction loop, add a real orchestrator with health monitoring, improve handoffs, and gate regressions in CI.</p>
+  <div class="meta">
+    <span><span class="badge warn">drafted</span></span>
+    <span>spec <code>.agents/specs/v3.40.0-agentic-context-orchestration.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Two failure modes make long sessions unproductive: after compaction, a few tool calls refill context and
+    trigger compaction again (the refill is the transcript, not the 72.2 KB of injected instructions), and there
+    is no orchestrator over the 13 specialist subagents. The epic defines seven workstreams: keep large tool
+    outputs out of the transcript, add cheap durable memory, enlarge compaction headroom, add an orchestration
+    policy with health checks, structure handoffs, and tighten the harness gates. It changes no app routes, DB
+    schema or UI.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §10 Expected Behavior (W1–W7).</p>
+  <div class="flow">
+    <span class="node">compaction loop + no orchestrator</span><span class="arrow">→</span>
+    <span class="node">W1 tool-output protocol</span><span class="arrow">→</span>
+    <span class="node">W2 durable memory</span><span class="arrow">→</span>
+    <span class="node">W3 compaction headroom</span><span class="arrow">→</span>
+    <span class="node">W4/W5 orchestration + health</span><span class="arrow">→</span>
+    <span class="node">W6 handoff</span><span class="arrow">→</span>
+    <span class="node">W7 harness gates</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>.agents/rules/tool-output-protocol.md</code> (new) + <code>scripts/dev-checks/chunk-output.mjs</code> (new) — redirect-then-slice</li>
+    <li><code>.agents/rules/durable-memory.md</code> (new) + <code>.agents/rules/session-memory-rules.md</code> — <code>.remember</code> + memory MCP</li>
+    <li><code>.opencode/opencode.json</code> — <code>compaction.reserved</code> 10000 → 30000; register orchestrator + <code>/orchestrate</code></li>
+    <li><code>.agents/agents/orchestrator.md</code> + <code>.agents/agents/orchestrator-health.md</code> (new)</li>
+    <li><code>.agents/handoffs/SCHEMA.md</code> + <code>.agents/handoffs/flow/agent-to-agent.md</code> — subagent status, tiers</li>
+    <li><code>scripts/dev-checks/check-tsc-baseline.mjs</code> + <code>check-context-budget.mjs</code> (new)</li>
+    <li><code>.githooks/pre-commit</code> + <code>.github/workflows/quality-gate.yml</code> — doc-size and tsc-baseline gates</li>
+    <li>CLI: <code>node scripts/dev-checks/chunk-output.mjs &lt;input-file&gt; [--lines 400] [--out .context/out]</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Unit tests for chunk-output / context-budget / tsc-baseline scripts</td><td>Specified in §12; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> ≤ 46 baseline · <code>npm run lint</code></td><td>Definition of Done; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test</code> · <code>npm run quickbuild</code></td><td>Definition of Done; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test:e2e</code> unchanged</td><td>Definition of Done; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Subagent-unavailable path (Tier B)</td><td>Definition of Done requires it proven; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>DRAFTED, awaiting human approval (Gate 1) and the plan gate. The spec records that subagent execution
+    currently fails with “OpenCode's free tier can only be used from within OpenCode”, so the chunked-sequential
+    Tier B path must be proven, not assumed. No files under <code>app/</code>, <code>lib/</code> or
+    <code>prisma/</code> are touched and no npm dependencies are added. The <code>compaction.reserved</code> change
+    is non-blocking: if rejected, W3 is reported and the epic continues. <code>.context/</code> and
+    <code>.remember/</code> stay gitignored and must never hold secrets.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/v3.40.0-agentic-context-orchestration.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

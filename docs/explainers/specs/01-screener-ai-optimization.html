@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/01-screener-ai-optimization.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screener Pipeline &amp; AI Quota Optimization — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 01-screener-ai-optimization</p>
+
+<header>
+  <h1>Screener Pipeline &amp; AI Quota Optimization</h1>
+  <p class="sub">Spend fewer OpenRouter requests per day, stop AI batches on the first 429, throttle Chartink fetches and batch screener DB reads.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft · DoD unchecked</span></span>
+    <span>spec <code>.agents/specs/01-screener-ai-optimization.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Four internal optimizations with no new routes, models or packages: skip the AI connection test when a recent test passed, exit AI batches immediately on HTTP 429, fetch Chartink scans in throttled chunks that abort on 419, and replace serial per-template DB reads with one batched query.</div>
+  <p>The stated cause: the OpenRouter free tier is exhausted before swing analysis starts, largely because the connection-test cron consumes requests on its own, while the screener performs hundreds of serial DB round-trips and unbounded Chartink fetches.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's four optimization groups (§4A–F); the strip reads left to right.</p>
+  <div class="flow">
+    <span class="node">connection-test cron</span><span class="arrow">→</span>
+    <span class="node">skip if recent (2h)</span><span class="arrow">→</span>
+    <span class="node">AI batch</span><span class="arrow">→</span>
+    <span class="node">429: stop all batches</span><span class="arrow">→</span>
+    <span class="node">Chartink chunks (5, 500ms)</span><span class="arrow">→</span>
+    <span class="node">419: TV fallback</span><span class="arrow">→</span>
+    <span class="node">DB: 1 batched read</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/ai/connectionTestService.ts</code> — <code>shouldSkipConnectionTest()</code></li>
+    <li><code>lib/services/ai/recommendation-agent.ts</code> + <code>lib/services/ai/swing-agent.ts</code> — early 429 exit in <code>analyzeBatch()</code></li>
+    <li><code>lib/services/chartinkUnifiedScreenerService.ts</code> — throttled fetch plus batched DB reads</li>
+    <li><code>lib/services/chartinkScreenerService.ts</code> — <code>getChartinkScreenerResultsForRun()</code></li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> — calls the skip check before spawning the connection test</li>
+    <li><code>lib/__tests__/connectionTestSkip.test.ts</code>, <code>chartinkThrottle.test.ts</code>, <code>chartinkBatchDb.test.ts</code>, <code>ai429Exit.test.ts</code> — planned tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit tests (§12)</td><td>Listed as planned checkboxes; no results recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Definition of Done (§15)</td><td>All items unchecked in the spec text</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Request-count target (§13)</td><td>~80–97 → ~25–35 per day is an expected target, not a measured result</td><td><span class="badge warn">unverified</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No routes, UI or schema change: every item is internal to services. The spec's savings figures are expected reductions, not measurements, and the DoD is unchecked. 429 detection is required to check the HTTP status explicitly, not an error message.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/01-screener-ai-optimization.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

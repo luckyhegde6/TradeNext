@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 45: OpenRouter Integration Hardening — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 45-openrouter-integration-hardening</p>
+
+<header>
+  <h1>OpenRouter Integration Hardening</h1>
+  <p class="sub">Refresh the model catalog, make screener tool calling truthful, capture real generation usage, and gate safe OpenRouter features behind explicit flags.</p>
+  <div class="meta">
+    <span><span class="badge ok">approved</span></span>
+    <span>spec <code>.agents/specs/45-openrouter-integration-hardening.md</code></span>
+    <span>2026-11-30</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    A live audit against OpenRouter docs and <code>/api/v1</code> found dead default/fallback model IDs, a screener
+    agent advertising a tool it does not have and calling a nonexistent route, estimated token counts with no
+    generation trace, and no use of available server tools or prompt-caching/reasoning features. The hardening
+    refreshes the catalog, fixes the prompt/tool contract, adds <code>session_id</code> plus real usage capture
+    (generation id, input/output/cached tokens, cost, server-tool use), and makes reasoning, server tools,
+    JSON mode and response healing opt-in via env flags. Defaults stay off.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s goals and design section.</p>
+  <div class="flow">
+    <span class="node">live audit vs docs + /api/v1</span><span class="arrow">→</span>
+    <span class="node">catalog + fallback chain refreshed</span><span class="arrow">→</span>
+    <span class="node">screener prompt/tool route fixed</span><span class="arrow">→</span>
+    <span class="node">session_id sent per caller</span><span class="arrow">→</span>
+    <span class="node">real usage captured and merged into monitoring</span><span class="arrow">→</span>
+    <span class="node">opt-in reasoning / server tools / JSON mode / healing</span><span class="arrow">→</span>
+    <span class="node">admin monitoring timeframe matches calls</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/ai/config.ts</code> — default model <code>openrouter/free</code>, builtin catalog, optional <code>sessionId</code>, <code>reasoning</code>, <code>serverTools</code>, <code>jsonMode</code>, <code>responseHealing</code></li>
+    <li><code>lib/services/ai/modelChain.ts</code> — fallback list (<code>openrouter/free</code>, <code>openrouter/auto</code>, gemma-31b; dedup keeps primary first)</li>
+    <li><code>lib/services/ai/llm-provider.ts</code> — request body fields only when flags are set; structured <code>generationId</code> + <code>usage</code> logging</li>
+    <li><code>lib/services/ai/usageCapture.ts</code> (usage store) + <code>lib/services/ai/ai-monitoring.ts</code> (<code>AiCallEntry</code>, <code>trackAiCall</code> merge)</li>
+    <li><code>lib/services/ai/prompts.ts</code> + <code>lib/services/ai/screener-agent.ts</code> — remove phantom <code>search_stocks</code>; quote tool → <code>/api/nse/stock/&lt;symbol&gt;/quote</code></li>
+    <li><code>app/admin/utils/ai-monitoring/page.tsx</code> — pass selected <code>timeframe</code> to the calls fetch</li>
+    <li>Callers: intelligence (<code>intel:&lt;symbol&gt;</code>), recommendation batches (<code>rec:&lt;batchId&gt;</code>), swing batches, screener agent</li>
+    <li>Tests in <code>lib/__tests__/</code> — catalog sync guard, usage capture/merge, request body flags, screener tool prompt/route</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code>, <code>npm run test</code>, <code>npm run lint</code>, <code>npm run quickbuild</code></td><td>Listed as success criteria; no result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Targeted tests (catalog sync, usage capture/merge, request flags, screener tool)</td><td>No output recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live smoke (default model responds; generation id + usage in logs; no secret printed)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>Most changes are provider/config/service internals plus one monitoring fetch fix; the flow above is reconstructed from the spec text and no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The live account has no credits and a ZDR guardrail, and only two free tool-capable models existed at
+    audit time. Server tools are beta, so every new request field is flag-gated and off by default (except
+    <code>session_id</code> and safe JSON-mode/healing pairing). Fusion, advisor, subagent, shell, bash, image
+    generation and apply-patch are deliberately excluded. No Responses API migration, no package installs, no
+    schema migration, no credential rotation.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/45-openrouter-integration-hardening.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

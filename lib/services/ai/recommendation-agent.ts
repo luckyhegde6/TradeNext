@@ -405,7 +405,7 @@ async function analyzeBatch(
           });
           return {
             ...stock,
-            aiRecommendation: calculateFallbackRecommendation(stock),
+            aiRecommendation: calculateFallbackRecommendation(stock, "daily"),
             tokensUsed: estimateTokens(prompt) + estimateTokens(raw),
             executionMs: attemptMs,
             success: true,
@@ -575,6 +575,7 @@ function normalizeRecommendation(raw: Record<string, unknown>, stock: StockAnaly
     price: stock.price,
     targetPrice: toNumber(raw.targetPrice),
     stopLoss: toNumber(raw.stopLoss),
+    scope: "daily",
   });
   const targetPrice = evaluation.targetPrice;
   const stopLoss = evaluation.stopLoss;
@@ -694,7 +695,7 @@ function failedResult(stock: StockAnalysisInput, error: string): StockAnalysisRe
     // Prediction/fallback targets are real, actionable levels — mark success so
     // the daily pipeline persists them (targets survive, performance-checkable).
     // The error is retained for logging but the stock is not discarded.
-    aiRecommendation: calculateFallbackRecommendation(stock),
+    aiRecommendation: calculateFallbackRecommendation(stock, "daily"),
     tokensUsed: 0,
     executionMs: 0,
     success: true,

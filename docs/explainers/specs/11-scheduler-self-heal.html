@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/11-scheduler-self-heal.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduler Leadership Self-Heal — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 11</p>
+
+<header>
+  <h1>Spec 11 — Scheduler Leadership Self-Heal</h1>
+  <p class="sub">Replaces one-shot leader election with a watchdog that keeps probing, re-claims a stale lock and restarts worker/cron engines on transition, so a dead leader recovers without a new boot.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/11-scheduler-self-heal.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Fixes a code-verified defect: leadership was acquired once per boot, and a leader that lost its lock stopped its engines with no way to re-acquire. Production's scheduler had been dead since ~2026-09-08 with stale leader rows and no recovery.
+    Adds <code>watchLeaderRole()</code> to <code>lib/services/leader.ts</code>: a standby probes slowly (5 min) while a leader row is healthy, fast (60 s) while it is stale or absent, claims atomically, and on <code>onLost</code> stops the engine and returns to standby.
+    Worst-case dead window drops from indefinite to roughly 11 minutes (10 min staleness + 60 s fast probe), with adaptive probing keeping the monthly DB-op budget in check.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4A–§4B of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">instance boots</span><span class="arrow">→</span>
+    <span class="node">standby probe</span><span class="arrow">→</span>
+    <span class="node">leader row fresh? slow 5m : fast 60s</span><span class="arrow">→</span>
+    <span class="node">stale/absent: atomic claim</span><span class="arrow">→</span>
+    <span class="node">onAcquired: start worker + cron</span><span class="arrow">→</span>
+    <span class="node">heartbeat renew</span><span class="arrow">→</span>
+    <span class="node">renewal false: onLost, stop engines</span><span class="arrow">→</span>
+    <span class="node">standby, re-claim</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/leader.ts</code> — <code>watchLeaderRole</code>, status registry, fast/slow probe constants, staleness tuned 15 min → 10 min</li>
+    <li><code>instrumentation.ts</code> — the three one-shot leader blocks become <code>watchLeaderRole</code> calls (worker, cron daemon, sqlite sync)</li>
+    <li><code>app/api/admin/db-health/route.ts</code> — GET adds <code>leaderWatch</code> + <code>leaderTuning</code> (zero Prisma)</li>
+    <li><code>app/admin/utils/db-health/page.tsx</code> — real heartbeat age, stale/fresh badge, watchdog phase line</li>
+    <li><code>lib/__tests__/leaderWatch.test.ts</code> (created) plus instrumentation, dbHealthRoute and cron-daemon test updates</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">Nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>Targeted suites (leaderWatch, instrumentation, dbHealthRoute, cron-daemon, worker-engine, daemon-sqlite-first)</td><td>targets only, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Full Jest suite</td><td>target ≥ baseline 1127 pass / 4 skip / 2 fail (1 documented flake)</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>target 46 = exact baseline, 0 new</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>This document is a draft for human approval and records no implementation status. The DB-op analysis assumes three instances (two standby probes) and stays inside the user's 200K ops/month budget; production verification and the durable Netlify instance/TZ fix are explicitly out of scope. The 10-minute staleness value is a human-approved amendment.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/11-scheduler-self-heal.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

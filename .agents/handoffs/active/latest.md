@@ -11,6 +11,14 @@ branch: "main"
 
 ## Subagent Status
 
+### Specs 54 + 55 + visual-explainer system (2026-12-13; v3.64.15 draft; `feature/admin-tuning-analytics`)
+- **Spec 54:** scope-keyed tuning KV with per-scope versions + scoped rollback; in-memory runtime snapshot (60s TTL, fail-safe) consumed by `fallbackAnalysis`/`recommendationLevelEvaluator` with explicit scope; analytics + drilldown admin routes; tuning UI with Daily/Swing cards, line chart, drilldown, value presets, version history, Swing predictions/frequent stops/signals table.
+- **Spec 55:** NSE mover routes (`volume-gainers`, `price-band-hitters`, `52-week-high`) + normalizers/tests/OpenAPI; `/markets/analytics` market overview (quote header, mover band, NSE chart deep links, RSS news, fake fallbacks removed); market scan (`MarketScanSlot`/`MarketScanItem`, prediction service, `market_scan` cron `0 4,7,10 * * 1-5` UTC, worker task + runtime budget, admin cards/drilldown/selection/confirmed posting to `StockRecommendation` + market watch + Today's Picks + Telegram); dashboard market watch widget + public `/api/market-watch`; admin stock-recommendations Zod.
+- **Visual explainer system:** `.agents/skills/visual-explainer` + `.agents/agents/visual-explainer.md` wired in `opencode.json`; 63 spec explainers + index under `docs/explainers/specs/`; all explainer images WebP; template + README.
+- **Verification (observed 2026-12-13):** `npx tsc --noEmit` clean; full Jest **180/180 suites, 2403 passed, 4 skipped, 0 failed**; lint **0 errors** (warnings only); quickbuild **211 static pages**; local migration `20261212T2246_add_market_scan` applied to **LOCAL Docker only** (`migration status` Up to date).
+- **Open findings (recorded, not fixed):** Telegram deliveries page reads `AuditLog` instead of `OutboundNotification` and breadcrumb always says Overview; dead `/auth` breadcrumb 404; production `/api/admin/recommendations` ~7.3s and stale since 2026-12-10.
+- **Incident (Lesson 196):** a migration subagent's first `prisma db migrate` resolved `.env` and applied the additive scan migration to the remote db.prisma.io database; no data altered, no rollback attempted. Production cutover still needs explicit approval. No auto git.
+
 ### Scheduler timezone rescheduling (2026-12-11; v3.64.11; `fix/serverless-db-pool-cap`)
 - Tier used: **Tier A**.
 - Streams dispatched: read-only `explore` probe `ses_d9a031d6affd9Jo94XWju8gkDR`, **240s**; `tdd` `ses_d99e47b94ffdx3WoE7hppS8UIo`, **240s**; `doc-writer` `ses_d99d560b4ffdwTbs2hFBDiLGT1`, **240s**. No nested subagents; no provider-blocked/timeout/stalled/error outcomes; no retries. Probe **completed**; `tdd` **completed**; `doc-writer` **completed**.

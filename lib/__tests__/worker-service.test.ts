@@ -79,6 +79,9 @@ jest.mock("@/lib/services/googleSheets/exporter", () => ({
 jest.mock("@/lib/services/swingPerformanceService", () => ({
   checkSwingPerformance: jest.fn(async () => ({ checked: 5, targetAchieved: 2, stopLossHit: 1, expired: 0, updated: 3 })),
 }));
+jest.mock("@/lib/services/market-scan/service", () => ({
+  runMarketScan: jest.fn(),
+}));
 
 jest.mock("@/lib/services/recommendationCronService", () => ({
   __esModule: true,
@@ -232,6 +235,51 @@ describe("recommendation performance task event timeline", () => {
       "task_progress",
       "Swing performance companion failed (non-fatal)",
       { errorType: "Error" },
+    );
+  });
+});
+
+describe("market scan task dispatch (Spec 55 T7)", () => {
+  const scan = () => jest.requireMock("@/lib/services/market-scan/service").runMarketScan as jest.Mock;
+
+  test("dispatches market_scan to runMarketScan and returns its slot result", async () => {
+    const slotResult = {
+      skipped: false,
+      slotId: "slot-1",
+      tradingDate: "2026-12-14",
+      slot: "09:30",
+      status: "ok",
+      totalCount: 60,
+      readyCount: 50,
+      reducedCount: 8,
+      unavailableCount: 2,
+      durationMs: 1000,
+      reused: false,
+    };
+    scan().mockResolvedValue(slotResult);
+
+    const result = await executeTask("task-scan-1", "market_scan");
+
+    expect(scan()).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ success: true, result: slotResult });
+    expect(logTaskEvent).toHaveBeenCalledWith(
+      "task-scan-1",
+      "task_completed",
+      "Task market_scan completed successfully",
+      { result: slotResult },
+    );
+  });
+
+  test("a failing scan marks the task failed without crashing the worker", async () => {
+    scan().mockRejectedValue(new Error("NSE unavailable"));
+
+    const result = await executeTask("task-scan-2", "market_scan");
+
+    expect(result).toEqual({ success: false, error: "NSE unavailable" });
+    expect(logTaskEvent).toHaveBeenCalledWith(
+      "task-scan-2",
+      "task_failed",
+      "Task market_scan failed: NSE unavailable",
     );
   });
 });

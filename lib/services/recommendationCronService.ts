@@ -8,7 +8,7 @@ import { getCronFrom } from "@/lib/services/timeCorrection";
  * Self-healing cron jobs for the Daily Recommendations engine (v3.5.0)
  * plus the Daily Market Sync (v3.5.8) and the AI Connection Test (v3.7.1).
  *
- * Ensures the five SYSTEM-managed jobs exist and are active:
+ * Ensures the six SYSTEM-managed jobs exist and are active:
  *   - Daily Recommendations          `30 4 * * 1-5`    = 10:00 AM IST (Mon-Fri)
  *   - Recommendation Performance     `30 10 * * 1-5`   = 04:00 PM IST (Mon-Fri)
  *   - Daily Market Sync              `1 1 * * 1-5`     = 06:31 AM IST (Mon-Fri)
@@ -19,8 +19,11 @@ import { getCronFrom } from "@/lib/services/timeCorrection";
  *   - Historical Price Sync          `45 10 * * 1-5`   = 04:15 PM IST (Mon-Fri)
  *     (Spec 35) — daily EOD NSE backfill into daily_prices so Swing momentum
  *     indicators (momentum20 / volatility20 / distanceFrom20dHigh) have bars.
+ *   - Market Scan                    `0 4,7,10 * * 1-5` = 09:30/12:30/15:30 IST
+ *     (Spec 55) — snapshots the NSE movers and computes prediction targets;
+ *     runMarketScan itself skips non-market days and pre-open ticks.
  *
- * The five jobs are executed by the in-process cron daemon (v3.11.0):
+ * The six jobs are executed by the in-process cron daemon (v3.11.0):
  * lib/services/worker/cron-daemon.ts registers each active CronJob row on
  * the node-cron scheduler (timezone UTC — see `SYSTEM_CRON_TIMEZONE`) and
  * spawns a WorkerTask via spawnDueCronJob → spawnCronTask. The daemon replaced
@@ -43,6 +46,7 @@ export const RECOMMENDATION_PERFORMANCE_CRON_NAME = "Recommendation Performance 
 export const MARKET_SYNC_CRON_NAME = "Daily Market Sync (System)";
 export const AI_CONNECTION_TEST_CRON_NAME = "AI Connection Test (System)";
 export const HISTORICAL_PRICE_SYNC_CRON_NAME = "Historical Price Sync (System)";
+export const MARKET_SCAN_CRON_NAME = "Market Scan (System)";
 export const RECOMMENDATION_CRON_EXPR = "30 4 * * 1-5"; // 10:00 AM IST Mon-Fri
 export const RECOMMENDATION_PERFORMANCE_CRON_EXPR = "30 10 * * 1-5"; // 04:00 PM IST Mon-Fri
 export const MARKET_SYNC_CRON_EXPR = "1 1 * * 1-5"; // 06:31 AM IST Mon-Fri (UTC 01:01)
@@ -50,6 +54,8 @@ export const AI_CONNECTION_TEST_CRON_EXPR = "*/30 3-10 * * 1-5"; // 08:30–15:3
 // Spec 35: NSE publishes EOD bars after market close — 16:15 IST is safely
 // after the close AND after the 16:00 IST recommendation-performance run.
 export const HISTORICAL_PRICE_SYNC_CRON_EXPR = "45 10 * * 1-5"; // 4:15 PM IST Mon-Fri (UTC 10:45)
+// Spec 55: 09:30 / 12:30 / 15:30 IST scan slots (UTC 04:00 / 07:00 / 10:00).
+export const MARKET_SCAN_CRON_EXPR = "0 4,7,10 * * 1-5";
 
 /**
  * Timezone every SYSTEM cron row is persisted with. MUST equal the daemon's
@@ -62,7 +68,7 @@ export const SYSTEM_CRON_TIMEZONE = "UTC";
 /**
  * Maps every SYSTEM cron task type to its CronJob name so worker outcome
  * recording (recordSystemRunOutcome) can update successCount / failureCount
- * for all five system jobs, not just the recommendation pair.
+ * for all six system jobs, not just the recommendation pair.
  */
 export const SYSTEM_JOB_NAME_BY_TASK_TYPE: Record<string, string> = {
   recommendations: RECOMMENDATION_CRON_NAME,
@@ -70,6 +76,7 @@ export const SYSTEM_JOB_NAME_BY_TASK_TYPE: Record<string, string> = {
   market_data: MARKET_SYNC_CRON_NAME,
   ai_connection_test: AI_CONNECTION_TEST_CRON_NAME,
   historical_price_sync: HISTORICAL_PRICE_SYNC_CRON_NAME,
+  market_scan: MARKET_SCAN_CRON_NAME,
 };
 
 export interface EnsureRecommendationCronsResult {
@@ -215,6 +222,16 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
       cronExpression: HISTORICAL_PRICE_SYNC_CRON_EXPR,
       config: { dryRun: false },
     },
+    {
+      // Spec 55: three scan slots per market day. runMarketScan owns the
+      // market-day/market-open guard and per-slot idempotency, so the job
+      // needs no extra config; a missed slot is only caught up by the
+      // existing 15-minute catch-up rule.
+      name: MARKET_SCAN_CRON_NAME,
+      description: "System-managed NSE market scan + prediction targets (09:30/12:30/15:30 IST, Mon-Fri)",
+      taskType: "market_scan",
+      cronExpression: MARKET_SCAN_CRON_EXPR,
+    },
   ];
 
   const jobs: EnsureRecommendationCronsResult["jobs"] = [];
@@ -313,7 +330,7 @@ export async function ensureRecommendationCrons(): Promise<EnsureRecommendationC
   // Netlify instances racing the findFirst-then-create above can leave
   // duplicate rows for the same system job. Migration-free fix: keep the
   // EARLIEST row per system name and delete the rest. Scoped strictly to the
-  // five system names — user-created crons are never touched.
+  // six system names — user-created crons are never touched.
   const systemNames = definitions.map((d) => d.name);
   const systemCrons = await db8.orm.public.CronJob
     .where((r) => r.name.in(systemNames))

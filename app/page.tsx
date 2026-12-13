@@ -4,6 +4,7 @@ import MarqueeBanner from "@/app/components/MarqueeBanner";
 import CorporateAnnouncementsWidget from "@/app/components/CorporateAnnouncementsWidget";
 import EventsFeedWidget from "@/app/components/EventsFeedWidget";
 import IndexCorporateActions from "@/app/components/IndexCorporateActions";
+import MarketWatchWidget from "@/app/components/MarketWatchWidget";
 import StockSearchBar from "@/app/components/StockSearchBar";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -93,6 +94,8 @@ export default async function Home() {
           {/* Right: Corporate Actions + Quick Links */}
           <div className="space-y-4">
             <IndexCorporateActions symbol="NIFTY 50" />
+
+            <MarketWatchWidget />
 
             {/* Quick Access Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3">

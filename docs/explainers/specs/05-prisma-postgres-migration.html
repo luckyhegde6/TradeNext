@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/05-prisma-postgres-migration.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prisma Postgres Migration — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 05-prisma-postgres-migration</p>
+
+<header>
+  <h1>Prisma Postgres Migration (Standalone Accelerate Retirement)</h1>
+  <p class="sub">Move production to Prisma Postgres before standalone Accelerate retires, and finally activate Accelerate caching with per-query cache strategies.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft · DoD unchecked</span></span>
+    <span>spec <code>.agents/specs/05-prisma-postgres-migration.md</code></span>
+    <span>created 2026-09-04 · deadline Dec 1, 2026</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Infrastructure-only migration: provision Prisma Postgres, move production data, keep the same <code>prisma+postgres://</code> connection format, wire <code>withAccelerate()</code> under the existing operations extension, and add <code>cacheStrategy</code> to five high-frequency read models.</div>
+  <p>The spec notes that the Accelerate extension was installed but never imported, so every query was a real proxy round-trip with no caching. The migration is also the chance to reduce DB ops against the daily plan limit, without touching the circuit breaker, write budget, op counting or timeout logic.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the migration and extension-order design (§4A–D).</p>
+  <div class="flow">
+    <span class="node">provision Prisma Postgres</span><span class="arrow">→</span>
+    <span class="node">pg_dump / pg_restore</span><span class="arrow">→</span>
+    <span class="node">migrate deploy via DIRECT_URL</span><span class="arrow">→</span>
+    <span class="node">withAccelerate() first</span><span class="arrow">→</span>
+    <span class="node">$allOperations wraps it</span><span class="arrow">→</span>
+    <span class="node">per-query cacheStrategy</span><span class="arrow">→</span>
+    <span class="node">verify health / OTel / breaker</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/prisma.ts</code> — client construction and extension order (<code>withAccelerate()</code> before <code>$allOperations</code>)</li>
+    <li><code>app/api/corporate-actions/combined/route.ts</code>, <code>app/api/screener/chartink/route.ts</code>, <code>app/api/recommendations/history/route.ts</code>, <code>lib/services/stock-service.ts</code>, <code>lib/services/market-cache.ts</code> — the five cacheStrategy call sites</li>
+    <li><code>.env.example</code> — documents <code>PRISMA_ACCELERATE_CACHE_TTL</code></li>
+    <li><code>lib/otel.ts</code>, <code>lib/db-utils.ts</code>, <code>lib/sqlite.ts</code> — explicitly unchanged</li>
+    <li><code>prisma/schema.prisma</code> + <code>prisma.config.ts</code> — unchanged (no new models, no DDL)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Planned unit/integration tests (§12)</td><td>Client construction, cacheStrategy, extension firing, ops counter on cache hits, existing breaker tests; no results recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Definition of Done (§15)</td><td>All items unchecked, including provisioning and the production data move</td><td><span class="badge warn">no evidence</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No schema, API or UI changes; no migration is required. DDL needs <code>DIRECT_URL</code> because the Accelerate proxy cannot run migrations, and the spec warns that a missing direct URL makes migrate fall back to the proxy and fail. The ops counter still counts cache hits by design. This is a historical planning document; later Prisma runtime changes recorded in AGENTS.md may supersede parts of it.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/05-prisma-postgres-migration.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

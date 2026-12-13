@@ -39,6 +39,71 @@ export type AdvanceDeclineDTO = {
   pChange: number;
 };
 
+// NSE mover endpoints (/api/live-analysis-*). Volume/turnover keep NSE's
+// formatted strings ("221.74 L", "1,753.99 Cr"); numerics stay numbers.
+export type VolumeGainerDTO = {
+  symbol: string;
+  companyName: string;
+  volume: string;
+  week1AvgVolume: number;
+  week1volChange: number;
+  week2AvgVolume: number;
+  week2volChange: number;
+  ltp: number;
+  pChange: number;
+  turnover: string;
+};
+
+export type PriceBandHitterDTO = {
+  symbol: string;
+  series: string;
+  nearWKH: number;
+  nearWKL: number;
+  ltp: number;
+  change: number;
+  pChange: number;
+  priceBand: unknown;
+  highPrice: number;
+  lowPrice: number;
+  yearHigh: number;
+  yearLow: number;
+  totalTradedVol: string;
+  turnover: string;
+  totalTradedVolcsv: number;
+  turnovercsv: number;
+};
+
+export type Week52HighStockDTO = {
+  symbol: string;
+  companyName: string;
+  series: string;
+  ltp: number;
+  change: number;
+  pChange: number;
+  nearWKH: number;
+  nearWKL: number;
+  new52WHL: number;
+  prev52WHL: number;
+  prevClose: number | null;
+  prevHLDate: string | null;
+};
+
+export type PriceBandHittersResponse = {
+  upper: PriceBandHitterDTO[];
+  lower: PriceBandHitterDTO[];
+  both: PriceBandHitterDTO[];
+  // Repo convention: flat endpoint payloads also expose a merged `data` array.
+  data?: PriceBandHitterDTO[];
+  count: { TOTAL?: number; UPPER?: number; LOWER?: number; BOTH?: number };
+};
+
+export type Week52HighResponse = {
+  high: number;
+  low: number;
+  data: Week52HighStockDTO[];
+  timestamp?: string;
+};
+
 export interface FinancialStatusDTO {
   from_date: string;
   to_date: string;

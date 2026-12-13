@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 48: Plug-and-play AI provider — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 48</p>
+
+<header>
+  <h1>Plug-and-play AI provider (<code>AI_BASE_URL</code> + <code>AI_API_KEY</code>)</h1>
+  <p class="sub">Choose the AI backend with environment variables only; the default stays OpenRouter so existing deployments behave identically.</p>
+  <div class="meta">
+    <span><span class="badge ok">approved</span></span>
+    <span>spec <code>.agents/specs/48-ai-provider-plug-and-play.md</code> · <a href="../../../.agents/specs/48-ai-provider-plug-and-play-capability.md">capability plan</a></span>
+    <span>2026-12-08</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The AI layer was hardwired to OpenRouter, so a user with a key for another OpenAI-compatible provider could
+    not use it without code edits. This spec adds <code>AI_PROVIDER</code> presets
+    (<code>openrouter</code> default, plus <code>gemini</code>, <code>groq</code>, <code>cerebras</code>,
+    <code>mistral</code>, <code>together</code>, <code>huggingface</code>, <code>ollama</code>,
+    <code>custom</code>), an explicit <code>AI_BASE_URL</code> override and <code>AI_API_KEY</code>. The resolver
+    trims values, strips trailing slashes, validates the URL and never throws. OpenRouter-only request fields
+    are sent only to OpenRouter, and the fallback chain is scoped to the active provider.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s configuration, functions and acceptance criteria.</p>
+  <div class="flow">
+    <span class="node">env: AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL</span><span class="arrow">→</span>
+    <span class="node">resolveAiEndpoint(): provider + baseUrl + apiKey</span><span class="arrow">→</span>
+    <span class="node">llm-provider request (OpenRouter fields only for openrouter)</span><span class="arrow">→</span>
+    <span class="node">provider-scoped fallback chain</span><span class="arrow">→</span>
+    <span class="node">admin AI page: provider, base URL, masked key</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/ai/config.ts</code> — <code>AiProvider</code> type, <code>AI_PROVIDER_PRESETS</code>, <code>resolveAiProvider/BaseUrl/ApiKey/Endpoint</code></li>
+    <li><code>lib/services/ai/llm-provider.ts</code> — <code>directPrompt</code> uses the resolver; OpenRouter-only body fields gated by provider</li>
+    <li><code>lib/services/ai/modelChain.ts</code> — <code>modelFallbackChain(primary?, provider?)</code>; non-OpenRouter returns <code>[primary]</code> or <code>AI_FALLBACK_MODELS</code> CSV</li>
+    <li><code>lib/services/ai/connectionTestService.ts</code> — same endpoint resolution</li>
+    <li><code>app/admin/ai/page.tsx</code> — shows active provider, base URL and masked key; OpenRouter catalog only for OpenRouter, free-text model otherwise</li>
+    <li><code>lib/__tests__/</code> — resolver, request-body, fallback-chain and admin tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>No new env vars → URL/key/model exactly as today</td><td>Acceptance criterion; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>AI_PROVIDER=gemini</code> request reaches the Google OpenAI-compatible endpoint</td><td>Acceptance criterion; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Override/normalization, no OpenRouter-only fields off-provider, no OpenRouter ids in the fallback chain, garbage env never throws</td><td>Acceptance criteria; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit tests + existing AI suites green</td><td>No output recorded in the spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>Mostly configuration and provider internals plus a small admin display change; the flow above is reconstructed from the spec text and no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Model ids are provider-specific and remain the operator’s responsibility via <code>AI_MODEL</code>; no
+    provider SDKs, streaming, tool-calling parity, per-provider catalogs or automatic provider switching are
+    included. Setting Netlify env values is a user action. Secrets are never logged and the admin UI masks the
+    key. Provider failures keep degrading to technical predictions.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/48-ai-provider-plug-and-play.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

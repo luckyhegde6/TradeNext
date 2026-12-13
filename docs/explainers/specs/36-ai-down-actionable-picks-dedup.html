@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-down actionable picks + daily-run duplicate notice fix — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 36</p>
+
+<header>
+  <h1>AI-Down Actionable Picks + Daily-Run Duplicate Notice Fix</h1>
+  <p class="sub">When AI is down, broadcast screener-backed BUY/SELL picks instead of a flat all-HOLD notice — once per run/day.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/36-ai-down-actionable-picks-dedup.md</code></span>
+    <span>date not recorded · log evidence 2026-11-02</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Four coordinated changes to the daily-recommendations / swing AI-down path: stop one logical daily run from producing more than one Telegram notice (two runs + two identical notices were observed on 2026-11-02); broadcast actionable screener-backed BUY/SELL picks with fallback technical levels when AI is unavailable instead of the all-HOLD notice; treat <code>Empty model response</code> and HTTP 402 insufficient credits as first-class AI-unavailable conditions; and harden swing target generation plus stock AI analysis fallback so AI-down days still produce real verdicts (fallback levels marked <code>success:true</code>).</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's overview and §4.</p>
+  <div class="flow">
+    <span class="node">AI pre-flight fails</span><span class="arrow">→</span>
+    <span class="node">skipAi</span><span class="arrow">→</span>
+    <span class="node">fallback verdicts</span><span class="arrow">→</span>
+    <span class="node">screener-backed BUY/SELL</span><span class="arrow">→</span>
+    <span class="node">broadcast top picks</span>
+  </div>
+  <div class="flow">
+    <span class="node">missed-tick run</span><span class="arrow">+</span>
+    <span class="node">catch-up run</span><span class="arrow">→</span>
+    <span class="node">same logical day</span><span class="arrow">→</span>
+    <span class="node">one notice (lastDailyRecNoticeDay)</span>
+  </div>
+  <div class="flow">
+    <span class="node">empty response / 402</span><span class="arrow">→</span>
+    <span class="node">AI-unavailable classification</span><span class="arrow">→</span>
+    <span class="node">latch / pre-flight outcome</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/dailyRecommendationService.ts</code> — AI-down actionable-picks broadcast wiring</li>
+    <li><code>lib/services/recommendationBroadcast.ts</code> — screener-only BUY/SELL text when AI is down</li>
+    <li><code>lib/services/ai/connectionTestService.ts</code> / <code>quotaLatch.ts</code> — 402 + empty-response classification</li>
+    <li><code>lib/services/worker/worker-engine.ts</code> — catch-up / notice dedup alignment</li>
+    <li>Tests: <code>recommendationBroadcast</code>, <code>dailyRecommendationService</code>, <code>worker-engine</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Unit tests (<code>npm run test</code>)</td><td>DoD marks [x]; no output recorded in spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> 0 new errors</td><td>DoD marks [x]; no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>npm run lint</code> on changed files</td><td>DoD marks [x]; no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Live verify on :3000</td><td>still unchecked in the spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No schema change and no new package. The v3.11.1 persistence partition stays authoritative (only <code>success:true</code> persisted; zero-success = failed run, no broadcast). Genuine all-HOLD days keep the all-HOLD notice. The AI provider outage itself is external and not fixed here. Open decisions in §16 are marked resolved in the spec.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/36-ai-down-actionable-picks-dedup.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

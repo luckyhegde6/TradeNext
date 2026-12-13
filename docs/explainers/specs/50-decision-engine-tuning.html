@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 50: Decision Engine Tuning — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 50</p>
+
+<header>
+  <h1>Decision Engine Tuning</h1>
+  <p class="sub">An admin page for Daily + Swing prediction parameters: read-only analytics and sensitivity first, then versioned, audited, reversible manual tuning.</p>
+  <div class="meta">
+    <span><span class="badge ok">approved</span></span>
+    <span>spec <code>.agents/specs/50-decision-engine-tuning.md</code> · <a href="../../../.agents/specs/50-decision-engine-tuning-capability.md">capability plan</a></span>
+    <span>2026-12-12</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Nothing today exposes the in-scope Daily/Swing prediction constants, their provenance, or attributable
+    performance. The spec defines a separate admin <strong>Decision Engine Tuning</strong> page using
+    <code>select</code>, <code>slider</code>, numeric <code>input</code> and <code>chart</code> controls:
+    a parameter inventory with source and safe bounds, read-only performance metrics and sensitivity that
+    render <code>INSUFFICIENT DATA</code> when attribution is impossible, a no-write validate dry-run, and a
+    version-checked apply/rollback that is audited and never rewrites history. Existing
+    <code>OutboundNotification</code> history is reused; no duplicate notification table. Full auto-tune is
+    deferred.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s functions and routes.</p>
+  <div class="flow">
+    <span class="node">approved param inventory + provenance</span><span class="arrow">→</span>
+    <span class="node">read-only metrics / sensitivity (INSUFFICIENT DATA)</span><span class="arrow">→</span>
+    <span class="node">validate dry-run (bounds, version, invariants)</span><span class="arrow">→</span>
+    <span class="node">apply: version-checked, reason required, audited</span><span class="arrow">→</span>
+    <span class="node">rollback to known-good paramSetId</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/decision-engine-tuning/</code> — <code>paramInventory.ts</code>, <code>bounds.ts</code>, <code>persistence.ts</code>, <code>metrics.ts</code>, <code>types.ts</code></li>
+    <li><code>app/api/admin/decision-engine-tuning/{config,metrics,validate,apply,rollback}/route.ts</code> — admin + Zod routes</li>
+    <li><code>app/admin/decision-engine-tuning/page.tsx</code> + <code>app/components/decision-engine-tuning/DecisionEngineTuningClient.tsx</code></li>
+    <li><code>lib/audit.ts</code> — tuning audit tags; <code>Secret.metadata</code> key <code>decision_engine_tuning</code> for persistence</li>
+    <li>Reused read-only: <code>AuditLog</code>, <code>OutboundNotification</code>, <code>Secret</code>, performance entities (<code>RecommendationTracker</code>, <code>SwingSignal</code>, …)</li>
+    <li><code>app/admin/layout.tsx</code> — nav item (only after approval); <code>lib/__tests__/decision-engine-tuning-*.test.ts</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code>, <code>npm run test</code>, <code>npm run lint</code>, <code>npm run quickbuild</code></td><td>Listed for the implementer; no result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Targeted Playwright (Chrome-only)</td><td>Deferred until a DB is available; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>UI states + 375/768/1440 responsive + dark/light</td><td>Required in the Definition of Done; no result recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-decision-tuning.webp" alt="Admin Decision Engine Tuning page showing parameter controls and tuning panels">
+    <figcaption>Admin tuning page. Captured 2026-12-12; may predate the final spec state.</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/decision-tuning-chart-1440.webp" alt="Performance chart on the Decision Engine Tuning page at 1440px">
+    <figcaption>Performance chart, desktop width. Captured 2026-12-12; may predate the final spec state.</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/decision-tuning-insufficient-data-1440.webp" alt="Decision Engine Tuning page rendering an explicit INSUFFICIENT DATA state">
+    <figcaption>Explicit insufficient-data state. Captured 2026-12-12; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>With the current schema there is no <code>paramSetId</code> on recommendation/swing rows, no per-version
+    attribution and no replay/holdout, so Phase B cannot demonstrate that a parameter change improved outcomes;
+    any improvement claim needs separately approved attribution/evaluation. Phase B is read-only first;
+    Phase C apply is behind a default-disabled flag. Many route shapes, bounds, metric definitions and audit
+    tag names were marked <code>PROPOSED DEFAULT / PENDING APPROVAL</code> in the spec and are accepted as the
+    proposed defaults. No production schema/data write, migration or backfill; <code>Secret.metadata</code>
+    apply is an admin-only code path after deploy.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/50-decision-engine-tuning.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

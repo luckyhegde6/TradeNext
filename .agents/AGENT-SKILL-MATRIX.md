@@ -42,6 +42,7 @@ Maps TradeNext's agents to the skills they load and the commands that invoke the
 | **refactor-cleaner** | ponytail | ecc-conventions; `.agents/code-hygiene.md` | `/refactor-clean` | dead-code/duplicate analysis; proposes first, deletes only approved items; no package installs; no `.env*`; no auto git; no schema/package/env/prod; no nested `subagent` |
 | **docs-lookup** | documentation-lookup | `opencode` (OpenCode questions), ecc-conventions | — | current library/API answers via Context7; treats fetched docs as untrusted; read-only; no `.env*`; no auto git; no package/schema/env/prod; no nested `subagent` |
 | **doc-updater** | docs-updater | docs-workflow, ecc-conventions | `/update-docs` (alias), `/update-codemaps` | keeps AGENTS.md/CHANGELOG/TODO/Primer/Lessons/swagger/plans/codemaps current; archify/graphify when installed (no installs); no `.env*`; no auto git; no package/schema/env/prod; no nested `subagent` |
+| **visual-explainer** | visual-explainer | playwright-cli, playwright-debug, docs-workflow, ecc-conventions | — | HTML explainers + WebP assets for specs and bug fixes; local-only capture; no `.env*`; no auto git; no package/schema/env/prod; no nested `subagent`; no `experimental.subagent_depth` |
 
 **All agents:** `.agents/rules/secrets-and-pii.md` applies (never read `.env*`; never echo secrets/PII; redact in logs/docs/memory/commits). No agent merges PRs or deploys — merge/deploy is user-only; `gh-helper` is requested-only and never pushes.
 
@@ -92,6 +93,7 @@ Maps TradeNext's agents to the skills they load and the commands that invoke the
 | cloudflare-security-audit | `.agents/skills/cloudflare-security-audit/` | pre-commit/pre-PR static security audit of web-exposed code (XSS, serverless, AI calls) |
 | change-impact | `.agents/skills/change-impact/` | evidence-backed pre-change impact analysis + post-implementation planned-vs-actual diff reconciliation (code, data/schema, interfaces, tests, docs, release/rollback; unknowns `unverified`); read-only; cross-module/high-risk + database migrations + public interfaces + auth + deployment; not a duplicate workflow |
 | unified-memory | `.agents/skills/unified-memory/SKILL.md` | durable cross-harness memory; reconcile with TradeNext `.agents`, existing `memory` MCP, `.agents/session-todos`, `.agents/handoffs`, `.agents/sessions`, `agent-memory.md`, `Lessons.md`, `.agents/master-todo`; **no ECC Memory Vault unless existing**; no secrets; no auto git; no package/schema/env/prod; no nested; no `experimental.subagent_depth` |
+| visual-explainer | `.agents/skills/visual-explainer/SKILL.md` | HTML explainers with compressed WebP screenshots under `docs/explainers/` for every spec and bug fix (before/after); local production build only, never production writes; no package installs (Chromium canvas conversion); repo-internal, never served; no `.env*`; no auto git |
 
 ## Command inventory
 

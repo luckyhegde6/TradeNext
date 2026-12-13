@@ -72,6 +72,70 @@ export type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 
 export const TUNING_SECRET_NAME = "decision_engine_tuning";
 
+/** Spec 54: scoped KV shape stored in Secret.metadata (no schema change). */
+export const TUNING_SHAPE_VERSION = 2;
+/** Superseded param sets kept per scope; history is human-applied and bounded. */
+export const TUNING_MAX_PARAM_SETS = 50;
+
+export interface ScopedTuningState {
+  shapeVersion: typeof TUNING_SHAPE_VERSION;
+  scopes: Record<TuningScope, TuningConfig>;
+}
+
+/** One headline number on the tuning analytics surface. */
+export interface StatusCard {
+  key: string;
+  label: string;
+  value: number;
+}
+
+/** One IST-day bucket. Swing points are a posted-day cohort, not transitions. */
+export interface SeriesPoint {
+  date: string;
+  runs?: number;
+  active?: number;
+  targetHit?: number;
+  stopHit?: number;
+  expired?: number;
+  hitRate?: number;
+  avgReturnPct?: number;
+}
+
+export interface AnalyticsResponse {
+  scope: TuningScope;
+  cards: StatusCard[];
+  series: SeriesPoint[];
+  seriesKind: "daily-transitions" | "swing-cohort";
+  attribution: "aggregate" | "window-approximate";
+  window?: { paramSetId: string; from: string; to: string | null };
+  status: "ok" | "insufficient-data";
+  reason?: string;
+}
+
+export interface DrilldownRow {
+  id: string;
+  symbol: string;
+  status: string;
+  entryPrice: number | null;
+  currentPrice: number | null;
+  targetPrice: number | null;
+  stopLoss: number | null;
+  returnPercent: number | null;
+  confidence: number | null;
+  analysisMode: string | null;
+  lastCheckedAt: string | null;
+  createdAt: string;
+}
+
+export interface DrilldownResponse {
+  scope: TuningScope;
+  rows: DrilldownRow[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
 /** Aggregate statuses that can carry a realized outcome (verified repo spellings). */
 export const TERMINAL_STATUSES = ["target_achieved", "stop_loss_hit", "expired", "closed"] as const;
 

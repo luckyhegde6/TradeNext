@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  Bulk spec explainer template. Output: docs/explainers/specs/<spec-basename>.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+  A real image may only be used when it clearly matches the spec's surface,
+  with its true capture date in the caption.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / {{SPEC_ID}}</p>
+
+<header>
+  <h1>{{TITLE}}</h1>
+  <p class="sub">{{ONE_LINE_SUMMARY}}</p>
+  <div class="meta">
+    <span><span class="badge {{STATUS_CLASS}}">{{STATUS}}</span></span>
+    <span>spec <code>{{SPEC_PATH}}</code></span>
+    <span>{{DATE_NOTE}}</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">{{CAPABILITY_SUMMARY}}</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">{{FLOW_NOTE}}</p>
+  <div class="flow">
+    <span class="node">{{STEP_1}}</span><span class="arrow">→</span>
+    <span class="node">{{STEP_2}}</span><span class="arrow">→</span>
+    <span class="node">{{STEP_3}}</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>{{FILE_OR_ROUTE}}</code> — {{RESPONSIBILITY}}</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>{{CHECK}}</td><td>{{RESULT}}</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+  <!-- Only when a real matching image exists:
+  <figure><img src="../images/<id>/<name>.webp" alt="..."><figcaption>Captured <date>.</figcaption></figure>
+  -->
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>{{CAVEAT}}</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>{{SPEC_PATH}}</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -16,6 +16,7 @@ const navItems = [
   { name: "Alerts", href: "/admin/alerts" },
   { name: "Daily Recommendations", href: "/admin/recommendations/daily" },
   { name: "Stock Picks (Manual)", href: "/admin/recommendations" },
+  { name: "Market Scan", href: "/admin/market-scan" },
   { name: "Holdings", href: "/admin/holdings" },
   { name: "Audit Logs", href: "/admin/audit" },
   { name: "Google Sheets", href: "/admin/google-sheets" },

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DB Health runtime visibility, scheduled activity, Sheets publish recovery — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 41</p>
+
+<header>
+  <h1>DB Health runtime visibility, scheduled activity, and Sheets publish recovery</h1>
+  <p class="sub">Operators can see which instances are alive, whether cron fired, and why the Sheets console is empty.</p>
+  <div class="meta">
+    <span><span class="badge warn">implementation planned</span></span>
+    <span>spec <code>.agents/specs/41-db-health-runtime-activity-and-sheets-publish.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Adds admin-authenticated runtime/activity data without adding Prisma queries to the existing DB Health GET path: active instances (fresh non-idle worker/daemon/leader records with identity, heartbeat age), cron expression/timezone/next and last run, worker task trigger/status/timestamps/duration, and a traceable queued→started→completed→failed timeline. The Google Sheets console is made to distinguish producer publish/export from queue drain and to report status/auth/header/API failure reasons, plus safe explicit publish actions that never duplicate delivered ledger rows.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the requirements list.</p>
+  <div class="flow">
+    <span class="node">admin DB Health</span><span class="arrow">→</span>
+    <span class="node">separate bounded runtime endpoint</span><span class="arrow">→</span>
+    <span class="node">active instances + heartbeat age</span><span class="arrow">→</span>
+    <span class="node">cron next/last run</span><span class="arrow">→</span>
+    <span class="node">task timeline</span>
+  </div>
+  <div class="flow">
+    <span class="node">Sheets console</span><span class="arrow">→</span>
+    <span class="node">publish vs queue drain</span><span class="arrow">→</span>
+    <span class="node">sanitized failure reason</span><span class="arrow">→</span>
+    <span class="node">explicit publish action</span><span class="arrow">→</span>
+    <span class="node">append-only ledger</span>
+  </div>
+  <div class="flow">
+    <span class="node">performance run</span><span class="arrow">→</span>
+    <span class="node">one KPI snapshot to metrics</span><span class="arrow">→</span>
+    <span class="node">active/updated/skipped trackers reported</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/api/admin/db-health/route.ts</code> + new runtime endpoint + <code>app/admin/utils/db-health/page.tsx</code></li>
+    <li><code>/api/admin/workers</code>, <code>/api/admin/workers/status</code>, <code>/api/admin/cron</code> contracts reused</li>
+    <li><code>lib/services/recommendationCronService.ts</code>, <code>worker/cron-daemon.ts</code>, <code>worker-service.ts</code>, <code>task-orchestrator.ts</code></li>
+    <li><code>app/api/admin/google-sheets/{status,sync,metrics}/route.ts</code> + Google Sheets status/sync/exporter/tabs/config services</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Runtime endpoint tests (auth, bounds, heartbeat classification, duration null, partial failure)</td><td>acceptance criteria only</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Sheets tests (queue empty, disabled, missing ID, auth failure, append success/failure)</td><td>acceptance criteria only</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Targeted Jest + full required checks</td><td>"report only checks actually run"</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No production operations. No schema migration, new package, secrets in responses/logs, destructive sheet operations, or production env/deployment changes. DB Health core GET must stay zero-Prisma and unchanged in ops footprint. Sheets append-only behavior, ledger, idempotency/cursor and confirmation cap are preserved; no historical stream rows are fabricated or replayed.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/41-db-health-runtime-activity-and-sheets-publish.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

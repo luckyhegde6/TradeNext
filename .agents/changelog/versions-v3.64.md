@@ -288,6 +288,22 @@ Production behavior until deployed; live `max_connections`/role limit; pooled en
 
 ---
 
+## v3.64.15 (draft) — Specs 54 + 55 + visual-explainer system (2026-12-13)
+
+Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-13):** `npx tsc --noEmit` clean; full `npm run test` **180/180 suites, 2403 passed, 4 skipped, 0 failed**; `npm run lint` **0 errors** (warnings only); `npm run quickbuild` success with **211 static pages**; local migration `20261212T2246_add_market_scan` applied to **LOCAL Docker only** (`migration status` Up to date). No auto git.
+
+**Spec 54 (tuning analytics + scoped versions).** Scope-keyed tuning KV with per-scope versions and scoped rollback; in-memory runtime snapshot (60s TTL, fail-safe) consumed by `fallbackAnalysis`/`recommendationLevelEvaluator` with an explicit scope; analytics + drilldown admin routes; tuning UI with Daily/Swing cards, line chart, drilldown, value presets, version history, Swing predictions/frequent stops/signals table.
+
+**Spec 55 (market data + market scan).** NSE mover routes (`volume-gainers`, `price-band-hitters`, `52-week-high`) with normalizers/tests/OpenAPI; market overview on `/markets/analytics` (quote header, mover band, NSE chart deep links, RSS news, fake fallbacks removed); market scan (`MarketScanSlot`/`MarketScanItem`, prediction service, `market_scan` cron `0 4,7,10 * * 1-5` UTC, worker task + runtime budget, admin page with cards/drilldown/selection/confirmed posting to `StockRecommendation` + market watch + Today's Picks + Telegram); dashboard market watch widget + public `/api/market-watch`; admin stock-recommendations Zod validation.
+
+**Visual explainer system.** `.agents/skills/visual-explainer` + `.agents/agents/visual-explainer.md` wired in `opencode.json`; 63 spec explainers + index under `docs/explainers/specs/`; all explainer images converted to WebP; template + README.
+
+**Open findings (recorded, not fixed).** Telegram deliveries page reads `AuditLog` instead of `OutboundNotification` and its breadcrumb always says Overview; dead `/auth` breadcrumb 404; production `/api/admin/recommendations` ~7.3s and stale since 2026-12-10.
+
+**Incident (Lesson 196).** A migration subagent's first `prisma db migrate` resolved `.env` and applied the additive scan migration to the remote db.prisma.io database; no data altered, no rollback attempted.
+
+**Not done.** No production migration/cutover; no auto git; no `.env*`; no secrets.
+
 ## v3.64.14 (draft) — Spec 51 admin worker-console resilience (2026-12-13)
 
 **Scope.** User instruction `start implementing spec 51`; Spec 51 status set IMPLEMENTATION STARTED with PROPOSED baseline. Product answers then recorded: **Q4 async Run Now**, **Q5 baseline mirror policy**, **Q6 per-panel baseline (no aggregate endpoint)**, **Q7 redirect to login with "Login expired"**, **Q8 preserve workers backoff**, **Q9 literal badge kinds**. **Q1 idle semantics remains open** (neutral idle/standby states used); Q2 resolved in code; Q3 partially.

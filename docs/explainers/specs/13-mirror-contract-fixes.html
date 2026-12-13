@@ -1,0 +1,101 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/13-mirror-contract-fixes.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mirror-Contract Fixes (bugs 15/16/17) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 13</p>
+
+<header>
+  <h1>Spec 13 — Mirror-Contract Fixes (bugs 15 / 16 / 17)</h1>
+  <p class="sub">Makes the SQLite-mirror fallback return the same DTO shape as the Prisma path, adds missing fallbacks and guards two unauthenticated worker-status endpoints.</p>
+  <div class="meta">
+    <span><span class="badge">scope approved</span></span>
+    <span>spec <code>.agents/specs/13-mirror-contract-fixes.md</code></span>
+    <span>2026-09-18</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Fixes three live-verified production bugs sharing one root cause: the mirror fallback is a second implementation of an API contract and returned raw snake_case rows, so camelCase consumers (calendar, admin tables, dividend calendar) rendered nothing, and routes without a fallback 500-looped and crashed the UI.
+    Adds a shared <code>mapMirrorCorporateAction</code> mapper, mirror fallbacks for alerts and dividend calendar, an IST-correct calendar day key, an <code>Array.isArray</code> guard on the alerts page, and admin auth on both GET and POST of <code>/api/admin/workers/status</code> plus poll backoff on the workers page.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §1, §2 and §4 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">Prisma P6003 hold</span><span class="arrow">→</span>
+    <span class="node">route Prisma call fails</span><span class="arrow">→</span>
+    <span class="node">isDbUnavailableError</span><span class="arrow">→</span>
+    <span class="node">SQLite mirror read</span><span class="arrow">→</span>
+    <span class="node">snake_case rows</span><span class="arrow">→</span>
+    <span class="node">mapper to camelCase DTO</span><span class="arrow">→</span>
+    <span class="node">page renders (no Error Boundary)</span>
+  </div>
+  <div class="flow">
+    <span class="node">workers/status GET + POST</span><span class="arrow">→</span>
+    <span class="node">auth() admin guard</span><span class="arrow">→</span>
+    <span class="node">mirror fallback on GET</span><span class="arrow">→</span>
+    <span class="node">admin page poll backoff</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/corpActionMirror.ts</code> (created) — shared snake_case → camelCase mapper</li>
+    <li><code>app/api/corporate-actions/combined/route.ts</code> and <code>app/markets/calendar/page.tsx</code> — mapped mirror branches, local-time day key</li>
+    <li><code>app/api/alerts/route.ts</code> and <code>app/alerts/page.tsx</code> — user-scoped mirror fallback, array guard + error state</li>
+    <li><code>app/api/admin/workers/status/route.ts</code> and <code>app/admin/utils/workers/page.tsx</code> — admin auth on GET/POST, mirror fallback, poll backoff</li>
+    <li><code>lib/services/dividendCalendarService.ts</code> — mirror fallback in <code>fetchDividends</code></li>
+    <li>New tests: <code>corpActionMirror</code>, <code>alertsMirrorFallback</code>, <code>workersStatusRoute</code>, <code>dividendCalendarMirror</code>; <code>BUGS.md</code> updated</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">No observed results are recorded in the spec; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>New unit suites (4 files)</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>target: no new errors (baseline 46)</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run quickbuild</code></td><td>production build clean (required)</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>/alerts</code> e2e with aborted/500 API</td><td>specified via route intercept, no result</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Only bug 15, 16 and the high-impact half of 17 are in scope. The remaining bug-17 endpoints (<code>/api/admin/monitoring</code>, <code>/api/admin/users</code>, the workers list, <code>/api/admin/cron</code>, <code>/api/screener/saved</code>) are recorded as a tracked follow-up in <code>BUGS.md</code>. The heartbeat POST stays admin-session gated; no external machine key was added. The §10 expected behaviors are a contract, not observed evidence.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/13-mirror-contract-fixes.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/53-recommendation-lifecycle-swing-surface.html
+  Shared style: _style.css. Reconstructed from the spec text; no UI capture exists.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recommendation Lifecycle &amp; Swing Performance Surface — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 53</p>
+
+<header>
+  <h1>Recommendation Lifecycle &amp; Swing Performance Surface</h1>
+  <p class="sub">Make the performance ledger reflect the full lifecycle — same-day rows, run promotion, expiry, and a Swing read surface.</p>
+  <div class="meta">
+    <span><span class="badge ok">approved 2026-12-12</span></span>
+    <span>spec <code>.agents/specs/53-recommendation-lifecycle-swing-surface.md</code></span>
+    <span>2026-12-12</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The Performance tab showed 2082 rows stuck <code>Tracking</code> for ~90 days, Swing did not appear after
+    refresh, and prior picks were never retired. This spec fixes behavior on existing models: today's trackers
+    are visible by default, prior picks absent from a new run are promoted to <code>closed</code>, stale active
+    Daily trackers expire after 90 days, and a <code>scope=swing</code> read surface projects existing
+    <code>SwingSignal</code> rows. No model or migration change; new status strings only
+    (<code>closed</code>, <code>expired</code>, <code>superseded</code>).
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4 Functions and §10 Expected Behavior.</p>
+  <div class="flow">
+    <span class="node">New Daily or Swing run starts</span><span class="arrow">→</span>
+    <span class="node">prior active tracker absent from new set → closed</span><span class="arrow">→</span>
+    <span class="node">still-picked symbols stay active</span><span class="arrow">→</span>
+    <span class="node">90-day sweep: active Daily → expired</span><span class="arrow">→</span>
+    <span class="node">Performance tab: scope Daily | Swing, includeToday</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/recommendationPerformanceService.ts</code> — <code>includeToday</code> filter, swing mapping, expiry sweep (<code>TRACKER_MAX_AGE_DAYS = 90</code>)</li>
+    <li><code>lib/services/dailyRecommendationService.ts</code> — run promotion of prior active trackers to <code>closed</code></li>
+    <li><code>lib/services/swingRecommendationService.ts</code> — <code>persistSwingTrackers</code> promotion + Prisma write-through + cache invalidation</li>
+    <li><code>app/api/recommendations/performance/route.ts</code> — Zod <code>scope</code> enum, <code>includeToday</code> coercion</li>
+    <li><code>app/components/recommendations/PerformanceTab.tsx</code> — scope <code>select</code> and status badges</li>
+    <li><code>GET /api/recommendations/performance?scope=daily|swing&amp;includeToday=true|false</code> → 200 <code>{ success, items, total, columns }</code>, invalid → 400</li>
+    <li><code>lib/__tests__/recommendationLifecycle.test.ts</code> (new) + extended performance/swing tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Lifecycle unit tests (includeToday, promotion idempotence, expiry boundary, write-through)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route tests (invalid params → 400)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> · <code>npm run test</code> · <code>npm run lint</code> · <code>npm run quickbuild</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Production performance data</td><td>Explicitly not tested per the spec</td><td><span class="badge warn">not tested</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No improvement claim is made: metrics stay aggregate, and no historical rewrite or backfill happens. Run
+    promotion only touches active rows and is idempotent; terminal rows are untouched. Swing items are read-only
+    projections with no writes. The spec requires not touching Spec 52 files.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/53-recommendation-lifecycle-swing-surface.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

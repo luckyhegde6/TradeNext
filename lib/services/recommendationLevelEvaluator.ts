@@ -26,7 +26,14 @@
  * The evaluator is a PURE function (no I/O) so it is trivially testable and
  * safe to run on every path that materializes a recommendation: the agent's
  * normalizeRecommendation, the service fallback, and the backfill script.
+ *
+ * Spec 54: an optional `scope` lets the caller read the admin tuning snapshot
+ * (in-memory, no DB read) for the direction defaults. Omitting it keeps the
+ * static defaults byte-identical to the pre-54 behavior.
  */
+
+import { getRuntimeParam } from "@/lib/services/decision-engine-tuning/runtimeConfig";
+import type { TuningScope } from "@/lib/services/decision-engine-tuning/types";
 
 export type RecommendationDirection = "BUY" | "HOLD" | "SELL";
 
@@ -51,6 +58,8 @@ export interface LevelEvaluationInput {
   targetPrice?: number | null;
   /** Raw AI-provided stop loss (INR). 0 means "not determinable". */
   stopLoss?: number | null;
+  /** Spec 54: read the Daily/Swing tuning snapshot for the direction defaults. */
+  scope?: TuningScope;
 }
 
 /** Default proportional targets/stops per direction (percent of price). */
@@ -62,6 +71,25 @@ export const DIRECTION_DEFAULTS: Record<
   SELL: { targetPct: 0.1, stopLossPct: 0.05 },
   HOLD: { targetPct: 0.05, stopLossPct: 0.05 },
 };
+
+/**
+ * Direction defaults, optionally overridden by the runtime tuning snapshot.
+ * Without a scope this is exactly `DIRECTION_DEFAULTS[direction]`. HOLD keeps
+ * its tight band: the tunable target/stop apply to directional BUY/SELL levels.
+ */
+export function getDirectionDefaults(
+  direction: RecommendationDirection,
+  scope?: TuningScope,
+): { targetPct: number; stopLossPct: number } {
+  const base = DIRECTION_DEFAULTS[direction];
+  if (!scope || direction === "HOLD") return base;
+  return {
+    targetPct:
+      getRuntimeParam("DIRECTION_DEFAULT_TARGET_PCT", scope, base.targetPct * 100) / 100,
+    stopLossPct:
+      getRuntimeParam("DIRECTION_DEFAULT_STOP_LOSS_PCT", scope, base.stopLossPct * 100) / 100,
+  };
+}
 
 /**
  * Reject absurd AI levels (>3x or <0.3x the current price) — a model glitch
@@ -116,7 +144,7 @@ export function evaluateRecommendationLevels(
     };
   }
 
-  const { targetPct, stopLossPct } = DIRECTION_DEFAULTS[direction];
+  const { targetPct, stopLossPct } = getDirectionDefaults(direction, input.scope);
   // Direction-aware defaults: BUY/HOLD aim up (target above, stop below);
   // SELL aims down (target below, stop above).
   const directionSign = direction === "SELL" ? -1 : 1;

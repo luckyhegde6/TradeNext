@@ -1,0 +1,93 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/08-ipo-tab-sqlite-first-nse-calendar.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IPO Tab: SQLite-first NSE IPO Calendar — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 08-ipo-tab-sqlite-first-nse-calendar</p>
+
+<header>
+  <h1>IPO Tab: SQLite-first NSE IPO Calendar (v3.30.0)</h1>
+  <p class="sub">Feed the IPO tab from three lifecycle-accurate NSE endpoints through memory and SQLite, with Prisma written only on content change during promotion.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft · DoD unchecked</span></span>
+    <span>spec <code>.agents/specs/08-ipo-tab-sqlite-first-nse-calendar.md</code></span>
+    <span>directive dated 2026-09-05</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Replaces the legacy single-endpoint IPO feed with a calendar built from special pre-open listings, forthcoming listings and recent listings. Read chain: memory (15 min) → SQLite mirror → NSE live, never Prisma. The mirror is promoted to one <code>market_cache</code> row only when its content changes, as a disaster-recovery copy.</div>
+  <p>The tab gains a "Listing Today" section with listing-day prices, a prospectus link for forthcoming issues, and source labels. Pure normalizers coerce stringly numbers and skip malformed rows without throwing.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's calendar service design (§4B).</p>
+  <div class="flow">
+    <span class="node">3 NSE endpoints</span><span class="arrow">→</span>
+    <span class="node">pure normalizers</span><span class="arrow">→</span>
+    <span class="node">memory (15m)</span><span class="arrow">→</span>
+    <span class="node">SQLite nse_ipo_listing</span><span class="arrow">→</span>
+    <span class="node">promote on change</span><span class="arrow">→</span>
+    <span class="node">market_cache (DR copy)</span>
+  </div>
+  <p class="sub">Reads follow memory → SQLite → NSE live; Prisma is never read for this data.</p>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/sqlite.ts</code> — <code>nse_ipo_listing</code> table and indexes, <code>setIpoListings</code>/<code>getIpoListings</code>, restore check and promote wiring</li>
+    <li><code>lib/services/nseIpoCalendarService.ts</code> — normalizers, <code>getNseIpoCalendar</code>, compat mapper and <code>promoteIpoCalendarToPrisma</code></li>
+    <li><code>lib/services/nseIpoService.ts</code> — <code>getUpcomingIpoIssues</code> re-pointed at the calendar; detail chain unchanged</li>
+    <li><code>app/api/recommendations/ipos/route.ts</code> + <code>ipos/closed/route.ts</code> — calendar source, section counts, new source values</li>
+    <li><code>app/components/recommendations/IposTab.tsx</code> — source labels, Listing Today price column, prospectus link</li>
+    <li><code>lib/services/syncedDataService.ts</code> — exports <code>stableStringify</code> for the promote compare</li>
+    <li><code>lib/__tests__/nseIpoCalendarService.test.ts</code> + <code>lib/__tests__/sqlite.test.ts</code> — planned coverage</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit / sqlite tests (§12)</td><td>Planned normalizer, chain-order, never-Prisma and promote change-skip tests; no results recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Typecheck / lint (DoD)</td><td>Requires tsc 46 exact baseline and lint pass; no observed output recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Live UI (DoD)</td><td>Requires :3000 verification of the IPO tab, refresh, closed expand and 375px; not recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Deferred: per-symbol <code>ipo-detail</code> tiering (still on its 24h chain), listing-day gain vs issue price when the issue price is not derivable, and AI IPO analysis. No new committed e2e is added because NSE-data-dependent assertions are banned by repo policy. The Prisma promote stays leader- and breaker-gated; no schema change or migration is involved.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/08-ipo-tab-sqlite-first-nse-calendar.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

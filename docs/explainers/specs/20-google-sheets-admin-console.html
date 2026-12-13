@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- Spec explainer for 20-google-sheets-admin-console.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Sheets Admin Console — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 20</p>
+
+<header>
+  <h1>Google Sheets Admin Console</h1>
+  <p class="sub">Gives the headless Google Sheets tracker an operator console, plus the auth and persistence plumbing it needs.</p>
+  <div class="meta">
+    <span><span class="badge warn">DRAFT</span></span>
+    <span>spec <code>.agents/specs/20-google-sheets-admin-console.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Spec 19 shipped the tracker headless: five env vars, no page, no route, no way to see or trigger a sync.
+    This spec adds <code>/admin/google-sheets</code> and the plumbing behind it: a <code>GoogleSheetsConfig</code>
+    singleton (Prisma + SQLite mirror), a per-tab high-water-mark &ldquo;Sync now&rdquo;, a fifth
+    Performance &amp; Metrics tab, an OAuth consent callback with AES-256-GCM token storage, 1-click sheet
+    creation via <code>drive.file</code>, and Google Sign-In as an extra NextAuth provider.
+    Append-only stays inviolable &mdash; no read-back sync, no overwrite, no row deletion.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's four phases.</p>
+  <div class="flow">
+    <span class="node">Config row (Prisma + SQLite mirror)</span><span class="arrow">&rarr;</span>
+    <span class="node">Admin console /admin/google-sheets</span><span class="arrow">&rarr;</span>
+    <span class="node">Sync now (per-tab high-water mark)</span><span class="arrow">&rarr;</span>
+    <span class="node">Append rows (append-only)</span><span class="arrow">&rarr;</span>
+    <span class="node">OAuth consent &rarr; encrypted token</span><span class="arrow">&rarr;</span>
+    <span class="node">Create sheet / Google sign-in</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/admin/google-sheets/page.tsx</code> &mdash; console UI (status panel, sheet link, per-tab Sync, metrics preview)</li>
+    <li><code>app/api/admin/google-sheets/{status,config,sync}/route.ts</code> &mdash; admin status, sheet link CRUD, Sync now</li>
+    <li><code>app/api/auth/google/callback/route.ts</code> &mdash; OAuth consent callback (phase 2)</li>
+    <li><code>app/api/admin/google-sheets/create-sheet/route.ts</code> &mdash; 1-click spreadsheet creation (phase 3)</li>
+    <li><code>lib/services/googleSheets/{configService,syncService,statusService,metricsService,drive}.ts</code> &mdash; service layer</li>
+    <li><code>lib/services/crypto/secretBox.ts</code> &mdash; AES-256-GCM token box (phase 2)</li>
+    <li><code>lib/auth.ts</code> &mdash; Google provider + join-request linking policy (phase 4)</li>
+    <li><code>prisma/schema.prisma</code> &mdash; <code>GoogleSheetsConfig</code> singleton; <code>User.googleSub/avatarUrl</code></li>
+    <li><code>lib/sqlite.ts</code> &mdash; mirror the new table (spec: &ldquo;most commonly missed step&rdquo;)</li>
+    <li><code>app/api/openapi/route.ts</code> &mdash; document the five routes</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Migration <code>add_google_sheets_config</code> + SQLite mirror table</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>check-tsc-baseline</code> (0 new errors)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code> (0 errors)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run quickbuild</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Playwright on <code>/admin/google-sheets</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-google-sheets-1440.webp" alt="TradeNext admin Google Sheets console at 1440 px">
+    <figcaption>Captured 2026-12-12 on the production admin page; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec is DRAFT awaiting human approval, and its four phases must not be merged. The reference app it cites
+    was unreachable (Google-auth-walled), so the UX is derived from the prompt plus this codebase. The <code>drive.file</code>
+    scope forces a re-consent for existing tokens, and Google sign-in must never bypass the join-request approval gate.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/20-google-sheets-admin-console.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

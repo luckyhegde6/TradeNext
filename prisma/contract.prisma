@@ -960,6 +960,53 @@ namespace public {
     @@map("market_cache")
   }
 
+  model MarketScanItem {
+    id               String                       @id @onCreate(uuid())
+    slotId           String
+    symbol           String
+    companyName      String?
+    category         String
+    ltp              Float?
+    pChange          Float?
+    predictionStatus String                       @default("unavailable")
+    recommendation   String?
+    targetPrice      Float?
+    stopLoss         Float?
+    confidence       Float?
+    analysisMode     String?
+    selected         Boolean                      @default(false)
+    added            Boolean                      @default(false)
+    posted           Boolean                      @default(false)
+    createdAt        DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    slot             MarketScanSlot               @relation(fields: [slotId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@index([slotId], map: "market_scan_items_slotId_idx")
+    @@index([symbol], map: "market_scan_items_symbol_idx")
+    @@index([category], map: "market_scan_items_category_idx")
+    @@index([slotId, symbol, category], map: "market_scan_items_slotId_symbol_category_key", unique: true)
+    @@map("market_scan_items")
+  }
+
+  model MarketScanSlot {
+    id               String                       @id @onCreate(uuid())
+    tradingDate      String
+    slot             String
+    status           String                       @default("running")
+    totalCount       Int                          @default(0)
+    readyCount       Int                          @default(0)
+    reducedCount     Int                          @default(0)
+    unavailableCount Int                          @default(0)
+    durationMs       Int?
+    error            String?
+    createdAt        DateTime(storage: timestamp) @default(now()) @onCreate(now())
+    updatedAt        DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+    items            MarketScanItem[]
+
+    @@index([tradingDate, slot], map: "market_scan_slots_tradingDate_slot_key", unique: true)
+    @@index([createdAt], map: "market_scan_slots_createdAt_idx")
+    @@map("market_scan_slots")
+  }
+
   model MarketSnapshot {
     id         String                       @id @onCreate(uuid())
     type       String

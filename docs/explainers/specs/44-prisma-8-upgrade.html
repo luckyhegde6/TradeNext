@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 44: Prisma 8 Upgrade &amp; Optimization — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 44</p>
+
+<header>
+  <h1>Prisma ORM 7.10.1 → 8.0.0-rc.34 Upgrade &amp; Optimization</h1>
+  <p class="sub">A repo-specific upgrade blueprint: contract conversion, runtime rewrite, query-API migration, migration-workflow handoff, parity for resilience features, and optimization candidates.</p>
+  <div class="meta">
+    <span><span class="badge warn">planning spec</span></span>
+    <span>spec <code>.agents/specs/44-prisma-8-upgrade.md</code></span>
+    <span>planning session 2026-11-21</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Plans the move from Prisma ORM 7.10.1 to Prisma 8.0.0-rc.34 for TradeNext. Prisma 8 changes the model
+    (contract, config, runtime, query API, migration workflow), so this is not a drop-in CLI bump. The spec
+    inventories the blast radius, compares all-at-once vs route-by-route strategies, and demands parity for
+    the custom behavior in <code>lib/prisma.ts</code>: ops counting, write-budget enforcement, plan-limit
+    breaker, per-query timeout, error classification/telemetry, OTel and caching. No implementation happens
+    in the planning session.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s migration phases and strategy options.</p>
+  <div class="flow">
+    <span class="node">Prisma 7.10.1 baseline</span><span class="arrow">→</span>
+    <span class="node">impact inventory (85 models, call sites, scripts, build)</span><span class="arrow">→</span>
+    <span class="node">strategy: A all-at-once vs B incremental</span><span class="arrow">→</span>
+    <span class="node">parity harness</span><span class="arrow">→</span>
+    <span class="node">toolchain + contract conversion</span><span class="arrow">→</span>
+    <span class="node">runtime/client rewrite</span><span class="arrow">→</span>
+    <span class="node">call-site migration by domain</span><span class="arrow">→</span>
+    <span class="node">migration-workflow handoff</span><span class="arrow">→</span>
+    <span class="node">cutover + cleanup</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/prisma.ts</code> — singleton, adapter/Accelerate construction, <code>$allOperations</code> wrapper (breaker, budget, ops, timeout, error telemetry)</li>
+    <li><code>prisma/schema.prisma</code> → Prisma 8 contract file (<code>prisma7Schema</code> metadata during migration)</li>
+    <li><code>prisma.config.ts</code> — replace v7 <code>defineConfig</code>/<code>env</code> migration datasource config</li>
+    <li><code>prisma/migrations/</code> — historical SQL baseline before Prisma 8 owns migrations (<code>db sign</code>, <code>migration plan</code>, <code>db migrate</code>)</li>
+    <li><code>lib/db-utils.ts</code>, <code>lib/otel.ts</code> — error mapping and OTel instrumentation parity</li>
+    <li><code>package.json</code>, <code>package-lock.json</code>, <code>tsconfig.json</code>, <code>netlify.toml</code>, CI workflows — commands, generated artifact paths, build/deploy</li>
+    <li><code>app/**</code>, <code>lib/**</code>, <code>scripts/**</code>, <code>prisma/seed.ts</code>, tests — <code>@/lib/prisma</code> and direct <code>@prisma/client</code> consumers</li>
+    <li><code>.agents/plans/44-prisma-8-upgrade.md</code>, <code>.agents/docs/prisma-8-upgrade.md</code> — phased plan and subsystem reference</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>node scripts/dev-checks/check-doc-sizes.mjs</code></td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>git diff --check</code> / formatting sanity on edited docs</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Implementation-phase gates (tsc, unit/integration, migration dry-runs, quickbuild, Netlify preview, E2E, perf/ops)</td><td>Planned only; no implementation exists in this session</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>This is cross-cutting runtime/build infrastructure, not a page; the flow above is reconstructed from the spec text and no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Planning/documentation only: no dependency, schema or runtime migration. The target is an RC
+    (<code>8.0.0-rc.34</code>), so its behavior may differ from the eventual stable release. Option A
+    (all-at-once) is a recommendation, not a decision; production DB state, destructive migrations and
+    deploy stay out of scope. Ops counting and write-budget enforcement are product-critical and must not
+    be dropped without an approved replacement.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/44-prisma-8-upgrade.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

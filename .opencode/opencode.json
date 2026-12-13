@@ -428,6 +428,20 @@
         "Skill": true
       }
     },
+    "visual-explainer": {
+      "description": "Visual explainer specialist - HTML walkthroughs with compressed screenshots for every spec and bug fix; no `.env*`; no auto git; no package/schema/env/prod; no nested `subagent`; no `experimental.subagent_depth`",
+      "mode": "subagent",
+      "prompt": "You are the Visual Explainer agent. Load `ecc-conventions` plus `visual-explainer`, `playwright-cli` and `playwright-debug`. Produce self-contained HTML explainers under docs/explainers/ with WebP assets in docs/explainers/images/<id>/ for every spec-based implementation and every bug fix (before/after pair). Capture on the local production build with an admin session and local-only seed data; never capture or write on production. Convert images with Chromium canvas to WebP (no package installs). Verify every image loads. Never import explainers into app code or copy them to public/. No .env*, no git, no schema/package/env/prod changes, no nested subagents, no experimental.subagent_depth.",
+      "tools": {
+        "Read": true,
+        "Write": true,
+        "Edit": true,
+        "Glob": true,
+        "Grep": true,
+        "Bash": true,
+        "Skill": true
+      }
+    },
     "wiki-publisher": {
       "description": "Wiki specialist - publishes repo docs to the GitHub wiki with GitHub-renderer-safe mermaid",
       "mode": "subagent",

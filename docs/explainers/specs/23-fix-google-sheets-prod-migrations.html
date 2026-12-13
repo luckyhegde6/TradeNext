@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- Spec explainer for 23-fix-google-sheets-prod-migrations.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fix Google Sheets prod migrations — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 23</p>
+
+<header>
+  <h1>Fix Google Sheets prod migrations</h1>
+  <p class="sub">Make the Google Sheets tables exist in production and make GS sync paths tolerate them being missing.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/23-fix-google-sheets-prod-migrations.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Netlify production logs showed <code>prisma.googleSheetsConfig.findFirst()</code> failing with
+    &ldquo;The table public.google_sheets_config does not exist in the current database&rdquo;: the migrations
+    existed but were never applied to production Postgres. This spec verifies the migrations are correct and
+    idempotent (<code>CREATE TABLE IF NOT EXISTS</code>), confirms <code>prisma migrate deploy</code> runs on
+    Netlify, and makes the Google Sheets sync paths in <code>lib/sqlite.ts</code> tolerate missing tables
+    (catch <code>P2021</code> / table-not-exists) so startup never fails because of it.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's goal and acceptance criteria.</p>
+  <div class="flow">
+    <span class="node">Prod log: table does not exist</span><span class="arrow">&rarr;</span>
+    <span class="node">Verify migrations idempotent</span><span class="arrow">&rarr;</span>
+    <span class="node">migrate deploy on Netlify</span><span class="arrow">&rarr;</span>
+    <span class="node">GS sync paths tolerate P2021</span><span class="arrow">&rarr;</span>
+    <span class="node">/admin/google-sheets works on prod</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li>Prisma migrations for the Google Sheets tables &mdash; correctness / idempotency</li>
+    <li>Netlify deploy pipeline &mdash; <code>prisma migrate deploy</code></li>
+    <li><code>lib/sqlite.ts</code> &mdash; GS sync paths tolerant of missing tables</li>
+    <li><code>/admin/google-sheets</code> &mdash; production check target</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Apply both migrations to prod DB</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Deploy to Netlify and check logs</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Test <code>/admin/google-sheets</code> on prod</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-google-sheets-1440.webp" alt="TradeNext admin Google Sheets console at 1440 px">
+    <figcaption>Captured 2026-12-12 on the production admin page; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>This is a short operational spec with no status or date, and the fix necessarily touches production (migration
+    apply + deploy), which is a user-controlled action. The spec does not name the migration files, and no production
+    migration, deploy or log check is claimed here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/23-fix-google-sheets-prod-migrations.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>
