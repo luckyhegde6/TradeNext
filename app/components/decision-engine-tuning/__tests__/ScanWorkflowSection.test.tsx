@@ -105,7 +105,7 @@ const READY_PREDICTION = {
   recommendation: "BUY",
   targetPrice: 4300,
   stopLoss: 3900,
-  confidence: 55,
+  confidence: 55.126,
   analysisMode: "Prediction Targets",
   price: 4100.5,
 };
@@ -268,7 +268,8 @@ describe("ScanWorkflowSection", () => {
     expect(within(preview).getByText("ready")).toBeInTheDocument();
     expect(within(preview).getByText("target ₹4,300.00")).toBeInTheDocument();
     expect(within(preview).getByText("stop ₹3,900.00")).toBeInTheDocument();
-    expect(within(preview).getByText("confidence 55%")).toBeInTheDocument();
+    // One decimal: a raw float like 55.126 must never reach the UI.
+    expect(within(preview).getByText("confidence 55.1%")).toBeInTheDocument();
 
     const postCall = mockFetch.mock.calls.find(
       ([, init]) => init?.method === "POST" && JSON.parse(String(init.body)).action === "predict",

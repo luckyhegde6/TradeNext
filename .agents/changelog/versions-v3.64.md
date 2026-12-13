@@ -306,6 +306,8 @@ Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-14):
 
 **Open, not fixed.** Chartink webhook receiver not built; dedicated `EngineScanConfig`/`Run`/`Result` tables not built; concurrent confirmed publishes could double-send; remote-DB migration incident still awaiting the owner's decision.
 
+**Confidence formatting fix (2026-12-14).** Every recommendation surface now renders confidence with one decimal (`RecommendationCard`, `HistoryTab`, `SwingCard`, admin daily run detail, Scan Workflow prediction preview, intelligence `VerdictCard`); a raw float like `46.98220064724919%` can no longer reach the UI. Regression guard in `ScanWorkflowSection.test.tsx` (55.126 renders `55.1%`). Verified `tsc` clean and the affected suites 9/9.
+
 **Docs updated.** `AGENTS.md` v3.64.16; `.agents/CHANGELOG.md` + this file; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; `.agents/session-todos.md`. **Swagger/OpenAPI unchanged** in this doc pass (no route contract documented here).
 
 ## v3.64.15 (draft) — Specs 54 + 55 + visual-explainer system (2026-12-13)

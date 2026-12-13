@@ -602,7 +602,7 @@ export default function ScanWorkflowSection() {
                                 <span className="tabular-nums">target {formatMoney(p.targetPrice)}</span>
                                 <span className="tabular-nums">stop {formatMoney(p.stopLoss)}</span>
                                 <span className="tabular-nums">
-                                  confidence {p.confidence == null ? "—" : `${p.confidence}%`}
+                                  confidence {p.confidence == null ? "—" : `${Number(p.confidence.toFixed(1))}%`}
                                 </span>
                                 {p.reason && (
                                   <span className="text-amber-700 dark:text-amber-300">{p.reason}</span>
@@ -694,7 +694,7 @@ export default function ScanWorkflowSection() {
                                     <span className="tabular-nums">
                                       {prediction.confidence == null
                                         ? "—"
-                                        : `${prediction.confidence}%`}
+                                        : `${Number(prediction.confidence.toFixed(1))}%`}
                                     </span>
                                     {row.publishedAt && (
                                       <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300">

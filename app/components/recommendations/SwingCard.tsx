@@ -164,7 +164,7 @@ export default function SwingCard({ stock }: { stock: SwingStock }) {
             >
               {ACTION_META[analysis.action].label}
             </span>
-            <span className="text-xs text-gray-400">Conf {analysis.confidence}%</span>
+            <span className="text-xs text-gray-400">Conf {Number((analysis.confidence ?? 0).toFixed(1))}%</span>
             <span className="text-xs text-gray-500 ml-auto">
               {analysis.analysisMode ?? stock.analysisMode ?? "Targets"}
             </span>
