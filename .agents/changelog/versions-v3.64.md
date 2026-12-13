@@ -308,6 +308,8 @@ Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-14):
 
 **Confidence formatting fix (2026-12-14).** Every recommendation surface now renders confidence with one decimal (`RecommendationCard`, `HistoryTab`, `SwingCard`, admin daily run detail, Scan Workflow prediction preview, intelligence `VerdictCard`); a raw float like `46.98220064724919%` can no longer reach the UI. Regression guard in `ScanWorkflowSection.test.tsx` (55.126 renders `55.1%`). Verified `tsc` clean and the affected suites 9/9.
 
+**Worker auto-start on task creation (2026-12-14).** `spawnRegularTask` and `spawnAsyncTask` now fire-and-forget `ensureWorkerEngine()`: when no worker is running, the request acquires the `worker` leader lock (`failOpen: false`) and starts the 30 s poll loop, so a task can no longer sit pending with no executor. `spawnCronTask` is excluded to avoid re-entering the poll loop. Verified `worker-engine` + `task-orchestrator` suites **69/69**; `tsc` clean.
+
 **Docs updated.** `AGENTS.md` v3.64.16; `.agents/CHANGELOG.md` + this file; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; `.agents/session-todos.md`. **Swagger/OpenAPI unchanged** in this doc pass (no route contract documented here).
 
 ## v3.64.15 (draft) — Specs 54 + 55 + visual-explainer system (2026-12-13)
