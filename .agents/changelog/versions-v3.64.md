@@ -312,6 +312,8 @@ Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-14):
 
 **Post-PR increment (2026-12-14).** deploy_prep per-step timeouts (flush 2 min, ensure 1 min, mirror 2 min), enqueue dedupe and a 5-minute runner budget; the workers engine badge now says "running on another instance · holder" instead of a false "not started"; shared Chartink session (`XSRF-TOKEN` + `ci_session`, 10-minute jar, one 419/403 refresh retry, one 429 `Retry-After` retry capped at 5 s) used by the scan, backtest and legacy clients; Scan Workflow predict/publish (selection, `ready|reduced|unavailable`, confirmed publish to `StockRecommendation` + one manual Today's Picks run + one Telegram broadcast, idempotent); swing reliability: claim-first Telegram delivery (no resend when the marker write fails), bounded `swing_performance` (300 signals / 5 min) and 45-day expiry including price-less rows; confidence rounded to one decimal in every Telegram builder. Targeted suites pass, `tsc` clean.
 
+**E2E spec refresh (2026-12-15).** `e2e/decision-engine-tuning.spec.ts` now mocks `/analytics` (cards + series) and the config history instead of `/metrics`, asserts the Daily/Swing tablist instead of the removed Scope combobox, and checks the real read-only evidence plus the series-table fallback. Verified `npx playwright test e2e/decision-engine-tuning.spec.ts --project=chromium` → 4 passed.
+
 **Docs updated.** `AGENTS.md` v3.64.16; `.agents/CHANGELOG.md` + this file; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; `.agents/session-todos.md`. **Swagger/OpenAPI unchanged** in this doc pass (no route contract documented here).
 
 ## v3.64.15 (draft) — Specs 54 + 55 + visual-explainer system (2026-12-13)
