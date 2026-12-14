@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- Spec explainer for 28-accelerate-connectivity-probe.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accelerate connectivity probe — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 28</p>
+
+<header>
+  <h1>Accelerate connectivity probe + reaper resilience</h1>
+  <p class="sub">Makes Accelerate reachability visible and stops the stale-task reaper from hammering a DB that is unreachable.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/28-accelerate-connectivity-probe.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Production logs showed recurring <em>&ldquo;Stale recommendation-run reap failed &mdash; Unable to connect to the
+    Accelerate API&rdquo;</em> errors, with no in-app visibility into the outage. This spec adds a zero-business-logic,
+    fail-open probe (<code>SELECT 1</code> raced against a 3.5 s timeout, cached 60 s so reaper and dashboards share one
+    probe), an admin diagnostic route plus console card, and a reaper guard: while Accelerate is unreachable the reaper
+    returns <code>{ reapedTasks: 0, reapedRuns: 0 }</code> before any Prisma read, logging once per 5 minutes. It does not
+    fix Accelerate connectivity itself &mdash; that is an ops env/DNS action.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's functions.</p>
+  <div class="flow">
+    <span class="node">Probe: SELECT 1 (3.5 s timeout, 60 s TTL)</span><span class="arrow">&rarr;</span>
+    <span class="node">Cached result shared</span><span class="arrow">&rarr;</span>
+    <span class="node">shouldSkipReap()</span><span class="arrow">&rarr;</span>
+    <span class="node">Reaper returns 0/0, no Prisma read</span><span class="arrow">&rarr;</span>
+    <span class="node">Admin card / GET /api/admin/accelerate/probe</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/accelerateProbe.ts</code> &mdash; probe, TTL cache, <code>force</code>, <code>getLastProbe</code>, <code>shouldSkipReap</code>, <code>clearProbeCache</code></li>
+    <li><code>lib/services/worker/worker-engine.ts</code> &mdash; <code>reapStaleWorkerTasks</code> skip-on-unreachable + throttled log</li>
+    <li><code>app/api/admin/accelerate/probe/route.ts</code> &mdash; admin-gated, fail-open 200</li>
+    <li><code>app/api/admin/workers/route.ts</code> &mdash; GET gains read-only <code>accelerate</code> block</li>
+    <li><code>app/admin/ai-monitoring/page.tsx</code> &mdash; Accelerate Connectivity card</li>
+    <li><code>lib/audit.ts</code> &mdash; <code>ACCELERATE_PROBE</code> tag</li>
+    <li><code>lib/__tests__/accelerateProbe.test.ts</code>, <code>worker-engine.test.ts</code>, <code>worker-service.test.ts</code> &mdash; unit and reaper-skip coverage</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Probe unit tests (reachable, unreachable, TTL, force, skip-guard, clear)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Reaper-skip tests (0/0, no query, log throttle, counters untouched)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route tests (401 without admin, 200 shape, workers <code>accelerate</code> block)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> (46 exact) / <code>npm run lint</code> / full Jest</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live check on :3000 (probe button, card states)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Probe results are in-memory only (never persisted) and fail open. The spec itself notes that <code>SELECT 1</code> may not
+    round-trip through Accelerate in all adapter versions, so the fallback path must be tested too. The reaper skip is additive
+    to the existing breaker guard and deliberately does not touch cron-ledger outcome counters. Nothing was re-verified here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/28-accelerate-connectivity-probe.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

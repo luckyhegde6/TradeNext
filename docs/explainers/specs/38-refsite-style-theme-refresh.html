@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RefSite-style Theme Refresh + Design System — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 38</p>
+
+<header>
+  <h1>RefSite-style Theme Refresh + Design System</h1>
+  <p class="sub">Full design-token system (light + dark), Outfit/Inter typography, layered shadows and brand glow.</p>
+  <div class="meta">
+    <span><span class="badge warn">SPEC DRAFT · pending human approval</span></span>
+    <span>spec <code>.agents/specs/38-refsite-style-theme-refresh.md</code></span>
+    <span>date not recorded · RefSite capture 2026-11-03</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">A visual/UX overhaul adopting the design language of RefSite (a Next.js + Tailwind 4 reference app): a complete design-token set for light and dark, Outfit/Inter typography, layered card/header shadows, brand-tinted page glow, semantic up/down tokens, an 8-color chart palette, heat-map tiers, button micro-interactions, a 1800px responsive container, and a manual <code>.dark</code> class toggle persisted in localStorage. A deep-research appendix documents every RefSite screen, its data contract, and its UI behavior.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's §4 implementation sections.</p>
+  <div class="flow">
+    <span class="node">capture RefSite tokens</span><span class="arrow">→</span>
+    <span class="node">globals.css :root + .dark</span><span class="arrow">→</span>
+    <span class="node">tailwind.config extend</span><span class="arrow">→</span>
+    <span class="node">Outfit + Inter in layout</span>
+  </div>
+  <div class="flow">
+    <span class="node">theme init (localStorage)</span><span class="arrow">→</span>
+    <span class="node">Header 56px sticky + toggle</span><span class="arrow">→</span>
+    <span class="node">Button micro-interactions</span><span class="arrow">→</span>
+    <span class="node">surface-card + glow</span>
+  </div>
+  <div class="flow">
+    <span class="node">chart components</span><span class="arrow">→</span>
+    <span class="node">--chart-1..8</span><span class="arrow">→</span>
+    <span class="node">heat tiers (token only)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/globals.css</code> — full token block (light + <code>.dark</code>), body font, page glow</li>
+    <li><code>tailwind.config.ts</code> — colors, fonts, radius, shadows</li>
+    <li><code>app/layout.tsx</code> — Outfit + Inter via next/font, html classes, theme init</li>
+    <li><code>app/Header.tsx</code> — sticky 56px, <code>shadow-header</code>, dark toggle</li>
+    <li><code>app/components/ui/Button.tsx</code> / <code>Card.tsx</code> — micro-interactions, <code>surface-card</code> + glow</li>
+    <li><code>lib/hooks/useTheme.ts</code> — theme hook (localStorage key <code>theme</code>)</li>
+    <li>Various chart components — <code>--chart-*</code> tokens</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>useTheme</code> unit tests</td><td>planned in §12, no output</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>E2E: toggle, persistence, console, 375px overflow</td><td>planned in §12, no output</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>tsc</code> / Jest / lint / Playwright gates</td><td>DoD items, no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Draft pending human approval (D9) — nothing implemented. Purely presentational: no data/feature changes, no new routes, no migration. Only optional <code>lenis</code> is deferred. The Market Pulse / Strength dashboards are Spec 37 (separate). Token values come from a live 2026-11-03 capture of the reference app.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/38-refsite-style-theme-refresh.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

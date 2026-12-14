@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Spec explainer for 30-weekend-stale-cron-freshness.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekend-stale recommendations freshness — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 30</p>
+
+<header>
+  <h1>Weekend-stale recommendations &mdash; honest next run</h1>
+  <p class="sub">Surfaces next-run and staleness for the Mon&ndash;Fri schedule and adds a day-level weekday catch-up safety net.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/30-weekend-stale-cron-freshness.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The recommendations cron is weekday-only (<code>30 4 * * 1-5</code>), so weekend viewers saw a month-stale
+    &ldquo;Last updated&rdquo; with no explanation. This spec makes the API honest: <code>nextRunAt</code>,
+    <code>lastUpdatedAt</code> (newest <em>completed</em> run), <code>isStale</code> (&gt; 48 h, env-tunable) and a
+    <code>scheduleCron</code> descriptor, plus a neutral staleness banner on DailyPicksTab. It also adds
+    <code>ensureDailyRecommendationRan()</code> on the daemon boot and 5-min tick: on a weekday after 04:30 UTC with no
+    successful run today, no in-flight task and a healthy breaker, the leader enqueues one recommendations task.
+    The schedule itself is intentionally not changed.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's helpers and catch-up guards.</p>
+  <div class="flow">
+    <span class="node">GET /api/recommendations</span><span class="arrow">&rarr;</span>
+    <span class="node">computeFreshnessFields (nextRunAt &middot; lastUpdatedAt &middot; isStale)</span><span class="arrow">&rarr;</span>
+    <span class="node">DailyPicksTab staleness banner</span><span class="arrow">&rarr;</span>
+    <span class="node">Boot / 5-min tick catch-up</span><span class="arrow">&rarr;</span>
+    <span class="node">Guards: leader &middot; weekday &middot; &ge;04:30 UTC &middot; no run today &middot; not in flight</span><span class="arrow">&rarr;</span>
+    <span class="node">spawnRegularTask recommendations</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/dailyRecommendationService.ts</code> &mdash; <code>getNextRunAt</code>, <code>computeFreshnessFields</code>, <code>hasSuccessfulRunToday</code></li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> (or <code>worker-engine.ts</code>) &mdash; <code>ensureDailyRecommendationRan</code> wired to the existing boot/tick</li>
+    <li><code>app/api/recommendations/route.ts</code> &mdash; additive <code>nextRunAt</code>, <code>lastUpdatedAt</code>, <code>isStale</code>, <code>scheduleCron</code></li>
+    <li><code>app/components/recommendations/DailyPicksTab.tsx</code> &mdash; freshness banner (coexists with Spec 29's amber AI banner)</li>
+    <li><code>app/admin/recommendations/page.tsx</code> &mdash; next-run display for the system job</li>
+    <li><code>lib/audit.ts</code> &mdash; <code>RECOMMENDATIONS_CATCHUP</code> (enqueue only)</li>
+    <li><code>lib/__tests__/dailyRecommendationService.test.ts</code>, <code>worker-engine.test.ts</code>, <code>recommendationsRoute.test.ts</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Unit tests (next-run fallback, stale/fresh boundary, day guard variants, leader-only, audit)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route test (freshness fields; cache-hit patch)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>DailyPicksTab component test (both stale variants, absent when fresh)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live check on :3000 (banner states, mocked weekdays)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Full Jest suite (spec expects 134 suites green)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Weekend non-runs are correct (NSE is closed), so the catch-up never enqueues on Sat/Sun and never changes the cron.
+    It is a safety net for a botched weekday run or a cold instance, bounded to one run per missed weekday window by the
+    day-level guard, leader election and the existing queue dedup. The spec's own risk table notes that the truly correct
+    fix &mdash; making the run succeed &mdash; belongs to Specs 28/29. Nothing was re-verified here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/30-weekend-stale-cron-freshness.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

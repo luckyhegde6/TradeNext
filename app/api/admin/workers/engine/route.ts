@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { startWorker, stopWorkerEngine, isWorkerRunning } from "@/lib/services/worker/worker-engine";
 import { startCronDaemon, stopCronDaemon, getCronDaemonStatus } from "@/lib/services/worker/cron-daemon";
+import { LEADER_SELF } from "@/lib/services/leader";
 import logger from "@/lib/logger";
 import { auth } from "@/lib/auth";
 
@@ -61,7 +62,8 @@ export async function GET() {
         return NextResponse.json({
             isRunning: isWorkerRunning(),
             cronDaemon: getCronDaemonStatus(),
-            workerId: process.pid
+            workerId: process.pid,
+            instanceId: LEADER_SELF
         });
     } catch (error) {
         logger.error({ msg: "Engine status error", error });

@@ -57,6 +57,23 @@ try {
 
 ---
 
+## Verified mover endpoints (2026-12-13)
+
+Verified live in Chrome DevTools on **www.nseindia.in**. The repo client targets
+**www.nseindia.com** (`NSE_BASE` in `lib/nse-client.ts`) and callers pass only paths/query
+strings, so a host mismatch surfaces as a fetch failure, not a code change.
+
+| NSE endpoint | Repo route | Shape | Key fields |
+|---|---|---|---|
+| `/api/live-analysis-volume-gainers` | `/api/nse/volume-gainers` | `{ data: Row[], timestamp }` | `symbol`, `companyName`, `volume` (string, e.g. `"221.74 L"`), `week1AvgVolume`, `week1volChange`, `week2AvgVolume`, `week2volChange`, `ltp`, `pChange`, `turnover` (string, e.g. `"1,753.99 Cr"`) |
+| `/api/live-analysis-price-band-hitter` | `/api/nse/price-band-hitters` | `{ upper: { AllSec: { data: Row[] }, … }, count: { TOTAL, UPPER, LOWER, BOTH }, lower, both }` | `symbol`, `series`, `nearWKH`, `nearWKL`, `ltp`/`change`/`pChange` (numeric strings → numbers), `priceBand`, `highPrice`, `lowPrice`, `yearHigh`, `yearLow`, `totalTradedVol`, `turnover`, `totalTradedVolcsv`, `turnovercsv` |
+| `/api/live-analysis-52weekhighstock` (counts) + `/api/live-analysis-data-52weekhighstock` (rows) | `/api/nse/52-week-high` | counts `{ high, low }`; rows `{ high, data: Row[], timestamp }` | `change`, `comapnyName` (NSE typo → normalized `companyName`), `ltp`, `nearWKH`, `nearWKL`, `new52WHL`, `pChange`, `prev52WHL`, `prevClose` (string → number/null), `prevHLDate` (`"-"` → null), `series`, `symbol` |
+
+Normalizers live in `lib/nse/normalize.ts` (`normalizeVolumeGainers`,
+`normalizePriceBandHitters`, `normalize52WeekHigh`) and never throw on missing fields.
+
+---
+
 ## NSE Historical Data (Backtest + MCP)
 
 ### Endpoint

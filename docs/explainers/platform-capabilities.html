@@ -424,7 +424,7 @@ missed tick? ──catchUpMissedCronJobs()──► WorkerTask (pending)
 </pre>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-workers-1440.png" alt="Admin workers page with tasks, workers and logs tabs, engine start/stop controls and a scheduler leadership card." loading="lazy" />
+    <img src="./images/explainer-admin-utils-workers-1440.webp" alt="Admin workers page with tasks, workers and logs tabs, engine start/stop controls and a scheduler leadership card." loading="lazy" />
     <figcaption><span class="pill">local capture</span> <code>/admin/utils/workers</code> at 1440×900 (local dev server, admin session, 2026-12-12). This is the operator's window into the engine described above: per-instance heartbeats, the scheduler leader card, engine start/stop and the Accelerate probe. The state shown is this local instance's, not a cluster-wide or production view.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> see which instance holds the worker/scheduler role, start or stop the in-process engine, manage queued tasks and read worker logs. Leadership and heartbeats are the durable signals; the engine's “running” flag is per instance and not live truth for the whole deployment.</p>
@@ -606,7 +606,7 @@ cron 10:00 IST ──► runDailyRecommendations()
   </table>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-decision-engine-tuning-1440.png" alt="Decision Engine Tuning page with scope and parameter selectors, a bounded slider with numeric input, a metrics chart and Validate, Apply and Rollback buttons." loading="lazy" />
+    <img src="./images/explainer-admin-decision-engine-tuning-1440.webp" alt="Decision Engine Tuning page with scope and parameter selectors, a bounded slider with numeric input, a metrics chart and Validate, Apply and Rollback buttons." loading="lazy" />
     <figcaption><span class="pill">local capture</span> <code>/admin/decision-engine-tuning</code> at 1440×900 (local dev server, admin session, 2026-12-12). The four control kinds from Spec 50 render together: <code>select</code> for scope/parameter, a bounded <code>slider</code> with an exact numeric <code>input</code>, and a metrics <code>chart</code>. Chart values are local aggregate data, not production performance.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> read the current allow-listed parameter set and its aggregate metrics, stage a bounded value, dry-run it with Validate, then Apply (version-checked and audited) or Rollback to an earlier version as a new version. The feature flag is off by default, so until an operator enables it the page is read-only.</p>
@@ -670,7 +670,7 @@ Admin /admin/notifications (or API)
 </pre>
 
   <figure class="shot">
-    <img src="./images/explainer-admin-utils-notifications-1440.png" alt="Admin notifications ledger with filters, a table of outbound notifications and a detail panel." loading="lazy" />
+    <img src="./images/explainer-admin-utils-notifications-1440.webp" alt="Admin notifications ledger with filters, a table of outbound notifications and a detail panel." loading="lazy" />
     <figcaption><span class="pill">local capture</span> <code>/admin/utils/notifications</code> at 1440×900 (local dev server, admin session, 2026-12-12). The admin face of the <code>OutboundNotification</code> ledger: filters, the result list and one entry's detail. Rows are local sandbox data; recipient identifiers and message bodies are intentionally not reproduced in this document.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> locate a delivery, inspect its status and attempt count, then retry or cancel it. Retry sends again through Telegram and cancel stops a queued delivery, so both actions are delivery-affecting and audited; sent entries cannot be cancelled.</p>

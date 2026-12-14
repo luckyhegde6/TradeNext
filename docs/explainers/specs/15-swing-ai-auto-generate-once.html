@@ -1,0 +1,104 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/15-swing-ai-auto-generate-once.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing AI auto-generate-once — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 15</p>
+
+<header>
+  <h1>Spec 15 — Swing AI auto-generate-once (stale-proof, budget-safe)</h1>
+  <p class="sub">Generates a swing AI target only on two real user intents: a watchlist add (that symbol) or a genuinely empty Swing tab (seed once), never on plain page load.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/15-swing-ai-auto-generate-once.md</code></span>
+    <span>2026-09-20</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Keeps the v3.40.4 "stored, not regenerated" guarantee while fixing its obverse gap: a brand-new user saw a permanent empty Swing tab with no path to first content except a hidden manual refresh.
+    Adds <code>generateSwingTargetForSymbol()</code> (single-symbol scan + AI, persisted back to the feed, no-op when a fresh target exists) and <code>seedSwingTargetsOnce()</code> (a per-user dot flag, one generation pass, then no-op).
+    A new session-guarded <code>POST /api/recommendations/swing/analyze</code> route triggers either path, and the tab shows a "targeting…"/"seeding…" state while it resolves.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §1 and §8 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">add stock to watchlist</span><span class="arrow">→</span>
+    <span class="node">fire-and-forget single-symbol generation</span><span class="arrow">→</span>
+    <span class="node">persist target</span><span class="arrow">→</span>
+    <span class="node">Swing tab chip resolves</span>
+  </div>
+  <div class="flow">
+    <span class="node">Swing tab, no stored targets</span><span class="arrow">→</span>
+    <span class="node">seed once (per-user dot flag)</span><span class="arrow">→</span>
+    <span class="node">content</span><span class="arrow">→</span>
+    <span class="node">reload serves stored, zero AI</span>
+  </div>
+  <div class="flow">
+    <span class="node">plain load / poll with stored targets</span><span class="arrow">→</span>
+    <span class="node">serve stored (v3.40.4 behavior)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/swingRecommendationService.ts</code> — <code>generateSwingTargetForSymbol</code> + <code>seedSwingTargetsOnce</code></li>
+    <li><code>app/api/recommendations/swing/analyze/route.ts</code> (created) — Zod-validated <code>{ symbol?, forceSeed? }</code>, session guarded</li>
+    <li><code>app/components/recommendations/SwingTab.tsx</code> — watchlist-add and empty-state triggers; keeps <code>analyze=0</code> loads</li>
+    <li><code>lib/services/watchlistService.ts</code> (or the add-to-watchlist route) — fire-and-forget on add</li>
+    <li><code>lib/audit.ts</code> — <code>SWING_TARGET_GENERATED</code>, <code>SWING_SEEDED</code></li>
+    <li><code>lib/__tests__/swingAutoGenerateService.test.ts</code> (created), <code>swingRecommendationService.test.ts</code> (modified)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">No results are recorded in the spec; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>Unit tests (auto-generate + seed)</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Integration: POST 401 / 400 / 200</td><td>contract only</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Playwright headed (watchlist-add, seed, no AI on load)</td><td>described as a gate, no result</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> / <code>npm run lint</code></td><td>targets: 0 new errors / 0 errors</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.
+    The UI states it describes (targeting chip, seeding state, stored serve) were not captured.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>This is a draft awaiting human approval, and it records no implementation status. Two open questions remain: whether the watchlist-add trigger fires from the watchlist route or the Swing tab, and whether the empty-state seed blocks the first render. It depends on the v3.40.4 serve fix in the still-open PR #131. Rate-limit and AI-failure paths are specified as safe returns, not observed.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/15-swing-ai-auto-generate-once.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

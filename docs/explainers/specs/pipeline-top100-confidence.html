@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/pipeline-top100-confidence.html
+  Shared style: _style.css. Reconstructed from the spec text; no UI capture exists.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Recommendation Pipeline Redesign (top 100 → confidence) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / pipeline-top100-confidence</p>
+
+<header>
+  <h1>Daily Recommendation Pipeline Redesign</h1>
+  <p class="sub">Send the top 100 stocks by market cap to AI, then rank BUY/SELL picks by confidence instead of screener agreement.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/pipeline-top100-confidence.md</code></span>
+    <span>2026-08-18</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Three problems: only 50 stocks reached AI, ranked by a composite score that misses high-confidence picks;
+    the primary model errored without a working fallback; and all-HOLD runs gave no visual separation between
+    actionable and non-actionable picks. The redesign selects the top 100 by market cap, analyzes all 100,
+    partitions BUY/SELL from HOLD, ranks the actionable set by confidence and keeps the top 50 as top picks
+    while still storing all 100. Today’s Picks shows BUY/SELL in the main grid and HOLDs in a collapsible section.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the “New flow” in §1 Proposed Changes.</p>
+  <div class="flow">
+    <span class="node">Screener (600+)</span><span class="arrow">→</span>
+    <span class="node">top 100 by market cap</span><span class="arrow">→</span>
+    <span class="node">AI analyze 100</span><span class="arrow">→</span>
+    <span class="node">partition BUY/SELL vs HOLD</span><span class="arrow">→</span>
+    <span class="node">rank by confidence, top 50</span><span class="arrow">→</span>
+    <span class="node">persist 100; top 50 isTopPick</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/dailyRecommendationService.ts</code> — remove step-2 cap, add <code>selectTopByMarketCap(results, 100)</code>, <code>MAX_AI_STOCKS</code> 50 → 100, partition and rank</li>
+    <li><code>lib/services/ai/recommendation-agent.ts</code> — ensure the fallback chain is actually attempted per batch</li>
+    <li><code>lib/services/ai/config.ts</code> — verify the model chain includes fallbacks</li>
+    <li><code>app/components/recommendations/DailyPicksTab.tsx</code> — separate HOLD section, updated summary cards</li>
+    <li><code>lib/__tests__/dailyRecommendationService.test.ts</code> — updated pipeline tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Pipeline sends top 100 and ranks actionable by confidence</td><td>Success criterion only; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>AI fallback chain when the primary model fails</td><td>Success criterion only; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test</code> (existing tests pass)</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live verification on tradenext6.netlify.app</td><td>Listed as a success criterion; no evidence recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>DRAFT on branch <code>feat/recs-pipeline-v2</code>; nothing is claimed as implemented here. Out of scope:
+    changing the AI model itself, the 7 screener templates, and the Swing pipeline. The model ID named in the
+    spec is a point-in-time choice — free model IDs change, so verify it still exists in the live catalog
+    before relying on it. Storing 100 rows but flagging 50 means History can show more than Today’s Picks.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/pipeline-top100-confidence.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

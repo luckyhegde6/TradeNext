@@ -34,7 +34,7 @@ export default function VerdictCard({ verdict, confidence, conviction }: Verdict
         </div>
         <div className="text-right">
           <div className="text-sm font-medium text-gray-500 dark:text-gray-400">Confidence</div>
-          <div className={`text-2xl font-bold ${style.text} mt-1`}>{confidence}%</div>
+          <div className={`text-2xl font-bold ${style.text} mt-1`}>{Number((confidence ?? 0).toFixed(1))}%</div>
           <div className="w-24 h-2 bg-gray-200 dark:bg-slate-700 rounded-full mt-2">
             <div
               className={`h-2 rounded-full ${style.bar}`}

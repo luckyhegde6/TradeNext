@@ -28,6 +28,22 @@
 
 ## Quick Reference
 
+### Chartink Decision Engine scan increment (v3.64.16 draft; 2026-12-14; branch `feature/admin-tuning-analytics`)
+- [x] Four Decision Engine Chartink templates in `lib/services/chartink-scans/decision-engines.json` (`ENGINE_SWING_BUY`, `ENGINE_SWING_SELL`, `ENGINE_INTRADAY_SHORT`, `ENGINE_BTST_BUY`), registered as the "Decision Engine Scans" category.
+- [x] Shared Chartink session `lib/services/chartinkSession.ts` (cookie jar `XSRF-TOKEN` + `ci_session`, 10 min; `chartinkFetch` one 419/403 refresh-retry + one 429 `Retry-After` retry cap 5s) used by `chartinkScanService`, `chartinkBacktestService`, `chartinkService`.
+- [x] Decision Engine Scan Workflow tab: engine dropdown, run now with IST window guards, results table + selection, prediction preview (`ready`/`reduced`/`unavailable`) persisted in `ChartinkScreenerResult.raw`, confirmed publish (`StockRecommendation` + one manual Today's Picks run + one Telegram broadcast, idempotent).
+- [x] Live validation 2026-12-14: Swing BUY 8, Swing SELL 227, Intraday SHORT 37, BTST BUY 15 matches; Chartink UI flow returned the same 8 symbols as the API for Swing BUY (same set, ordering differs). Lesson 197 (XSRF cookie pair). Visual spec `docs/explainers/specs/56-chartink-engine-scan-visual-spec.html`.
+- [x] Verified (observed 2026-12-14): `npx tsc --noEmit` clean; full Jest **186/186 suites, 2477 passed, 4 skipped, 0 failed**; `npm run lint` 0 errors (warnings only); `npm run quickbuild` **212 static pages**.
+- [ ] **Open, not fixed:** Chartink webhook receiver not built; dedicated `EngineScanConfig`/`Run`/`Result` tables not built; concurrent confirmed publishes could double-send; remote-DB migration incident still awaiting the owner's decision.
+
+### Specs 54 + 55 + visual-explainer system (v3.64.15 draft; 2026-12-13; branch `feature/admin-tuning-analytics`)
+- [x] **Spec 54:** scope-keyed tuning KV, per-scope versions, scoped rollback; fail-safe 60s runtime snapshot consumed by `fallbackAnalysis`/`recommendationLevelEvaluator` with explicit scope; analytics + drilldown admin routes; tuning UI Daily/Swing cards, line chart, drilldown, value presets, version history, Swing predictions/frequent stops/signals table.
+- [x] **Spec 55:** NSE mover routes (`volume-gainers`, `price-band-hitters`, `52-week-high`) + normalizers/tests/OpenAPI; `/markets/analytics` market overview (quote header, mover band, NSE chart deep links, RSS news, fake fallbacks removed); market scan (`MarketScanSlot`/`MarketScanItem`, prediction service, `market_scan` cron `0 4,7,10 * * 1-5` UTC, worker task + runtime budget, admin cards/drilldown/selection/confirmed posting to `StockRecommendation` + market watch + Today's Picks + Telegram); dashboard market watch widget + public `/api/market-watch`; admin stock-recommendations Zod.
+- [x] **Visual explainer system:** `.agents/skills/visual-explainer`, `.agents/agents/visual-explainer.md` wired in `opencode.json`; 63 spec explainers + index under `docs/explainers/specs/`; explainer images WebP; template + README.
+- [x] Verified `npx tsc --noEmit` clean; full Jest **180/180 suites, 2403 passed, 4 skipped, 0 failed**; `npm run lint` 0 errors (warnings only); `npm run quickbuild` **211 static pages**; local migration `20261212T2246_add_market_scan` on **LOCAL Docker only** (`migration status` Up to date).
+- [ ] **Open findings (recorded, not fixed):** Telegram deliveries page reads `AuditLog` instead of `OutboundNotification` + breadcrumb always Overview; dead `/auth` breadcrumb 404; production `/api/admin/recommendations` ~7.3s and stale since 2026-12-10.
+- [ ] **Incident:** first `prisma db migrate` resolved `.env` and applied the additive scan migration to remote db.prisma.io; no data altered, no rollback attempted (Lesson 196). Production cutover still requires explicit approval.
+
 ### Spec 51 admin worker-console resilience (v3.64.14 draft; 2026-12-13)
 - [x] Foundation `resilientAdminFetch` + `ResilientPanel`/`StatusBadge`; independent panels on tasks/workers/cron; per-panel retry + last-known; live engine badge; two-step controls; explicit daemon states; 401 redirect to `/auth/signin?expired=1` + "Login expired".
 - [x] Q4 async Run Now: requeue + **202 `{queued:true}`**, no in-request `executeTask`; worker suites 4/4.

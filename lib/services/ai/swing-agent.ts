@@ -461,6 +461,7 @@ export function normalizeSwingAnalysis(
     price: entryPrice,
     targetPrice: toNumber(raw.targetPrice),
     stopLoss: toNumber(raw.stopLoss),
+    scope: "swing",
   });
 
   if (!evaluation.valid && evaluation.corrections.length > 0) {
@@ -549,7 +550,7 @@ function clampEntry(action: SwingAction, entry: number, price: number): number {
 }
 
 function failedSwingResult(stock: SwingAnalysisInput, error: string): SwingAnalysisResult {
-  const analysis = calculateFallbackSwingAnalysis(stock);
+  const analysis = calculateFallbackSwingAnalysis(stock, "swing");
   return {
     ...stock,
     // Prediction targets are real, actionable levels — mark success so the swing

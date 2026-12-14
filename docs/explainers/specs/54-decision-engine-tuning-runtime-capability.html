@@ -1,0 +1,105 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/54-decision-engine-tuning-runtime-capability.html
+  Shared style: _style.css. Reconstructed from the spec text.
+  Images captured 2026-12-13 on the local production build; they show the tuning surface, not proof of this draft capability.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Engine Tuning Runtime + Analytics — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 54</p>
+
+<header>
+  <h1>Decision Engine Tuning Runtime + Analytics</h1>
+  <p class="sub">One admin tuning surface for Daily and Swing: stat cards, a line chart, drilldown, the full prediction list, and runtime parameter changes within approved bounds.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/54-decision-engine-tuning-runtime-capability.md</code></span>
+    <span>2026-12-13</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    An admin operator sees Daily Recommendations and Swing prediction performance on one surface and can change
+    approved prediction parameters at runtime. A change is scoped (Daily or Swing), versioned, auditable and
+    reversible; the running pipelines read the active snapshot with fail-safe defaults. The spec states that a
+    tuning value stored but inert is a failure of this capability. It builds on Spec 50 (Phase B was read-only);
+    the user chose full runtime tuning on 2026-12-13.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the CAPABILITY text and the IMPLEMENTATION CONTRACT.</p>
+  <div class="flow">
+    <span class="node">Pipeline entry (daily / swing start)</span><span class="arrow">→</span>
+    <span class="node">ensureRuntimeSnapshot(scope)</span><span class="arrow">→</span>
+    <span class="node">pure functions read snapshot (60 s TTL, fail-safe defaults)</span><span class="arrow">→</span>
+    <span class="node">admin tunes within bounds</span><span class="arrow">→</span>
+    <span class="node">apply: scoped, versioned, audited</span><span class="arrow">→</span>
+    <span class="node">local refresh; other instances converge in TTL</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/admin/decision-engine-tuning/page.tsx</code> → <code>app/components/decision-engine-tuning/DecisionEngineTuningClient.tsx</code> — tuning UI</li>
+    <li><code>app/api/admin/decision-engine-tuning/{config,metrics,validate,apply,rollback}/route.ts</code> — existing APIs, to be extended per scope</li>
+    <li><code>lib/services/decision-engine-tuning/{types,persistence,paramInventory,metrics,http,bounds}.ts</code> — 4-param allow-list, KV row in <code>Secret.metadata</code></li>
+    <li><code>lib/services/ai/fallbackAnalysis.ts</code>, <code>lib/services/recommendationLevelEvaluator.ts</code> — runtime consumers (currently inert)</li>
+    <li><code>app/api/admin/recommendations/route.ts</code> + <code>app/admin/recommendations/daily/page.tsx</code> — the four Daily stat numbers</li>
+    <li><code>/api/recommendations/performance?scope=swing</code> + <code>lib/services/recommendationPerformanceService.ts</code> — detailed list</li>
+    <li>Proposed: <code>GET .../analytics?scope=&amp;days=</code> and <code>GET .../drilldown?scope=&amp;status=&amp;from=&amp;to=&amp;limit=&amp;offset=</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Production <code>/api/admin/recommendations</code> stats, 2026-12-13</td><td>7.3 s; <code>totalRuns 100</code>, <code>activeTrackers 1783</code>, <code>active 1696</code>, <code>tracking 87</code>, <code>target_achieved 143</code>, <code>stop_loss_hit 216</code>; stale since 2026-12-10</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td><code>/admin/decision-engine-tuning</code> Daily metrics</td><td>359 samples, 39.83% hit rate, 1.70% average return</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td><code>/recommendations</code> Performance tab</td><td>2,142 rows with a Daily/Swing scope selector</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td>Runtime consumers of persisted values</td><td>Grep: no production code outside the tuning module calls <code>readTuningConfig()</code></td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> · <code>npm run test</code> · <code>npm run lint</code> · <code>npm run quickbuild</code></td><td>No implementation in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <p class="sub">Captured 2026-12-13 on the local production build. These show the existing tuning surface, not proof of this draft capability.</p>
+  <figure><img src="../images/spec54-55/03-tuning-daily.webp" alt="Decision engine tuning page, Daily scope"><figcaption>Daily tuning view. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/04-tuning-drilldown.webp" alt="Tuning drilldown view"><figcaption>Drilldown. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/05-tuning-preset-custom.webp" alt="Tuning value preset set to custom"><figcaption>Preset / custom value. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/06-tuning-swing.webp" alt="Decision engine tuning page, Swing scope"><figcaption>Swing tuning view. Captured 2026-12-13.</figcaption></figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>DRAFT awaiting human approval; nothing is implemented here. Persistence currently has no scope key, so a
+    Daily apply can supersede the Swing set, and <code>rollbackTuningConfig</code> ignores scope. Metrics load all
+    tracker/signal rows unbounded, and per-version attribution does not exist. The production flag was enabled
+    2026-12-13, but it is read at call time and needs a restart/redeploy. Trackers were last updated 2026-12-10,
+    so every analytics number is faithfully stale. No schema, package, env or production change is approved by
+    this spec; any migration needs separate permission.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/54-decision-engine-tuning-runtime-capability.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

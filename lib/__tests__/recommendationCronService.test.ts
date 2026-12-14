@@ -49,6 +49,8 @@ import {
   AI_CONNECTION_TEST_CRON_EXPR,
   HISTORICAL_PRICE_SYNC_CRON_NAME,
   HISTORICAL_PRICE_SYNC_CRON_EXPR,
+  MARKET_SCAN_CRON_NAME,
+  MARKET_SCAN_CRON_EXPR,
   SYSTEM_CRON_TIMEZONE,
   SYSTEM_JOB_NAME_BY_TASK_TYPE,
 } from "@/lib/services/recommendationCronService";
@@ -203,12 +205,12 @@ describe("ensureRecommendationCrons", () => {
     prisma.cronJob.deleteMany.mockResolvedValue({ count: 0 });
   });
 
-  it("creates all five system jobs; Historical Price Sync carries dryRun:false (Spec 35)", async () => {
+  it("creates all six system jobs; Historical Price Sync carries dryRun:false (Spec 35)", async () => {
     prisma.cronJob.findFirst.mockResolvedValue(null);
 
     const result = await ensureRecommendationCrons();
 
-    expect(prisma.cronJob.create).toHaveBeenCalledTimes(5);
+    expect(prisma.cronJob.create).toHaveBeenCalledTimes(6);
     const aiCall = prisma.cronJob.create.mock.calls.find(
       (args: unknown[]) => (args[0] as { data?: { name?: string } }).data?.name === AI_CONNECTION_TEST_CRON_NAME,
     );
@@ -231,7 +233,17 @@ describe("ensureRecommendationCrons", () => {
     // executeHistoricalPriceSync's payload (payload.dryRun read there).
     expect(syncData.data.config).toEqual({ systemManaged: true, timezone: SYSTEM_CRON_TIMEZONE, dryRun: false });
 
-    expect(result.ensured).toBe(5);
+    const scanCall = prisma.cronJob.create.mock.calls.find(
+      (args: unknown[]) => (args[0] as { data?: { name?: string } }).data?.name === MARKET_SCAN_CRON_NAME,
+    );
+    expect(scanCall).toBeDefined();
+    const scanData = (scanCall as unknown[])[0] as { data: { taskType: string; cronExpression: string; isActive: boolean; config: Record<string, unknown> } };
+    expect(scanData.data.taskType).toBe("market_scan");
+    expect(scanData.data.cronExpression).toBe(MARKET_SCAN_CRON_EXPR);
+    expect(scanData.data.isActive).toBe(true);
+    expect(scanData.data.config).toEqual({ systemManaged: true, timezone: SYSTEM_CRON_TIMEZONE });
+
+    expect(result.ensured).toBe(6);
     expect(result.jobs).toEqual(
       expect.arrayContaining([
         {
@@ -244,8 +256,19 @@ describe("ensureRecommendationCrons", () => {
           taskType: "historical_price_sync",
           cronExpression: HISTORICAL_PRICE_SYNC_CRON_EXPR,
         },
+        {
+          name: MARKET_SCAN_CRON_NAME,
+          taskType: "market_scan",
+          cronExpression: MARKET_SCAN_CRON_EXPR,
+        },
       ]),
     );
+  });
+
+  it("schedules Market Scan (System) at the three IST slots on weekdays (Spec 55 T7)", () => {
+    // 04:00 / 07:00 / 10:00 UTC = 09:30 / 12:30 / 15:30 IST, Mon-Fri.
+    expect(MARKET_SCAN_CRON_NAME).toBe("Market Scan (System)");
+    expect(MARKET_SCAN_CRON_EXPR).toBe("0 4,7,10 * * 1-5");
   });
 
   it("self-heals a Historical Price Sync row whose config lost dryRun:false (Spec 35)", async () => {
@@ -269,16 +292,17 @@ describe("ensureRecommendationCrons", () => {
       }),
     });
     expect(prisma.cronJob.create).not.toHaveBeenCalled();
-    expect(result.ensured).toBe(5);
+    expect(result.ensured).toBe(6);
   });
 
-  it("creates the Historical Price Sync job when absent while the other four exist unchanged (Spec 35)", async () => {
+  it("creates the Historical Price Sync job when absent while the other five exist unchanged (Spec 35)", async () => {
     const BASE_CONFIG = { systemManaged: true, timezone: SYSTEM_CRON_TIMEZONE };
     const existingByDef: Record<string, { id: string; name: string; taskType: string; cronExpression: string; isActive: boolean; config: Record<string, unknown> }> = {
       [RECOMMENDATION_CRON_NAME]: { id: "r1", name: RECOMMENDATION_CRON_NAME, taskType: "recommendations", cronExpression: RECOMMENDATION_CRON_EXPR, isActive: true, config: BASE_CONFIG },
       [RECOMMENDATION_PERFORMANCE_CRON_NAME]: { id: "r2", name: RECOMMENDATION_PERFORMANCE_CRON_NAME, taskType: "recommendation_performance", cronExpression: RECOMMENDATION_PERFORMANCE_CRON_EXPR, isActive: true, config: BASE_CONFIG },
       [MARKET_SYNC_CRON_NAME]: { id: "r3", name: MARKET_SYNC_CRON_NAME, taskType: "market_data", cronExpression: MARKET_SYNC_CRON_EXPR, isActive: true, config: BASE_CONFIG },
       [AI_CONNECTION_TEST_CRON_NAME]: { id: "r4", name: AI_CONNECTION_TEST_CRON_NAME, taskType: "ai_connection_test", cronExpression: AI_CONNECTION_TEST_CRON_EXPR, isActive: true, config: BASE_CONFIG },
+      [MARKET_SCAN_CRON_NAME]: { id: "r6", name: MARKET_SCAN_CRON_NAME, taskType: "market_scan", cronExpression: MARKET_SCAN_CRON_EXPR, isActive: true, config: BASE_CONFIG },
       // r5 absent — the pre-Spec-35 deployment state everywhere
     };
     prisma.cronJob.findFirst.mockImplementation(
@@ -295,11 +319,11 @@ describe("ensureRecommendationCrons", () => {
     expect(created.taskType).toBe("historical_price_sync");
     expect(created.cronExpression).toBe(HISTORICAL_PRICE_SYNC_CRON_EXPR);
     expect(created.config).toEqual({ ...BASE_CONFIG, dryRun: false });
-    // The 4 existing rows only get their nextRun recomputed (no config rewrite).
-    expect(prisma.cronJob.update).toHaveBeenCalledTimes(4);
+    // The 5 existing rows only get their nextRun recomputed (no config rewrite).
+    expect(prisma.cronJob.update).toHaveBeenCalledTimes(5);
   });
 
-  it("recomputes nextRun (no create) when all five jobs exist unchanged", async () => {
+  it("recomputes nextRun (no create) when all six jobs exist unchanged", async () => {
     const BASE_CONFIG = { systemManaged: true, timezone: SYSTEM_CRON_TIMEZONE };
     const existingByDef: Record<string, { id: string; name: string; taskType: string; cronExpression: string; isActive: boolean; config: Record<string, unknown> }> = {
       [RECOMMENDATION_CRON_NAME]: { id: "r1", name: RECOMMENDATION_CRON_NAME, taskType: "recommendations", cronExpression: RECOMMENDATION_CRON_EXPR, isActive: true, config: BASE_CONFIG },
@@ -307,6 +331,7 @@ describe("ensureRecommendationCrons", () => {
       [MARKET_SYNC_CRON_NAME]: { id: "r3", name: MARKET_SYNC_CRON_NAME, taskType: "market_data", cronExpression: MARKET_SYNC_CRON_EXPR, isActive: true, config: BASE_CONFIG },
       [AI_CONNECTION_TEST_CRON_NAME]: { id: "r4", name: AI_CONNECTION_TEST_CRON_NAME, taskType: "ai_connection_test", cronExpression: AI_CONNECTION_TEST_CRON_EXPR, isActive: true, config: BASE_CONFIG },
       [HISTORICAL_PRICE_SYNC_CRON_NAME]: { id: "r5", name: HISTORICAL_PRICE_SYNC_CRON_NAME, taskType: "historical_price_sync", cronExpression: HISTORICAL_PRICE_SYNC_CRON_EXPR, isActive: true, config: { ...BASE_CONFIG, dryRun: false } },
+      [MARKET_SCAN_CRON_NAME]: { id: "r6", name: MARKET_SCAN_CRON_NAME, taskType: "market_scan", cronExpression: MARKET_SCAN_CRON_EXPR, isActive: true, config: BASE_CONFIG },
     };
     prisma.cronJob.findFirst.mockImplementation(
       async ({ where }: { where: { name: string } }) => existingByDef[where.name] ?? null,
@@ -320,15 +345,15 @@ describe("ensureRecommendationCrons", () => {
     // v3.10.1: nextRun is ALWAYS recomputed with UTC semantics so rows
     // anchored by the old local-timezone parser self-correct. No create.
     expect(prisma.cronJob.create).not.toHaveBeenCalled();
-    expect(prisma.cronJob.update).toHaveBeenCalledTimes(5);
+    expect(prisma.cronJob.update).toHaveBeenCalledTimes(6);
     for (const call of prisma.cronJob.update.mock.calls) {
       const { data, where } = call[0] as { data: Record<string, unknown>; where: { id: string } };
-      expect(where.id).toMatch(/^r[1-5]$/);
+      expect(where.id).toMatch(/^r[1-6]$/);
       // Only nextRun changes when the definition hasn't drifted.
       expect(Object.keys(data)).toEqual(["nextRun"]);
       expect(data.nextRun).toBeInstanceOf(Date);
     }
-    expect(result.ensured).toBe(5);
+    expect(result.ensured).toBe(6);
   });
 
   it("self-heals a drifted AI Connection Test job (inactive/old expr) via update", async () => {
@@ -353,7 +378,7 @@ describe("ensureRecommendationCrons", () => {
       }),
     });
     expect(prisma.cronJob.create).not.toHaveBeenCalled();
-    expect(result.ensured).toBe(5);
+    expect(result.ensured).toBe(6);
   });
 
   it("self-heals a row whose config drifted to the old IST timezone (spec 25)", async () => {
@@ -378,7 +403,7 @@ describe("ensureRecommendationCrons", () => {
         config: { systemManaged: true, timezone: SYSTEM_CRON_TIMEZONE },
       }),
     });
-    expect(result.ensured).toBe(5);
+    expect(result.ensured).toBe(6);
   });
 
   it("deletes duplicate system jobs keeping the earliest row (v3.8.0)", async () => {
@@ -399,18 +424,19 @@ describe("ensureRecommendationCrons", () => {
     expect(prisma.cronJob.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ["r1-dup"] } },
     });
-    expect(result.ensured).toBe(5);
+    expect(result.ensured).toBe(6);
   });
 });
 
 describe("SYSTEM_JOB_NAME_BY_TASK_TYPE", () => {
-  it("maps all five system task types to their job names", () => {
+  it("maps all six system task types to their job names", () => {
     expect(SYSTEM_JOB_NAME_BY_TASK_TYPE).toEqual({
       recommendations: RECOMMENDATION_CRON_NAME,
       recommendation_performance: RECOMMENDATION_PERFORMANCE_CRON_NAME,
       market_data: MARKET_SYNC_CRON_NAME,
       ai_connection_test: AI_CONNECTION_TEST_CRON_NAME,
       historical_price_sync: HISTORICAL_PRICE_SYNC_CRON_NAME,
+      market_scan: MARKET_SCAN_CRON_NAME,
     });
   });
 

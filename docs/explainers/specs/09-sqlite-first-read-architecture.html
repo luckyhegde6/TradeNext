@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/09-sqlite-first-read-architecture.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLite-First NSE Read Architecture — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 09</p>
+
+<header>
+  <h1>Spec 09 — SQLite-First NSE Read Architecture + Low-Frequency Prisma Sync</h1>
+  <p class="sub">Hot routes read memory then SQLite; Prisma shrinks to boot hydration, auth and a 6-hour one-way push, while NSE calls get anti-blacklist discipline.</p>
+  <div class="meta">
+    <span><span class="badge ok">complete</span></span>
+    <span>spec <code>.agents/specs/09-sqlite-first-read-architecture.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Makes SQLite the first read tier for derived and market data, with Prisma as a last-resort read fallback and the authority only for auth.
+    Every instance hydrates its empty SQLite from Prisma at boot; the only recurring sync is a leader-gated 6-hour push from SQLite to Prisma driven by a <code>_sync_outbox</code> table.
+    NSE fetches become single-flight, throttled and cooled down after bursts, and sync history moves from memory into a durable <code>sync_history</code> table.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the read/write paths in the spec (§3–§4); no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">request / page</span><span class="arrow">→</span>
+    <span class="node">memory cache</span><span class="arrow">→</span>
+    <span class="node">SQLite mirror</span><span class="arrow">→</span>
+    <span class="node">miss: NSE API (throttled) or Prisma last resort</span><span class="arrow">→</span>
+    <span class="node">write-through + <code>_sync_outbox</code></span><span class="arrow">→</span>
+    <span class="node">6h leader push</span><span class="arrow">→</span>
+    <span class="node">Prisma</span>
+  </div>
+  <div class="flow">
+    <span class="node">boot, every instance</span><span class="arrow">→</span>
+    <span class="node">Prisma (low-frequency set)</span><span class="arrow">→</span>
+    <span class="node">SQLite hydrate</span><span class="arrow">→</span>
+    <span class="node">serve</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/sqlite.ts</code> — mirror tables, <code>sync_history</code>, <code>_sync_outbox</code>, boot hydration, push engine</li>
+    <li><code>lib/services/nseRateGuard.ts</code> — single-flight, min-interval throttle, stale-while-revalidate, burst cooldown</li>
+    <li><code>instrumentation.ts</code> — removes the NSE promote-flush timer</li>
+    <li><code>lib/services/worker/worker-service.ts</code>, <code>lib/services/historicalPriceSyncService.ts</code> — capture paths that write SQLite + outbox</li>
+    <li><code>app/api/admin/db-health/route.ts</code> and <code>app/admin/utils/db-health/page.tsx</code> — persisted sync history, outbox counts, push action</li>
+    <li><code>netlify.toml</code> and the Netlify copy script for <code>sql-wasm.wasm</code> — ships the WASM file inside <code>.next</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">Results below are quoted from the spec's own status line; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td><code>sqlite.test.ts</code></td><td>68/68</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Full Jest suite</td><td>1105 pass / 4 skip / 1 fail (documented pre-existing <code>intelligence.test.ts</code> flake)</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>46 = exact baseline, 0 new</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Prisma migration</td><td>none (SQLite-only tables via <code>CREATE TABLE IF NOT EXISTS</code>)</td><td><span class="badge">recorded in spec</span></td></tr>
+  </table>
+  <p class="sub">Re-running these commands is not part of this pass.</p>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Two planned pieces were deferred: the <code>query_cache</code> and the db-health monthly-ops window. Multi-instance freshness is an accepted tradeoff — job results written SQLite-first are immediately fresh only on the instance that wrote them until the 6-hour push. The verification above was run on the implementation branch by the implementing session, not here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/09-sqlite-first-read-architecture.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

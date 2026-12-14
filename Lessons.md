@@ -2433,3 +2433,19 @@ The failure was logged at **`debug`**, which made it invisible in production. Th
 **Root cause / evidence:** `lib/services/worker/cron-daemon.ts` `syncCronJobs()` `RegisteredTask` stored `expression`; `if (existing && existing.expression === expression) continue;` returned before timezone evaluation. An existing `node-cron` task with unchanged expression + changed `CronJob.config.timezone` kept stale timezone; schedule creation with `{ timezone }` never ran. Regression `lib/__tests__/cron-daemon.test.ts` `re-registers when schedule timezone changes even when expression unchanged` observed RED `length 1`, then GREEN.
 
 **Rule:** Cache registration identity must include **all schedule-affecting inputs**. Store `timezone`; compare expression + timezone; `existing.task.destroy()` + re-schedule when either differs. `timezone = config.timezone || DEFAULT_TIMEZONE("UTC")`; per-job timezone; default UTC. No schedule-value change. Daily Recommendations `30 4 * * 1-5` UTC = `10:00 AM IST` Mon-Fri. Keep `catchUpMissedCronJobs` + `ensureDailyRecommendationRan`; late catch-up can cause non-morning delivery; production drift not checked without read-only approval. **Verify:** scheduler **57 passed**; Jest **146/146 (2118+4; 0 failed)**; `npx tsc --noEmit`; `npm run lint` **0 errors**; `npm run quickbuild` **198/198**; `git diff --check`. No schema/package/env/prod; no production check.
+
+### 196. Pin an explicit local database target before any Prisma migration
+
+**Issue:** a subagent ran `npx prisma db migrate` intending the local Docker database (shell overrides set), but the Prisma CLI resolved `.env` and applied the additive `MarketScanSlot`/`MarketScanItem` migration to the remote `db.prisma.io` database. No existing table or data was altered, but the remote schema changed without approval.
+
+**Root cause / evidence:** the CLI loads environment from `.env`/`prisma.config.ts`; shell-level overrides are not proof of the effective target. The subagent did not read `.env`, yet the connection resolved to the remote URL.
+
+**Rule:** before applying any migration, verify the effective host (`npx prisma db migrate --show` or equivalent) and pass the target explicitly (`--db postgresql://postgres:postgres@localhost:5432/tradenext`), never relying on the ambient environment. Local Docker only unless production is separately approved. On a wrong-target apply: STOP, do not rollback, report, and let the human decide. Remote removal is destructive and needs explicit approval + backup.
+
+### 197. Chartink `/screener/process` needs the XSRF cookie pair, not just browser headers
+
+**Issue:** server-side POSTs to `https://chartink.com/screener/process` returned HTTP 419 with browser-like headers only. The four Decision Engine clauses looked untestable.
+
+**Root cause / evidence:** Chartink sets `XSRF-TOKEN` and `ci_session` on `GET https://chartink.com/screener/` and expects the URL-decoded token in the `X-XSRF-TOKEN` header plus the cookies. Sending `X-CSRFToken` or no header stays 419. With the pair, the same request returns 200 and real rows (verified 2026-12-14 from both Chromium and plain Node: 8 rows for the Swing BUY clause).
+
+**Rule:** for Chartink scans, GET the screener page first, keep the cookie pair (10-minute cache), send `Cookie` + `X-XSRF-TOKEN`, and retry once on 419 after refreshing. Never log the cookie values. A clause returning 0 rows is a valid result, not a transport error.

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production resilience fixes (Spec 32) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 32</p>
+
+<header>
+  <h1>Production resilience fixes</h1>
+  <p class="sub">AI quota latch · Prisma breaker tightening · degraded-queue dedup.</p>
+  <div class="meta">
+    <span><span class="badge ok">DONE · commit pending user (D9)</span></span>
+    <span>spec <code>.agents/specs/32-prod-resilience-fixes.md</code></span>
+    <span>2026-10-16</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Three independent hardening fixes: a per-UTC-day AI quota latch (SQLite/global only, zero Prisma) that marks a free-tier <code>free-models-per-day</code> 429, short-circuits later AI batches with zero HTTP, surfaces in admin AI Monitoring, and self-clears at UTC rollover or provider reset; a narrowed <code>isPlanLimitHoldError</code> so only a genuine hold (<code>P6003</code> / "hold on your account" / <code>planLimitReached</code>) trips the 5-minute breaker while transient timeouts keep per-query degradation; and cadence-aware degraded-queue dedup so a completed cron occurrence no longer re-fires every 5-minute resync.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's three fixes.</p>
+  <div class="flow">
+    <span class="node">429 free-models-per-day</span><span class="arrow">→</span>
+    <span class="node">mark UTC-day latch</span><span class="arrow">→</span>
+    <span class="node">short-circuit batches (0 HTTP)</span><span class="arrow">→</span>
+    <span class="node">UTC rollover self-clears</span>
+  </div>
+  <div class="flow">
+    <span class="node">PrismaQueryTimeoutError</span><span class="arrow">→</span>
+    <span class="node">isPlanLimitHoldError: no match</span><span class="arrow">→</span>
+    <span class="node">breaker stays closed</span>
+  </div>
+  <div class="flow">
+    <span class="node">completed degraded cron</span><span class="arrow">→</span>
+    <span class="node">cronDedupWindowMs</span><span class="arrow">→</span>
+    <span class="node">re-enqueue suppressed</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/ai/quotaLatch.ts</code> — new latch (mark / status / is-exhausted / clear / message match)</li>
+    <li><code>lib/db-utils.ts</code> — <code>isPlanLimitHoldError</code> no longer matches timeouts</li>
+    <li><code>lib/services/worker/degradedQueue.ts</code> / <code>lib/sqlite.ts</code> / <code>lib/cron-parser.ts</code> — cadence window + status-agnostic dedup SQL</li>
+    <li><code>lib/services/ai/llm-provider.ts</code> / <code>recommendation-agent.ts</code> — surface 429 body, mark latch, short-circuit</li>
+    <li><code>app/api/admin/ai/monitoring/route.ts</code> + <code>app/admin/utils/ai-monitoring/page.tsx</code> — quota in stats, <code>type=quota</code>, <code>clear-quota</code>, banner</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>cronParser</code> / <code>degradedQueue</code> / <code>db-utils</code> / <code>quotaLatch</code> / <code>recommendation-agent</code> unit tests</td><td>test strategy only, no output in spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>sqlite.test.ts</code> real-engine dedup guard</td><td>must still pass (same 2 binds)</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code>, lint, quickbuild</td><td>DoD items, no recorded output</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No Prisma schema change and no new runtime deps; the latch persists via the local SQLite <code>_backup_meta</code> KV so it works under the very hold it diagnoses. The breaker predicate is only narrowed, never widened. Committed only after user approval.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/32-prod-resilience-fixes.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

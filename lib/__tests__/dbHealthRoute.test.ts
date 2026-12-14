@@ -41,6 +41,7 @@ import { getDegradedState } from "@/lib/services/degradedMode";
 import { getDegradedQueueStatus } from "@/lib/services/worker/degradedQueue";
 import { getDegradedLeaderStatus } from "@/lib/services/degradedLeader";
 import { spawnRegularTask } from "@/lib/services/worker/task-orchestrator";
+import prisma from "@/lib/prisma";
 
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/lib/logger", () => ({
@@ -436,6 +437,15 @@ describe("GET /api/admin/db-health — queryConsumption monthly ledger (v3.34.0)
 
 describe("POST /api/admin/db-health — deploy_prep queued worker task", () => {
   const spawnMock = jest.mocked(spawnRegularTask);
+  const workerTaskWhere = (
+    prisma as unknown as { orm: { public: { WorkerTask: { where: jest.Mock } } } }
+  ).orm.public.WorkerTask.where;
+  const existingFirst = jest.fn();
+
+  beforeEach(() => {
+    workerTaskWhere.mockReturnValue({ first: existingFirst });
+    existingFirst.mockResolvedValue(null);
+  });
 
   it("returns 202 + taskId without doing sync work in-request", async () => {
     spawnMock.mockResolvedValueOnce({ id: "task-deploy-prep-1" } as never);
@@ -446,6 +456,7 @@ describe("POST /api/admin/db-health — deploy_prep queued worker task", () => {
     expect(body.success).toBe(true);
     expect(body.queued).toBe(true);
     expect(body.synchronous).toBe(false);
+    expect(body.deduped).toBeUndefined();
     expect(body.taskId).toBe("task-deploy-prep-1");
     expect(body.message).toContain("Deploy prep queued");
 
@@ -460,6 +471,25 @@ describe("POST /api/admin/db-health — deploy_prep queued worker task", () => {
     expect(mockCreateAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: "ADMIN_DB_DEPLOY_PREP_QUEUED", responseStatus: 202 }),
     );
+  });
+
+  it("dedupes an existing pending/running deploy_prep task (same id, no spawn, no audit)", async () => {
+    existingFirst.mockResolvedValueOnce({ id: "task-existing-deploy-prep" });
+
+    const res = await POST(jsonPost({ action: "deploy_prep" }));
+    expect(res.status).toBe(202);
+    const body = await res.json();
+    expect(body).toEqual(
+      expect.objectContaining({
+        success: true,
+        queued: true,
+        deduped: true,
+        synchronous: false,
+        taskId: "task-existing-deploy-prep",
+      }),
+    );
+    expect(spawnMock).not.toHaveBeenCalled();
+    expect(mockCreateAuditLog).not.toHaveBeenCalled();
   });
 
   it("returns 500 when queueing fails", async () => {

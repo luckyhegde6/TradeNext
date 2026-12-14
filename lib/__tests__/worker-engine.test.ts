@@ -80,6 +80,7 @@ jest.mock("@/lib/services/worker/worker-logger", () => ({
     error: jest.fn(),
   })),
   writeLog: jest.fn(),
+  resolveLogsDir: jest.fn(() => "/tmp/logs"),
 }));
 
 // v3.49.0 (Spec 28): the reaper asks the Accelerate probe whether to skip the
@@ -162,9 +163,12 @@ jest.mock("@/lib/services/worker/task-orchestrator", () => ({
 // success state via a dynamic import. Both are mocked so the engine test states
 // the gate condition explicitly and never drags in the orchestrator/AI graph.
 const mockIsLeader = jest.fn().mockResolvedValue(true);
+const mockAcquireLeaderLock = jest.fn().mockResolvedValue(false);
 jest.mock("@/lib/services/leader", () => ({
   __esModule: true,
   isLeader: (...a: unknown[]) => mockIsLeader(...(a as [])) as Promise<boolean>,
+  // ensureWorkerEngine dynamically imports this to wake the engine after an enqueue.
+  acquireLeaderLock: (...a: unknown[]) => mockAcquireLeaderLock(...(a as [])) as Promise<boolean>,
 }));
 
 const mockHasSuccessfulRunToday = jest.fn().mockResolvedValue(false);
@@ -188,6 +192,10 @@ import {
   spawnDueCronJob,
   catchUpMissedCronJobs,
   ensureDailyRecommendationRan,
+  ensureWorkerEngine,
+  startWorker,
+  isWorkerRunning,
+  stopWorkerEngine,
   STALE_MS,
   TASK_TIMEOUT_MS,
   TASK_HEARTBEAT_MS,
@@ -1280,5 +1288,68 @@ describe("ensureDailyRecommendationRan (Spec 30)", () => {
     const result = await ensureDailyRecommendationRan(WED_AFTER_WINDOW);
 
     expect(result).toEqual({ enqueued: false, reason: "enqueue-failed" });
+  });
+});
+
+/**
+ * ensureWorkerEngine wakes the poll loop after an enqueue (spawnRegularTask /
+ * spawnAsyncTask create a pending row but cannot start the engine themselves).
+ * It must be a no-op when already running, leader-gated (fail-closed) when not,
+ * and never throw. stopWorkerEngine() in afterEach resets the module state.
+ */
+describe("ensureWorkerEngine", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockIsPlanLimitBreakerOpen.mockReturnValue(false);
+    mockAcquireLeaderLock.mockResolvedValue(false);
+    // startWorker's background work (reaper + idle heartbeat) is fire-and-forget;
+    // empty reads keep it a quiet no-op.
+    prisma.workerStatus.findFirst.mockResolvedValue(null);
+    prisma.workerStatus.create.mockResolvedValue({});
+    prisma.workerStatus.findMany.mockResolvedValue([]);
+    prisma.workerTask.findMany.mockResolvedValue([]);
+    prisma.dailyRecommendationRun.findMany.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    stopWorkerEngine();
+    mockAcquireLeaderLock.mockResolvedValue(false);
+  });
+
+  it("is a no-op when the worker is already running", async () => {
+    startWorker();
+    expect(isWorkerRunning()).toBe(true);
+
+    const result = await ensureWorkerEngine();
+
+    expect(result).toBe(true);
+    expect(mockAcquireLeaderLock).not.toHaveBeenCalled();
+  });
+
+  it("starts the worker when it acquires the leader lock", async () => {
+    mockAcquireLeaderLock.mockResolvedValue(true);
+    expect(isWorkerRunning()).toBe(false);
+
+    const result = await ensureWorkerEngine();
+
+    expect(result).toBe(true);
+    expect(mockAcquireLeaderLock).toHaveBeenCalledWith("worker", { failOpen: false });
+    expect(isWorkerRunning()).toBe(true);
+  });
+
+  it("does not start the worker when another instance holds the lock", async () => {
+    mockAcquireLeaderLock.mockResolvedValue(false);
+
+    const result = await ensureWorkerEngine();
+
+    expect(result).toBe(false);
+    expect(isWorkerRunning()).toBe(false);
+  });
+
+  it("never throws when leader election fails", async () => {
+    mockAcquireLeaderLock.mockRejectedValue(new Error("db down"));
+
+    await expect(ensureWorkerEngine()).resolves.toBe(false);
+    expect(isWorkerRunning()).toBe(false);
   });
 });

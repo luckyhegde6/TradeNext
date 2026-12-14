@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/19-google-sheets-tracking.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Sheets Tracking Export — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 19</p>
+
+<header>
+  <h1>Spec 19 — Google Sheets Tracking Export (Swing / Daily Recs / Screeners / Custom Scans / Decisions)</h1>
+  <p class="sub">Appends TradeNext analysis output to five tabs of a user-maintained Google Sheet, flag-gated and fire-and-forget so it never blocks a response.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/19-google-sheets-tracking.md</code></span>
+    <span>2026-09-25</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Writes rows to the TradeNext Tracker sheet (tabs <code>swing</code>, <code>daily-rec</code>, <code>screener</code>, <code>custom</code>, <code>decisions</code>) whenever the matching pipeline emits data: swing signals with AI analysis, daily recommendation runs, unified screener hits (including POC A scores/gates), custom scan items and Decision Engine traces.
+    Uses the official googleapis SDK with OAuth2 user consent; one batched <code>values.append</code> per producer run, one retry on 429/5xx, audit on final failure, and the producer never awaits.
+    Everything is gated behind <code>GOOGLE_SHEETS_TRACKING_ENABLED</code>; off means byte-identical behavior. Decision traces hook in through a single sink registration, so all four trace kinds export with no engine changes.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4 and §10 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">producer run completes</span><span class="arrow">→</span>
+    <span class="node">flag enabled?</span><span class="arrow">→</span>
+    <span class="node">ensureHeaders (once per process)</span><span class="arrow">→</span>
+    <span class="node">pure row encoder</span><span class="arrow">→</span>
+    <span class="node">batched values.append</span><span class="arrow">→</span>
+    <span class="node">retry once on 429/5xx</span><span class="arrow">→</span>
+    <span class="node">audit success/failure</span>
+  </div>
+  <div class="flow">
+    <span class="node">trackDecisionTrace</span><span class="arrow">→</span>
+    <span class="node">registered sink</span><span class="arrow">→</span>
+    <span class="node">decisions tab</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/googleSheets/auth.ts</code>, <code>tabs.ts</code>, <code>rows.ts</code>, <code>exporter.ts</code> (all created)</li>
+    <li><code>lib/services/decision/monitoring.ts</code> — decision trace sink registration</li>
+    <li><code>lib/services/swingRecommendationService.ts</code>, <code>dailyRecommendationService.ts</code>, <code>chartinkUnifiedScreenerService.ts</code> — producer hooks</li>
+    <li><code>app/api/screener/configs/[id]/run/route.ts</code> — custom scan export per run</li>
+    <li><code>lib/audit.ts</code>, <code>.env.example</code>, <code>package.json</code> (googleapis dependency)</li>
+    <li>New tests <code>googleSheetsRows.test.ts</code>, <code>googleSheetsExporter.test.ts</code>; <code>decisionMonitoring.test.ts</code> extended</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">No results are recorded in the spec; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>Encoder unit tests</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Exporter/flag/retry tests</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Sink registration tests</td><td>cases listed, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>tsc</code> / <code>lint</code> / <code>test</code> / <code>quickbuild</code></td><td>required, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live check with real credentials</td><td>marked optional; user provides creds</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.
+    This spec adds no UI, so there is nothing to capture in the app.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Exports are append-only: the code never overwrites or deletes user sheet data, and a header mismatch logs a warning but still appends by column position. OAuth client secret and refresh token are server-only (Netlify env plus a gitignored local <code>.env</code>) and must never be logged or shipped to the client. There is no backfill and no reading from the sheet. Actual delivery depends on real credentials and a one-time consent flow, which this spec does not perform.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/19-google-sheets-tracking.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/10-admin-time-correction.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Time Synchronisation — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 10</p>
+
+<header>
+  <h1>Spec 10 — Admin Time Synchronisation (server/DB time display + IST correction)</h1>
+  <p class="sub">Shows server, derived IST and last-known Postgres time on the db-health screen, and lets an admin enter the true IST wall clock so scheduling math is corrected by the derived offset.</p>
+  <div class="meta">
+    <span><span class="badge ok">implemented</span></span>
+    <span>spec <code>.agents/specs/10-admin-time-correction.md</code></span>
+    <span>2026-09-10</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Adds a <strong>Time Synchronisation</strong> card to <code>/admin/utils/db-health</code>: server time (ISO, timezone, UTC offset), derived IST, the last probed Postgres time and a misalignment badge.
+    The admin can probe the DB on demand (throttled to one read per 30 s) and enter the correct IST time; the app derives <code>offsetMinutes = trueNow − serverNow</code> and persists a correction in the SQLite <code>_backup_meta</code> mirror, which survives restarts.
+    <code>getCorrectedNow()</code> is then applied at the four known scheduling call sites so cron next-run and due-job gating stop drifting with the host clock.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §2, §4 and §8 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">admin opens db-health</span><span class="arrow">→</span>
+    <span class="node">GET time block (zero Prisma)</span><span class="arrow">→</span>
+    <span class="node">Probe DB time (POST, 30 s throttle)</span><span class="arrow">→</span>
+    <span class="node">enter IST wall clock</span><span class="arrow">→</span>
+    <span class="node">set / clear correction</span><span class="arrow">→</span>
+    <span class="node"><code>_backup_meta</code> persists</span><span class="arrow">→</span>
+    <span class="node"><code>getCorrectedNow()</code> at scheduling sites</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/timeCorrection.ts</code> — pure IST helpers, persistence and <code>getCorrectedNow()</code>/<code>getCronFrom()</code>/<code>getTimeDiagnostics()</code></li>
+    <li><code>lib/sqlite.ts</code> — four thin <code>_backup_meta</code> helpers for the correction and the DB probe</li>
+    <li><code>app/api/admin/db-health/route.ts</code> — GET <code>time</code> block; POST <code>probe_time</code>, <code>set_time_correction</code>, <code>clear_time_correction</code> (Zod + throttle + audit)</li>
+    <li><code>app/admin/utils/db-health/page.tsx</code> — Time Synchronisation card (display, probe, correction form)</li>
+    <li><code>lib/services/recommendationCronService.ts</code>, <code>lib/services/worker/worker-engine.ts</code> — corrected <code>now</code> for next-run and due checks</li>
+    <li><code>lib/audit.ts</code> — <code>ADMIN_DB_TIME_CORRECTION_SET</code> / <code>..._CLEARED</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">The spec defines test cases but quotes no results; its status line points to the plan and the v3.32 changelog instead.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td><code>timeCorrection.test.ts</code> (pure helpers, ~9 cases)</td><td>cases defined, no output recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>sqlite.test.ts</code> meta round-trips (+2)</td><td>cases defined, no output recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Route POST actions (400/200)</td><td>contract only</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>target: 0 new errors beyond baseline 46</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Node-cron's own in-process firing clock cannot be shifted by a JS offset, so that timer drift stays bound to the OS clock (documented limitation). The correction lives in the in-memory SQLite mirror, so a fresh deploy resets it. The spec records a post-merge hotfix in v3.32.1 (db-health POST body parsed once) whose commit was still pending user action.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/10-admin-time-correction.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

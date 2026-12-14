@@ -53,8 +53,9 @@ jest.mock("@/lib/prisma", () => {
   const mock = makePrisma8Mock({
     // swing's lazy Prisma fallback (mirror empty) reads the latest job
     // directly; the default `undefined` return keeps the plain first-run
-    // (mirror + Prisma empty) orchestration path unchanged.
-    swingAnalysisJob: { findFirst: jest.fn() },
+    // (mirror + Prisma empty) orchestration path unchanged. `update` backs the
+    // atomic Telegram claim (notifySwingTerminal).
+    swingAnalysisJob: { findFirst: jest.fn(), update: jest.fn() },
     // Spec 53: persistSwingTrackers writes through to Prisma (not mirror-only).
     recommendationTracker: { upsert: jest.fn() },
   });
@@ -1298,6 +1299,10 @@ describe("notifySwingTerminal", () => {
   const { broadcastToSubscribers } = jest.requireMock(
     "@/lib/services/telegramBotService",
   ) as { broadcastToSubscribers: jest.Mock };
+  const prisma = jest.requireMock("@/lib/prisma").default as {
+    swingAnalysisJob: { findFirst: jest.Mock; update: jest.Mock };
+    transaction: jest.Mock;
+  };
 
   const makeJob = (overrides: Record<string, any> = {}) => ({
     id: "job-tg",
@@ -1339,6 +1344,11 @@ describe("notifySwingTerminal", () => {
     jest.clearAllMocks();
     swingJobs.length = 0;
     broadcastToSubscribers.mockResolvedValue(1);
+    // The atomic claim lives on the Prisma job row. Default = row not promoted
+    // from the SQLite mirror yet (the mirror fallback path).
+    prisma.swingAnalysisJob.findFirst.mockResolvedValue(null);
+    prisma.swingAnalysisJob.update.mockResolvedValue({});
+    prisma.transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma));
   });
 
   it("broadcasts a done job once, with a single header (prependTitle: false)", async () => {
@@ -1370,6 +1380,85 @@ describe("notifySwingTerminal", () => {
     await notifySwingTerminal("job-tg");
 
     expect(broadcastToSubscribers).toHaveBeenCalledTimes(1);
+  });
+
+  it("claims the durable marker BEFORE broadcasting", async () => {
+    const { notifySwingTerminal } = await import("@/lib/services/swingRecommendationService");
+    swingJobs.push(makeJob());
+    prisma.swingAnalysisJob.findFirst.mockResolvedValue(makeJob());
+
+    await notifySwingTerminal("job-tg");
+
+    expect(prisma.swingAnalysisJob.update).toHaveBeenCalledTimes(1);
+    expect(prisma.swingAnalysisJob.update.mock.calls[0][0].data.payload).toEqual(
+      expect.objectContaining({
+        tgNotifiedAt: expect.any(String),
+        tgClaimAt: expect.any(String),
+      }),
+    );
+    expect(prisma.swingAnalysisJob.update.mock.invocationCallOrder[0]).toBeLessThan(
+      broadcastToSubscribers.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("never re-sends when the mirror lost the marker but the durable claim exists", async () => {
+    const { notifySwingTerminal } = await import("@/lib/services/swingRecommendationService");
+    swingJobs.push(makeJob()); // mirror marker absent (lost write)
+    prisma.swingAnalysisJob.findFirst.mockResolvedValue(
+      makeJob({
+        payload: {
+          stocks: [],
+          tgNotifiedAt: "2026-12-14T00:00:00.000Z",
+          tgClaimAt: "2026-12-14T00:00:00.000Z",
+        },
+      }),
+    );
+
+    await expect(notifySwingTerminal("job-tg")).resolves.toBe(false);
+
+    expect(broadcastToSubscribers).not.toHaveBeenCalled();
+    // Mirror repaired from the durable marker so the next push cannot clobber it.
+    expect(swingJobs[0].payload.tgNotifiedAt).toBe("2026-12-14T00:00:00.000Z");
+  });
+
+  it("releases the claim when the broadcast fails, so a later sweep can retry", async () => {
+    const { notifySwingTerminal } = await import("@/lib/services/swingRecommendationService");
+    swingJobs.push(makeJob());
+    let row: Record<string, any> | null = makeJob();
+    prisma.swingAnalysisJob.findFirst.mockImplementation(async () => row);
+    prisma.swingAnalysisJob.update.mockImplementation(async ({ data }: any) => {
+      row = { ...row, ...data };
+    });
+    broadcastToSubscribers.mockRejectedValueOnce(new Error("telegram 502"));
+
+    await expect(notifySwingTerminal("job-tg")).resolves.toBe(false);
+
+    expect(row?.payload.tgNotifiedAt).toBeUndefined();
+    expect(row?.payload.tgClaimAt).toBeUndefined();
+
+    // The released claim allows the next sweep to send exactly once.
+    broadcastToSubscribers.mockResolvedValueOnce(1);
+    await expect(notifySwingTerminal("job-tg")).resolves.toBe(true);
+    expect(broadcastToSubscribers).toHaveBeenCalledTimes(2);
+  });
+
+  it("concurrent calls send once", async () => {
+    const { notifySwingTerminal } = await import("@/lib/services/swingRecommendationService");
+    swingJobs.push(makeJob({ id: "job-concurrent" }));
+    let resolveBroadcast: (n: number) => void = () => {};
+    const pendingBroadcast = new Promise<number>((resolve) => {
+      resolveBroadcast = resolve;
+    });
+    broadcastToSubscribers.mockReturnValueOnce(pendingBroadcast);
+
+    const first = notifySwingTerminal("job-concurrent");
+    const second = notifySwingTerminal("job-concurrent"); // in-flight → false
+    await expect(second).resolves.toBe(false);
+    resolveBroadcast(1);
+    await expect(first).resolves.toBe(true);
+
+    expect(broadcastToSubscribers).toHaveBeenCalledTimes(1);
+    expect(prisma.transaction).toHaveBeenCalledTimes(1);
   });
 
   it("skips non-terminal jobs", async () => {

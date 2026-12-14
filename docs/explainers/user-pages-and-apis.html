@@ -663,7 +663,7 @@ Data plane
   <h3>Performance tab — runtime capture</h3>
   <div class="pills"><span class="pill">tab of <code>/recommendations</code></span><span class="pill pub">public page</span><span class="pill">local capture</span></div>
   <figure class="shot">
-    <img src="./images/explainer-recommendations-performance.png" alt="Recommendations Performance tab with status, category and AI-view filters, a column selector and a table of tracked picks with entry, current, target, stop loss and return columns." loading="lazy" />
+    <img src="./images/explainer-recommendations-performance.webp" alt="Recommendations Performance tab with status, category and AI-view filters, a column selector and a table of tracked picks with entry, current, target, stop loss and return columns." loading="lazy" />
     <figcaption>Captured 2026-12-12 by opening <code>/recommendations</code> on the local dev server (Chrome, 1440×900, signed-in admin session) and clicking the <strong>Performance</strong> section. The tab shows status/category/AI-view filters, a column selector and a table of tracked picks with entry, current, target, stop-loss, return %, days tracked, analysis mode and confidence. The prices and returns are local sandbox database values, <strong>not live NSE quotes</strong>; no market value is asserted from this capture.</figcaption>
   </figure>
   <p class="what"><strong>What you can do here:</strong> pick the read surface (<code>Daily recommendations</code> or <code>Swing signals</code>), filter by status (All, Tracking, Target Hit, SL Hit, Expired &mdash; the UI's <em>Tracking</em> filter matches the dominant stored <code>active</code> status plus legacy <code>tracking</code> rows), category or AI view, choose which columns to show and sort the table. Status badges render <code>active</code> as &ldquo;Tracking&rdquo; and <code>expired</code> as &ldquo;Expired&rdquo;; confidence is rounded to one decimal and the <code>analysisMode</code> chip shows AI Targets or Prediction Targets. This is the read surface behind <code>/api/recommendations/performance</code> (with <code>scope</code> / <code>includeToday</code>); rows only appear after the performance check has recorded them, and Daily rows expire after 90 days, so an empty or partially stale table is a data state, not necessarily a bug.</p>
@@ -986,43 +986,43 @@ Data plane
 <h3>Home &amp; markets</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-home-1440.png" alt="TradeNext home dashboard with index chart, corporate announcements and upcoming actions." loading="lazy" />
+  <img src="./images/explainer-user-home-1440.webp" alt="TradeNext home dashboard with index chart, corporate announcements and upcoming actions." loading="lazy" />
   <figcaption><code>/</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
   <p class="what">What you can do here: see the market dashboard &mdash; index chart, corporate announcements, upcoming actions and the NSE events feed &mdash; and jump into markets, recommendations and news.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-markets-1440.png" alt="Markets index directory page with index cards." loading="lazy" />
+  <img src="./images/explainer-user-markets-1440.webp" alt="Markets index directory page with index cards." loading="lazy" />
   <figcaption><code>/markets</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: browse the index directory; each card links to its index detail page.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-markets-NIFTY-50-1440.png" alt="NIFTY 50 index detail page with quote header, chart, constituents heatmap and table." loading="lazy" />
+  <img src="./images/explainer-user-markets-NIFTY-50-1440.webp" alt="NIFTY 50 index detail page with quote header, chart, constituents heatmap and table." loading="lazy" />
   <figcaption><code>/markets/NIFTY%2050</code> &mdash; loaded (HTTP 200), decoded index key &ldquo;NIFTY 50&rdquo;.</figcaption>
   <p class="what">What you can do here: inspect one index &mdash; quote header, chart, constituents heatmap and table, announcements and corporate actions.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-markets-analytics-1440.png" alt="Market analytics tabs with aggregate market data." loading="lazy" />
+  <img src="./images/explainer-user-markets-analytics-1440.webp" alt="Market analytics tabs with aggregate market data." loading="lazy" />
   <figcaption><code>/markets/analytics</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: read market-wide analytics tabs that aggregate index and breadth data.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-markets-calendar-1440.png" alt="Corporate actions calendar month view." loading="lazy" />
+  <img src="./images/explainer-user-markets-calendar-1440.webp" alt="Corporate actions calendar month view." loading="lazy" />
   <figcaption><code>/markets/calendar</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: see corporate actions on a calendar.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-markets-screener-1440.png" alt="Stock screener with filter fields and results table." loading="lazy" />
+  <img src="./images/explainer-user-markets-screener-1440.webp" alt="Stock screener with filter fields and results table." loading="lazy" />
   <figcaption><code>/markets/screener</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: filter the NSE universe with screener fields, apply templates and export results.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-markets-screener-advanced-1440.png" alt="Advanced screener with Chartink and TradingView template registry." loading="lazy" />
+  <img src="./images/explainer-user-markets-screener-advanced-1440.webp" alt="Advanced screener with Chartink and TradingView template registry." loading="lazy" />
   <figcaption><code>/markets/screener/advanced</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: run curated Chartink/TradingView screener templates through the unified runner.</p>
 </figure>
@@ -1030,13 +1030,13 @@ Data plane
 <h3>Company &amp; compare</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-company-RELIANCE-1440.png" alt="Company page for RELIANCE with quote header, intelligence panel, chart and corporate data tabs." loading="lazy" />
+  <img src="./images/explainer-user-company-RELIANCE-1440.webp" alt="Company page for RELIANCE with quote header, intelligence panel, chart and corporate data tabs." loading="lazy" />
   <figcaption><code>/company/RELIANCE</code> &mdash; loaded (HTTP 200), real NSE symbol.</figcaption>
   <p class="what">What you can do here: inspect a company &mdash; quote header, AI intelligence panel, chart and corporate-data tabs.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-compare-1440.png" alt="Stock comparison page in its initial empty state." loading="lazy" />
+  <img src="./images/explainer-user-compare-1440.webp" alt="Stock comparison page in its initial empty state." loading="lazy" />
   <figcaption><code>/compare</code> &mdash; loaded (HTTP 200), initial state.</figcaption>
   <p class="what">What you can do here: compare stocks side by side; starts empty until symbols are picked.</p>
 </figure>
@@ -1044,37 +1044,37 @@ Data plane
 <h3>News, posts, contact &amp; docs</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-news-1440.png" alt="News feed page with market and corporate headlines." loading="lazy" />
+  <img src="./images/explainer-user-news-1440.webp" alt="News feed page with market and corporate headlines." loading="lazy" />
   <figcaption><code>/news</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: read the news feed.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-news-market-1440.png" alt="Market news view." loading="lazy" />
+  <img src="./images/explainer-user-news-market-1440.webp" alt="Market news view." loading="lazy" />
   <figcaption><code>/news/market</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: read the market-news view.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-posts-1440.png" alt="Posts list page showing the empty state." loading="lazy" />
+  <img src="./images/explainer-user-posts-1440.webp" alt="Posts list page showing the empty state." loading="lazy" />
   <figcaption><code>/posts</code> &mdash; loaded (HTTP 200) &mdash; empty state (no posts in the local database; <code>/api/posts</code> returned zero rows).</figcaption>
   <p class="what">What you can do here: browse community posts; with rows present, open a post or create a new one.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-posts-new-1440.png" alt="Create-post form." loading="lazy" />
+  <img src="./images/explainer-user-posts-new-1440.webp" alt="Create-post form." loading="lazy" />
   <figcaption><code>/posts/new</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: write and submit a new post (requires sign-in; logged-out visitors are redirected to sign-in).</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-contact-1440.png" alt="Contact page with a feedback form." loading="lazy" />
+  <img src="./images/explainer-user-contact-1440.webp" alt="Contact page with a feedback form." loading="lazy" />
   <figcaption><code>/contact</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: send a question or feedback through the contact form.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-docs-1440.png" alt="Short documentation landing page." loading="lazy" />
+  <img src="./images/explainer-user-docs-1440.webp" alt="Short documentation landing page." loading="lazy" />
   <figcaption><code>/docs</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: open the short in-app documentation page.</p>
 </figure>
@@ -1082,25 +1082,25 @@ Data plane
 <h3>Portfolio</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-portfolio-1440.png" alt="Portfolio page with holdings and analytics for the demo user." loading="lazy" />
+  <img src="./images/explainer-user-portfolio-1440.webp" alt="Portfolio page with holdings and analytics for the demo user." loading="lazy" />
   <figcaption><code>/portfolio</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: manage holdings and transactions and explore portfolio analytics with live-price overlays.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-portfolio-new-1440.png" alt="Error boundary reading Something went wrong on the add-holding page." loading="lazy" />
+  <img src="./images/explainer-user-portfolio-new-1440.webp" alt="Error boundary reading Something went wrong on the add-holding page." loading="lazy" />
   <figcaption><code>/portfolio/new</code> &mdash; <strong>error boundary</strong>: rendered &ldquo;Something went wrong&rdquo; (HTTP 200) in this local capture. Not fixed by this document.</figcaption>
   <p class="what">What you can do here: intended to add a holding; the page failed to render its form in this run.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-portfolio-tax-1440.png" alt="Capital gains tax report by financial year." loading="lazy" />
+  <img src="./images/explainer-user-portfolio-tax-1440.webp" alt="Capital gains tax report by financial year." loading="lazy" />
   <figcaption><code>/portfolio/tax</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: view short/long-term capital-gains reports by financial year.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-portfolio-rebalance-1440.png" alt="Portfolio rebalancer with target allocation editor." loading="lazy" />
+  <img src="./images/explainer-user-portfolio-rebalance-1440.webp" alt="Portfolio rebalancer with target allocation editor." loading="lazy" />
   <figcaption><code>/portfolio/rebalance</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: set target allocations and review drift and trade suggestions.</p>
 </figure>
@@ -1108,19 +1108,19 @@ Data plane
 <h3>Watchlist, alerts &amp; dividends</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-watchlist-1440.png" alt="Watchlist page showing the empty state for the demo user." loading="lazy" />
+  <img src="./images/explainer-user-watchlist-1440.webp" alt="Watchlist page showing the empty state for the demo user." loading="lazy" />
   <figcaption><code>/watchlist</code> &mdash; loaded (HTTP 200), demo session &mdash; empty state for the demo user.</figcaption>
   <p class="what">What you can do here: track symbols with live-price overlays once added.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-alerts-1440.png" alt="Alerts page tabs for the demo user." loading="lazy" />
+  <img src="./images/explainer-user-alerts-1440.webp" alt="Alerts page tabs for the demo user." loading="lazy" />
   <figcaption><code>/alerts</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: manage simple alerts, rules, channels, event history and Telegram delivery.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-dividends-1440.png" alt="Dividend calendar page." loading="lazy" />
+  <img src="./images/explainer-user-dividends-1440.webp" alt="Dividend calendar page." loading="lazy" />
   <figcaption><code>/dividends</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: follow the dividend calendar (upcoming ex-dates and amounts).</p>
 </figure>
@@ -1128,19 +1128,19 @@ Data plane
 <h3>F&amp;O &amp; recommendations</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-fo-1440.png" alt="F&amp;O analytics page." loading="lazy" />
+  <img src="./images/explainer-user-fo-1440.webp" alt="F&amp;O analytics page." loading="lazy" />
   <figcaption><code>/fo</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: explore F&amp;O analytics (positions, expiries, option chain).</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-recommendations-1440.png" alt="Recommendations page with picks, history and performance tabs." loading="lazy" />
+  <img src="./images/explainer-user-recommendations-1440.webp" alt="Recommendations page with picks, history and performance tabs." loading="lazy" />
   <figcaption><code>/recommendations</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: review today's picks, history, performance tracking, dividends and the Telegram subscribe wizard.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-recommendations-ipos-ADD-1440.png" alt="IPO landing page for symbol ADD with issue card and signed-out analysis panel." loading="lazy" />
+  <img src="./images/explainer-user-recommendations-ipos-ADD-1440.webp" alt="IPO landing page for symbol ADD with issue card and signed-out analysis panel." loading="lazy" />
   <figcaption><code>/recommendations/ipos/ADD</code> &mdash; loaded (HTTP 200), live NSE IPO symbol; signed-out view.</figcaption>
   <p class="what">What you can do here: read the issue card for one IPO and (after sign-in) run or view the AI analysis panel.</p>
 </figure>
@@ -1148,31 +1148,31 @@ Data plane
 <h3>Profile, notifications, users &amp; join</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-profile-1440.png" alt="Profile page with account info and Telegram notification settings." loading="lazy" />
+  <img src="./images/explainer-user-profile-1440.webp" alt="Profile page with account info and Telegram notification settings." loading="lazy" />
   <figcaption><code>/profile</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: review account info and configure Telegram notifications.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-notifications-1440.png" alt="Notifications inbox showing the empty state." loading="lazy" />
+  <img src="./images/explainer-user-notifications-1440.webp" alt="Notifications inbox showing the empty state." loading="lazy" />
   <figcaption><code>/notifications</code> &mdash; loaded (HTTP 200), demo session &mdash; empty inbox.</figcaption>
   <p class="what">What you can do here: read system notifications once any exist.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-users-1440.png" alt="Users directory page." loading="lazy" />
+  <img src="./images/explainer-user-users-1440.webp" alt="Users directory page." loading="lazy" />
   <figcaption><code>/users</code> &mdash; loaded (HTTP 200), demo session.</figcaption>
   <p class="what">What you can do here: browse the paginated user directory.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-users-new-1440.png" alt="Join request form, the redirect target of /users/new." loading="lazy" />
+  <img src="./images/explainer-user-users-new-1440.webp" alt="Join request form, the redirect target of /users/new." loading="lazy" />
   <figcaption><code>/users/new</code> &mdash; <strong>redirected</strong> to <code>/auth/join</code> (deprecated path, &sect;16).</figcaption>
   <p class="what">What you can do here: apply for an account through the join-request form.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-auth-join-1440.png" alt="Join request form." loading="lazy" />
+  <img src="./images/explainer-user-auth-join-1440.webp" alt="Join request form." loading="lazy" />
   <figcaption><code>/auth/join</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
   <p class="what">What you can do here: submit a join request; an admin approves it and the applicant receives the default password.</p>
 </figure>
@@ -1180,37 +1180,37 @@ Data plane
 <h3>Auth &amp; public legal</h3>
 
 <figure class="shot">
-  <img src="./images/explainer-user-auth-signin-1440.png" alt="Sign-in form with email and password fields." loading="lazy" />
+  <img src="./images/explainer-user-auth-signin-1440.webp" alt="Sign-in form with email and password fields." loading="lazy" />
   <figcaption><code>/auth/signin</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
   <p class="what">What you can do here: sign in with email and password; it is also the callback target for protected pages.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-auth-verify-1440.png" alt="Email verification page prompt state without a token." loading="lazy" />
+  <img src="./images/explainer-user-auth-verify-1440.webp" alt="Email verification page prompt state without a token." loading="lazy" />
   <figcaption><code>/auth/verify</code> &mdash; loaded (HTTP 200); no verification token in the URL, so it shows the prompt state.</figcaption>
   <p class="what">What you can do here: complete email verification when arriving with a valid token link.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-auth-password-reset-1440.png" alt="Password reset request form." loading="lazy" />
+  <img src="./images/explainer-user-auth-password-reset-1440.webp" alt="Password reset request form." loading="lazy" />
   <figcaption><code>/auth/password-reset</code> &mdash; loaded (HTTP 200), logged out.</figcaption>
   <p class="what">What you can do here: request a password reset.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-privacy-1440.png" alt="Privacy policy page." loading="lazy" />
+  <img src="./images/explainer-user-privacy-1440.webp" alt="Privacy policy page." loading="lazy" />
   <figcaption><code>/privacy</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: read the public privacy policy.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-terms-1440.png" alt="Terms of use page." loading="lazy" />
+  <img src="./images/explainer-user-terms-1440.webp" alt="Terms of use page." loading="lazy" />
   <figcaption><code>/terms</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: read the public terms of use.</p>
 </figure>
 
 <figure class="shot">
-  <img src="./images/explainer-user-analysis-1440.png" alt="Market analysis page with movers tabs." loading="lazy" />
+  <img src="./images/explainer-user-analysis-1440.webp" alt="Market analysis page with movers tabs." loading="lazy" />
   <figcaption><code>/analysis</code> &mdash; loaded (HTTP 200).</figcaption>
   <p class="what">What you can do here: scan market-wide movers and activity tabs (see the &ldquo;Most Active&rdquo; mismatch in &sect;16).</p>
 </figure>

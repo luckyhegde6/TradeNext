@@ -4,6 +4,7 @@ import { nseFetch } from '@/lib/nse-client';
 import { isDbUnavailableError } from '@/lib/db-utils';
 import cache from '@/lib/cache';
 import logger from '@/lib/logger';
+import { fetchMarketRss, type RssItem } from '@/lib/services/news/rss';
 
 interface NewsItem {
   id: string;
@@ -19,12 +20,12 @@ const CACHE_KEY_INDIA = 'market_news_india';
 const CACHE_KEY_GLOBAL = 'market_news_global';
 const CACHE_DURATION_8HOURS = 8 * 60 * 60 * 1000;
 
-async function getIndiaNews(): Promise<NewsItem[]> {
+async function getNseAnnouncements(): Promise<NewsItem[]> {
   try {
     const announcements = await nseFetch('/api/corporate-announcements?index=equities&from=0');
-    
+
     if (!announcements || !Array.isArray(announcements)) {
-      return getFallbackIndiaNews();
+      return [];
     }
 
     return announcements.slice(0, 20).map((item: Record<string, unknown>) => ({
@@ -37,56 +38,47 @@ async function getIndiaNews(): Promise<NewsItem[]> {
       symbol: item.symbol ? String(item.symbol) : undefined,
     }));
   } catch (error) {
-    console.error('Error fetching India news:', error);
-    return getFallbackIndiaNews();
+    logger.warn({ msg: 'NewsMarket: NSE announcements unavailable', error: error instanceof Error ? error.message : String(error) });
+    return [];
   }
 }
 
-function getFallbackIndiaNews(): NewsItem[] {
-  const now = new Date();
-  return [
-    {
-      id: '1',
-      title: 'Nifty 50 ends flat amid mixed global cues',
-      summary: 'The Nifty 50 index closed marginally lower as investors booked profits in banking and financial stocks.',
-      source: 'NSE',
-      url: 'https://www.nseindia.com',
-      publishedAt: now.toISOString(),
-    },
-    {
-      id: '2',
-      title: 'RBI keeps repo rate unchanged at 6.5%',
-      summary: 'The Reserve Bank of India decision to maintain the repo rate is in line with market expectations.',
-      source: 'RBI',
-      url: 'https://www.rbi.org.in',
-      publishedAt: new Date(now.getTime() - 3600000).toISOString(),
-    },
-    {
-      id: '3',
-      title: 'IT stocks rally on strong US tech earnings',
-      summary: 'Indian IT stocks gained significantly following positive quarterly results from major US tech companies.',
-      source: 'NSE',
-      url: 'https://www.nseindia.com',
-      publishedAt: new Date(now.getTime() - 7200000).toISOString(),
-    },
-    {
-      id: '4',
-      title: 'FIIs buy ₹5,000 crore in Indian equities',
-      summary: 'Foreign Institutional Investors continued their buying spree in the Indian market.',
-      source: 'SEBI',
-      url: 'https://www.sebi.gov.in',
-      publishedAt: new Date(now.getTime() - 10800000).toISOString(),
-    },
-    {
-      id: '5',
-      title: 'Bank Nifty shows resilience amid volatility',
-      summary: 'The Bank Nifty index outperformed the broader market amid mixed trading sessions.',
-      source: 'NSE',
-      url: 'https://www.nseindia.com',
-      publishedAt: new Date(now.getTime() - 14400000).toISOString(),
-    },
-  ];
+function rssToNews(items: RssItem[]): NewsItem[] {
+  return items.map((item) => ({
+    id: item.id,
+    title: item.title,
+    summary: item.summary,
+    source: item.source,
+    url: item.url,
+    publishedAt: item.publishedAt,
+  }));
 }
+
+/** Dedupe by URL (RSS partners re-publish the same story), newest first, bounded. */
+function mergeNews(items: NewsItem[]): NewsItem[] {
+  const seen = new Set<string>();
+  const unique = items.filter((item) => {
+    const key = (item.url || item.id || item.title).trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return unique
+    .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0))
+    .slice(0, 60);
+}
+
+async function getIndiaNews(): Promise<NewsItem[]> {
+  // RSS partners and NSE announcements are independent; one failing never
+  // removes the other. No fabricated headlines: real items or an empty list.
+  const [announcements, rss] = await Promise.all([
+    getNseAnnouncements(),
+    fetchMarketRss(),
+  ]);
+  return mergeNews([...rssToNews(rss), ...announcements]);
+}
+
 
 async function getGlobalNews(): Promise<NewsItem[]> {
   try {
@@ -113,7 +105,7 @@ async function getGlobalNews(): Promise<NewsItem[]> {
     }> };
 
     if (!data.results || !Array.isArray(data.results)) {
-      return getFallbackGlobalNews();
+      return [];
     }
 
     return data.results.slice(0, 20).map((item) => ({
@@ -126,79 +118,9 @@ async function getGlobalNews(): Promise<NewsItem[]> {
       symbol: item.symbols && item.symbols.length > 0 ? item.symbols[0].name : undefined,
     }));
   } catch (error) {
-    console.error('Error fetching TradingView news:', error);
-    return getFallbackGlobalNews();
+    logger.warn({ msg: 'NewsMarket: TradingView news unavailable', error: error instanceof Error ? error.message : String(error) });
+    return [];
   }
-}
-
-function getFallbackGlobalNews(): NewsItem[] {
-  const now = new Date();
-  return [
-    {
-      id: 'g1',
-      title: 'Fed signals potential rate cuts in 2026',
-      summary: 'Federal Reserve officials indicated a possible shift in monetary policy as inflation shows signs of cooling.',
-      source: 'Reuters',
-      url: 'https://www.reuters.com',
-      publishedAt: now.toISOString(),
-    },
-    {
-      id: 'g2',
-      title: 'S&P 500 hits new all-time high',
-      summary: 'US equity markets extended their rally as technology stocks led gains.',
-      source: 'Bloomberg',
-      url: 'https://www.bloomberg.com',
-      publishedAt: new Date(now.getTime() - 3600000).toISOString(),
-    },
-    {
-      id: 'g3',
-      title: 'Oil prices stabilize amid supply concerns',
-      summary: 'Crude oil prices found support as major producers considered output adjustments.',
-      source: 'CNBC',
-      url: 'https://www.cnbc.com',
-      publishedAt: new Date(now.getTime() - 7200000).toISOString(),
-    },
-    {
-      id: 'g4',
-      title: 'European markets close higher',
-      summary: 'European indices ended the session in positive territory led by banking and luxury stocks.',
-      source: 'Financial Times',
-      url: 'https://www.ft.com',
-      publishedAt: new Date(now.getTime() - 10800000).toISOString(),
-    },
-    {
-      id: 'g5',
-      title: 'Asian markets mixed amid tariff fears',
-      summary: 'Asian equity markets showed mixed performance as investors assessed trade policy developments.',
-      source: 'WSJ',
-      url: 'https://www.wsj.com',
-      publishedAt: new Date(now.getTime() - 14400000).toISOString(),
-    },
-    {
-      id: 'g6',
-      title: 'Dollar weakens against major currencies',
-      summary: 'The US dollar index retreated as bond yields declined.',
-      source: 'Bloomberg',
-      url: 'https://www.bloomberg.com',
-      publishedAt: new Date(now.getTime() - 18000000).toISOString(),
-    },
-    {
-      id: 'g7',
-      title: 'Gold rises on safe-haven demand',
-      summary: 'Gold prices gained as geopolitical uncertainties boosted safe-haven flows.',
-      source: 'Reuters',
-      url: 'https://www.reuters.com',
-      publishedAt: new Date(now.getTime() - 21600000).toISOString(),
-    },
-    {
-      id: 'g8',
-      title: 'Tesla reports record quarterly deliveries',
-      summary: 'Tesla exceeded analyst expectations with record vehicle deliveries in Q4.',
-      source: 'CNBC',
-      url: 'https://www.cnbc.com',
-      publishedAt: new Date(now.getTime() - 25200000).toISOString(),
-    },
-  ];
 }
 
 export const dynamic = 'force-dynamic';

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLite / Prisma sync amplification on Netlify — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 40</p>
+
+<header>
+  <h1>SQLite / Prisma sync amplification on Netlify</h1>
+  <p class="sub">Reduce avoidable mirror restores, boot pulls, snapshot uploads and leader churn without serving a stale mirror.</p>
+  <div class="meta">
+    <span><span class="badge warn">INVESTIGATION + SPEC DRAFT</span></span>
+    <span>spec <code>.agents/specs/40-sqlite-sync-startup-amplification.md</code></span>
+    <span>evidence dated 2026-11-04</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Investigates production logs showing repeated per-instance mirror restores (16,216,064 bytes, 36 tables), Prisma→SQLite boot hydration (~2,853–2,860 rows in 10–13s), Blobs snapshot uploads, instrumentation starts, timer starts and leader-election churn, alongside <code>CronJob.update</code> and <code>WorkerStatus.updateMany</code> timeouts at 120 seconds. It confirms one implementation defect: the recurring 15-minute recovery probe called <code>syncFromPrisma()</code> on every healthy tick before draining the outbox, contradicting the boot-hydration-only pull invariant.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the evidence and confirmed defect sections.</p>
+  <div class="flow">
+    <span class="node">instance starts</span><span class="arrow">→</span>
+    <span class="node">instrumentation</span><span class="arrow">→</span>
+    <span class="node">mirror restore (16 MB)</span><span class="arrow">→</span>
+    <span class="node">boot pull 10–13s</span><span class="arrow">→</span>
+    <span class="node">snapshot upload</span>
+  </div>
+  <div class="flow">
+    <span class="node">15-min probe</span><span class="arrow">→</span>
+    <span class="node">would run full syncFromPrisma</span><span class="arrow">→</span>
+    <span class="node">Prisma query spikes</span><span class="arrow">→</span>
+    <span class="node">fix: liveness read + outbox drain</span>
+  </div>
+  <div class="flow">
+    <span class="node">leader acquired/lost/reclaimed</span><span class="arrow">→</span>
+    <span class="node">120s timeouts</span><span class="arrow">→</span>
+    <span class="node">bounded control-plane review</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>instrumentation.ts</code> — leader watchers, cache restore, SQLite init, price flush, ops counter</li>
+    <li><code>lib/sqlite.ts</code> — boot hydration, snapshot restore/persist/upload, 15-minute probe, leader-gated push</li>
+    <li><code>lib/services/leader.ts</code> — existing elections (no new leader mechanism)</li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> / <code>lib/services/priceCache.ts</code> — resync/outbox drain and price flush timer</li>
+    <li>Tests: <code>sqlite</code>, <code>sqliteMirror</code>, <code>instrumentation</code>, <code>daemon-sqlite-first</code>, <code>cron-daemon</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Production log excerpt (16 MB restores/uploads, 10–13s syncs, 120s timeouts)</td><td>supplied by the user for Nov 4 2026 ~00:06–02:06 IST</td><td><span class="badge warn">evidence only, not re-run</span></td></tr>
+    <tr><td>Probe regression test (no full collection reads)</td><td>required by the spec, not yet written</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Full gates</td><td>"no implementation or verification claims yet"</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Logs carry no SQL statement-level detail, so no individual table/query is identified as dominant. Spec 09's invariant is authoritative: boot hydration is the only Prisma→SQLite pull; the recurring sync is a one-way push. Do not leader-gate boot hydration. Open decisions: whether the 15-minute probe is an intentional backstop vs the six-hour push, whether cross-instance upload dedup can safely use Blobs ETags, and whether leader-only price flush would lose another instance's accumulated data.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/40-sqlite-sync-startup-amplification.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

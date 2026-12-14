@@ -1,0 +1,105 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/12-sqlite-durable-mirror.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLite Durable Mirror — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 12</p>
+
+<header>
+  <h1>Spec 12 — SQLite Durable Mirror</h1>
+  <p class="sub">Persists the in-memory sql.js mirror to disk and Netlify Blobs and restores it at boot, so hot-route data survives restarts while Prisma is held, with zero extra Prisma ops.</p>
+  <div class="meta">
+    <span><span class="badge warn">approved · in progress</span></span>
+    <span>spec <code>.agents/specs/12-sqlite-durable-mirror.md</code></span>
+    <span>2026-09-15</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    During the Prisma plan-limit hold (until 2026-10-02), any restart rebuilt the SQLite mirror from scratch because the mirror was RAM-only and the boot sync is breaker-gated.
+    This spec exports the mirror (<code>state.db.export()</code>) to <code>logs/sqlite-mirror.sqlite</code> with an atomic temp-file + rename write, uploads the same bytes to the <code>tradenext-sqlite-mirror</code> Blobs store (digest-gated, fire-and-forget), and restores disk first, then Blobs, then a fresh DB at boot.
+    Refreshes ride existing timers only: after each successful sync, and a disk-only write on the existing 60 s ops-persist tick so non-leader instances stay fresh too.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4B–§4D of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">boot</span><span class="arrow">→</span>
+    <span class="node">restore disk snapshot</span><span class="arrow">→</span>
+    <span class="node">else Blobs snapshot</span><span class="arrow">→</span>
+    <span class="node">else fresh DB</span><span class="arrow">→</span>
+    <span class="node">schema replay + column upgrades</span><span class="arrow">→</span>
+    <span class="node">boot sync</span><span class="arrow">→</span>
+    <span class="node">persist disk + Blobs upload</span>
+  </div>
+  <div class="flow">
+    <span class="node">successful sync</span><span class="arrow">→</span>
+    <span class="node">export bytes</span><span class="arrow">→</span>
+    <span class="node">atomic disk write</span><span class="arrow">→</span>
+    <span class="node">digest-gated Blobs PUT</span>
+  </div>
+  <div class="flow">
+    <span class="node">60s ops tick</span><span class="arrow">→</span>
+    <span class="node">disk snapshot only</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/sqlite.ts</code> — snapshot helpers, Blobs helpers, boot restore, post-sync hook, 60 s tick piggyback, test resets</li>
+    <li><code>lib/__tests__/sqlite.test.ts</code> — new disk snapshot suite (7) and Blobs suite (5)</li>
+    <li><code>logs/sqlite-mirror.sqlite</code> (runtime, gitignored) and the <code>tradenext-sqlite-mirror</code> Blobs store</li>
+    <li><code>.gitignore</code> — verify <code>logs/</code> is covered (snapshot never committed)</li>
+    <li><code>package.json</code> — verified unchanged; <code>@netlify/blobs ^11.0.3</code> already pinned</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">The spec states targets, not observed results; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>Full Jest suite</td><td>target ≥ 88/88 files, 1218 pass / 4 skip / 0 fail</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>target 46 = exact baseline, 0 new</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm ls @netlify/blobs</code></td><td>expected <code>^11.0.3</code>, no install</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live :3000 restart check</td><td>described as a step, no result</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The disk snapshot only survives warm/instance churn on the same host; Blobs covers Netlify cold starts, but real Netlify-side Blobs config is deploy-time territory and not testable locally. The snapshot contains mirrored transactions, alerts and metadata (no credentials), so it must stay in <code>logs/</code> or Blobs and never in <code>public/</code>. Blobs uploads are not leader-gated; the digest gate bounds chattiness.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/12-sqlite-durable-mirror.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

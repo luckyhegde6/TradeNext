@@ -664,6 +664,25 @@ export async function POST(req: Request) {
     // Netlify kills synchronous requests at ~30s. Queue the durable worker task
     // instead; executeDeployPrep() owns the flush + bounded mirror sync.
     try {
+      // Dedupe: a second click while one is pending/running must not spawn a
+      // duplicate task or audit a second queue event.
+      const existing = await prisma.orm.public.WorkerTask
+        .where((task) => task.taskType.eq("deploy_prep") && task.status.in(["pending", "running"]))
+        .first();
+      if (existing) {
+        return NextResponse.json(
+          {
+            success: true,
+            queued: true,
+            deduped: true,
+            synchronous: false,
+            taskId: existing.id,
+            message: `Deploy prep already queued (task ${existing.id}) — check Workers → Tasks for progress`,
+          },
+          { status: 202 },
+        );
+      }
+
       const task = await spawnRegularTask({
         name: "Deploy prep (worker)",
         taskType: "deploy_prep",

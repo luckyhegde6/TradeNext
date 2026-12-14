@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/01-db-ops-reduction.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DB Ops Reduction: Leader Lock + Write-Behind Logging — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 01-db-ops-reduction</p>
+
+<header>
+  <h1>DB Ops Reduction: Leader Lock + Write-Behind Logging</h1>
+  <p class="sub">Elect one leader instance for worker, cron and startup sync, and move high-frequency log writes into a SQLite write-behind queue.</p>
+  <div class="meta">
+    <span><span class="badge">done (per spec DoD)</span></span>
+    <span>spec <code>.agents/specs/01-db-ops-reduction.md</code></span>
+    <span>dated 2026-09-02</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Two coupled production fixes that cut Prisma Postgres operations: a leader lock so only one Netlify instance runs the worker engine, cron daemon and full startup SQLite sync; and a SQLite write-behind queue for API request, server and audit logs, bulk-flushed to Prisma later.</div>
+  <p>Before this, every instance ran <code>instrumentation.ts</code>, so a cold-start burst multiplied worker loops, cron registrations and 8–10 concurrent full mirror syncs. Log writes also went straight to Prisma on every call and timed out at 120s during a plan-limit hold.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's write-path and flush design (§4B–C). Leader election gates the worker, cron daemon and startup sync separately.</p>
+  <div class="flow">
+    <span class="node">log write call</span><span class="arrow">→</span>
+    <span class="node">enqueue wb_* in SQLite</span><span class="arrow">→</span>
+    <span class="node">leader-gated drain</span><span class="arrow">→</span>
+    <span class="node">Prisma createMany (chunk 250)</span><span class="arrow">→</span>
+    <span class="node">delete flushed rows</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/leader.ts</code> — leader election, renew, release and <code>isLeader</code></li>
+    <li><code>lib/sqlite.ts</code> — <code>wb_*</code> tables, leader-gated sync, enqueue/drain/flush/stats</li>
+    <li><code>lib/rate-limit.ts</code>, <code>lib/services/db-logger.ts</code>, <code>lib/audit.ts</code>, <code>lib/services/ai/ai-monitoring.ts</code> — the four log write paths routed through the queue</li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> + <code>lib/services/worker/worker-engine.ts</code> — leader-gated start and heartbeat renew</li>
+    <li><code>instrumentation.ts</code> — acquire locks, then start worker, cron and sync behind the leader</li>
+    <li><code>app/api/admin/db-health/route.ts</code> + <code>app/admin/utils/db-health/page.tsx</code> — <code>flush_logs</code> action, stats and the Log Flush card</li>
+    <li><code>lib/__tests__/leader.test.ts</code>, <code>lib/__tests__/writeBehind.test.ts</code>, <code>lib/__tests__/sqlite.test.ts</code> — unit coverage</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit tests (§15)</td><td>Recorded in the spec: 2026-09-02 baseline 945 pass / 4 skip</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Typecheck (§15)</td><td>Recorded: <code>npx tsc --noEmit</code> 0 new errors beyond baseline 46</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Live check (§15)</td><td>Recorded: live-verified on :3000 (DB Health page, leader log lines, flush button)</td><td><span class="badge">recorded in spec</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No Prisma schema change and no migration: the queue lives entirely in SQLite (<code>wb_api_request</code>, <code>wb_server_log</code>, <code>wb_audit_log</code>). When the DB is unavailable, leader election degrades to a local leader and re-elects on recovery. The recorded numbers come from the spec's Definition of Done, not from this pass.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/01-db-ops-reduction.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

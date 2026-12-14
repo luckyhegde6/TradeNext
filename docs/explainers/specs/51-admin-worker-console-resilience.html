@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 51: Admin Worker Console Resilience — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 51</p>
+
+<header>
+  <h1>Admin Worker Console Resilience</h1>
+  <p class="sub">Make the tasks, workers and cron admin pages fault-tolerant and independent: per-panel states, retry, freshness, live engine state, and clearly labelled mirror fallback.</p>
+  <div class="meta">
+    <span><span class="badge">implementation started</span></span>
+    <span>spec <code>.agents/specs/51-admin-worker-console-resilience.md</code> · <a href="../../../.agents/specs/51-admin-worker-console-resilience-capability.md">capability plan</a></span>
+    <span>2026-12-13</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Today one failed subsystem can blank or mislead a whole console page, and the “engine running”
+    indicator is a module flag rather than live state. The spec makes
+    <code>/admin/utils/tasks</code>, <code>/admin/utils/workers</code> and <code>/admin/utils/cron</code>
+    fault-tolerant: each panel fetches on its own with timeout/retry, renders an explicit
+    error/empty/degraded/stale state with its own retry and freshness, treats worker
+    idle/standby/not-started as valid states, separates read-only status from confirmed control actions, and
+    falls back to the clearly labelled SQLite mirror when Prisma is unavailable. A 401 redirects to sign-in with
+    a “Login expired” notice.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s functions, states and resolved product answers.</p>
+  <div class="flow">
+    <span class="node">admin console pages</span><span class="arrow">→</span>
+    <span class="node">independent per-panel fetch (abort timeout, GET-only retry, optional Zod)</span><span class="arrow">→</span>
+    <span class="node">panel state: ok / empty / error / unavailable / degraded / stale + retry</span><span class="arrow">→</span>
+    <span class="node">live engine state: running / idle / standby / not-started / unknown</span><span class="arrow">→</span>
+    <span class="node">mirror fallback labelled source + age</span><span class="arrow">→</span>
+    <span class="node">confirmed control actions (disabled while pending)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/admin/utils/{tasks,workers,cron}/page.tsx</code> — independent panels, own state/retry, freshness, neutral idle/standby</li>
+    <li><code>app/api/admin/workers/engine/route.ts</code> — auth before side effects; live state instead of <code>autoStarted</code></li>
+    <li><code>app/api/admin/workers/route.ts</code> — mirror fallback / structured partial GET; async Run Now</li>
+    <li><code>app/api/admin/cron/route.ts</code> + <code>cron/daemon/route.ts</code> — mirror fallback with freshness; explicit <code>live|stale|stopped|unknown</code></li>
+    <li><code>app/api/admin/workers/status/route.ts</code> — source/age metadata only</li>
+    <li><code>lib/admin/resilientFetch.ts</code> + <code>app/components/admin/worker-console/ResilientPanel.tsx</code> (with <code>StatusBadge</code>)</li>
+    <li><code>lib/__tests__/{resilientAdminFetch,tasksPanel,cronPanel,workerRunNow}.test.ts</code>, <code>e2e/admin-worker-console.spec.ts</code> (Chrome-only)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Unit (resilient fetch), route and component tests</td><td>Planned in the spec; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Chrome-only e2e (independent pages, intercepted 500, 375px, console errors)</td><td>Planned; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code>, <code>npm run test</code>, <code>npm run lint</code>, <code>npm run quickbuild</code></td><td>Required in the Definition of Done; no result recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-utils-workers-1440.webp" alt="Admin workers page at 1440px showing task table, engine status and controls">
+    <figcaption>Admin workers page, desktop width. Captured 2026-12-12; may predate the final spec state.</figcaption>
+  </figure>
+  <figure>
+    <img src="../images/explainer-admin-workers.webp" alt="Admin workers console panel showing worker status and controls">
+    <figcaption>Worker console panel. Captured 2026-12-12; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Implementation started on explicit user instruction; technical defaults proceed while some product
+    labels remain open. Idle severity is still an open question (neutral states rendered), leader freshness is
+    not combined with the live engine signal, and the aggregate status endpoint was dropped for this phase
+    (per-panel baseline). Durable worker/cron execution (Spec 42), leader algorithm and degraded-mode policy
+    are out of scope; no schema/package/env/production change, no test weakening. Mirror data uses the
+    existing 5-minute control TTL and is never presented as live.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/51-admin-worker-console-resilience.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

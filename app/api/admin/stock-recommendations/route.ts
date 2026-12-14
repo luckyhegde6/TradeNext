@@ -1,8 +1,40 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
 export const runtime = "nodejs";
+
+// Optional numeric column: a number, a numeric string, or null.
+const optionalNumeric = z
+  .union([z.number().finite(), z.string().regex(/^-?\d+(\.\d+)?$/)])
+  .nullable()
+  .optional();
+
+const createSchema = z.object({
+  symbol: z.string().trim().min(1),
+  targetPrice: optionalNumeric,
+});
+
+// Known fields validated; the rest pass through to keep the existing update behavior.
+const updateSchema = z
+  .object({
+    id: z.string().min(1),
+    symbol: z.string().trim().min(1).optional(),
+    targetPrice: optionalNumeric,
+    isActive: z.boolean().optional(),
+  })
+  .passthrough();
+
+function invalidInput(error: z.ZodError) {
+  return NextResponse.json(
+    {
+      error: "Invalid request body",
+      details: error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`),
+    },
+    { status: 400 },
+  );
+}
 
 // Prisma 8 encodes numeric columns from strings.
 const NUMERIC_FIELDS = ["profitRangeMin", "profitRangeMax", "targetPrice"] as const;
@@ -38,6 +70,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Admin access required" }, { status: 403 });
     }
     const body = await request.json();
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) return invalidInput(parsed.error);
     const rec = await prisma.orm.public.StockRecommendation.create(
       encodeNumericFields({
         symbol: body.symbol?.toUpperCase() as string,
@@ -71,6 +105,8 @@ export async function PUT(request: Request) {
     }
     const body = await request.json();
     if (!body.id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    const parsed = updateSchema.safeParse(body);
+    if (!parsed.success) return invalidInput(parsed.error);
     const { id, ...data } = body;
     if (data.symbol) data.symbol = data.symbol.toUpperCase();
     const rec = await prisma.orm.public.StockRecommendation

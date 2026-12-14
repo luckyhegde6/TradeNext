@@ -1,0 +1,104 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/pwa-lighthouse-ga4-sprint-v1.0.html
+  Shared style: _style.css. Reconstructed from the spec text; no UI capture exists.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PWA + Lighthouse + GA4 Metric Tracking Sprint (v1.0) — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / pwa-lighthouse-ga4-sprint-v1.0</p>
+
+<header>
+  <h1>PWA + Lighthouse + GA4 Metric Tracking Sprint (v1.0)</h1>
+  <p class="sub">Make the app installable, lift the Lighthouse regressions, forward web-vitals to GA4, and verify the swing persistence bug live-first.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/pwa-lighthouse-ga4-sprint-v1.0.md</code></span>
+    <span>2026-09-19</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    The Lighthouse report for the live site showed Performance 76, Accessibility 96, Best Practices 83, SEO 100,
+    and PWA not installable (no service worker controlling start_url, no 512px/maskable icon, no theme-color,
+    no splash). A live bug was also reported: the <code>/recommendations</code> swing tab kept refreshing instead
+    of serving from the SQLite mirror when Prisma is unavailable. The sprint adds PWA assets and a service
+    worker, fixes a11y/BP/perf issues, wires <code>web-vitals</code> to GA4 <code>gtag</code> events, and
+    verifies the deploy before editing the persistence path.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4 Approach.</p>
+  <div class="flow">
+    <span class="node">Lighthouse baseline</span><span class="arrow">→</span>
+    <span class="node">PWA: manifest, icons, SW</span><span class="arrow">→</span>
+    <span class="node">a11y + BP + perf fixes</span><span class="arrow">→</span>
+    <span class="node">web-vitals → GA4 gtag</span><span class="arrow">→</span>
+    <span class="node">verify swing persistence live-first</span><span class="arrow">→</span>
+    <span class="node">re-run Lighthouse</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>public/manifest.json</code> + <code>public/icons/</code> — icons (512, 192, maskable), theme color, splash, description</li>
+    <li><code>app/layout.tsx</code> (or <code>app/sw.ts</code> served from <code>public/</code>) — service worker registration, theme-color and apple-touch-icon meta</li>
+    <li><code>app/api/metrics/web-vitals/route.ts</code> + <code>WebVitals.tsx</code> — forward vitals to GA4 gtag events</li>
+    <li><code>lib/analytics</code> — existing gtag injection files</li>
+    <li><code>/recommendations</code> swing serve path + SQLite mirror (<code>lib/sqlite.ts</code>) — persistence fix</li>
+    <li><code>.agents/</code> docs (AGENTS.md, CHANGELOG, versions-index, Primer, Lessons, agent-memory, session-todos)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Lighthouse baseline (LH 9.6.8, Moto G4 / Slow 4G)</td><td>Perf 76 · a11y 96 · BP 83 · SEO 100 · PWA not installable</td><td><span class="badge warn">recorded baseline</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> at baseline</td><td>Acceptance criterion; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test</code> (1334 pass / 4 skip preserved)</td><td>Acceptance criterion; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code> · <code>npm run quickbuild</code> (185/185)</td><td>Acceptance criteria; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Lighthouse re-run (PWA installable; 85 / 98 / 90 / 100)</td><td>Acceptance criterion; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Live <code>/recommendations</code> swing served from SQLite on Prisma outage</td><td>Acceptance criterion; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>DRAFT awaiting human approval; the Lighthouse numbers are a recorded baseline from an older Lighthouse
+    version and device profile, so they are not directly comparable to a fresh run. The cheapest fix may be
+    nothing but a deploy (stale-build hypothesis), so the spec verifies live before touching the persistence
+    path. Tightening CSP can break inline gtag scripts; the spec keeps gtag nonce-able or uses
+    <code>next/script</code> and re-tests. No schema, auth or dependency changes are in scope, and the service
+    worker must not prematurely cache admin/API routes.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/pwa-lighthouse-ga4-sprint-v1.0.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

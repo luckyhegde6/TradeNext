@@ -1,0 +1,101 @@
+<!doctype html>
+<!--
+  Spec explainer for .agents/specs/18-laya-real-inference.md
+  No UI capture exists for this historical spec; nothing is faked here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laya Real Inference — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 18</p>
+
+<header>
+  <h1>Spec 18 — Laya Real Inference (P1–P3 + Real Provider Path)</h1>
+  <p class="sub">Ports the deterministic Laya algorithm to TypeScript, runs the real int8 ONNX graphs locally, and exposes a <code>laya</code> provider only behind the parity-gate flag; the mock stays the default.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/18-laya-real-inference.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Converts the P0 spike verdict into a real local inference path for the decision engine. P1 ports the pure algorithm surface (question types, state serialization, sequence building, calibration, collation, language detection, router precedence, presets, email helpers, version pins) into <code>lib/services/laya/</code>.
+    P2 wraps the WASM tokenizer over the real <code>tokenizer.json</code>; P3 chains the split encoder and head int8 ONNX sessions; a minimal <code>system_one</code> decode agent shapes choice/score/noul answers with temperature and confidence.
+    <code>DECISION_PROVIDER=laya</code> without <code>DECISION_LAYA_REAL=1</code> keeps the byte-identical mock; unknown flag values warn once and fall back to it.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from §4 and §10 of the spec; no screenshot exists.</p>
+  <div class="flow">
+    <span class="node">DECISION_PROVIDER=laya</span><span class="arrow">→</span>
+    <span class="node">DECISION_LAYA_REAL set?</span><span class="arrow">→</span>
+    <span class="node">no: LayaMockProvider (byte-identical)</span>
+  </div>
+  <div class="flow">
+    <span class="node">yes: tokenizer</span><span class="arrow">→</span>
+    <span class="node">buildSequence</span><span class="arrow">→</span>
+    <span class="node">collate</span><span class="arrow">→</span>
+    <span class="node">encoder int8</span><span class="arrow">→</span>
+    <span class="node">head int8</span><span class="arrow">→</span>
+    <span class="node">decode</span><span class="arrow">→</span>
+    <span class="node">typed answers + trace</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/laya/</code> (created) — <code>qtypes</code>, <code>serialize</code>, <code>buildSequence</code>, <code>calibration</code>, <code>collate</code>, <code>lang</code>, <code>router</code>, <code>presets</code>, <code>email</code>, <code>version</code>, <code>tokenizer</code>, <code>decisionModel</code>, <code>agent</code>, <code>index</code></li>
+    <li><code>lib/services/decision/layaProvider.ts</code> and <code>client.ts</code> — <code>LayaRealProvider</code> plus the <code>DECISION_LAYA_REAL</code> gate</li>
+    <li><code>scripts/fetch-laya-weights.mjs</code> (created) and <code>.gitignore</code> (<code>lib/services/laya/weights/</code>)</li>
+    <li><code>package.json</code> — <code>onnxruntime-node</code> 1.30.0 + <code>@huggingface/tokenizers</code></li>
+    <li>New weight-gated test files: <code>layaPorts</code>, <code>layaBuildSequence</code>, <code>layaLangRouter</code>, <code>layaTokenizer</code>, <code>layaDecisionModel</code>, <code>layaAgent</code>; <code>decisionClient.test.ts</code> modified</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <p class="sub">The spec marks test cases as checked but records no observed output; nothing was re-executed for this explainer.</p>
+  <table>
+    <tr><th>Evidence</th><th>Recorded in spec</th><th>Status</th></tr>
+    <tr><td>P1 port tests (algebraic expectations)</td><td>cases checked, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>P2/P3/agent tests (skip when weights absent)</td><td>cases checked, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Engine wiring: real vs mock selection</td><td>cases checked, no output</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>tsc</code> / <code>lint</code> / <code>quickbuild</code></td><td>targets: 0 new errors, 0 errors, 0 new warnings</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.
+    The spec adds no UI; admin ping and monitoring surface provider strings automatically.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Weights are never committed; the downloader is the only acquisition path and inference is local with zero runtime egress. The ONNX backbone is a ~600 MB RSS singleton; inference is seconds-scale and meant for async batch/on-call paths, never interactive requests. <code>DECISION_PROVIDER=none</code> remains the production default. Parity is checked by self-consistency (no Python reference), and int8 drift is documented rather than claimed as exact. Dependencies were user-granted on 2026-09-25.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/18-laya-real-inference.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

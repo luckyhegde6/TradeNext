@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>20-stock AI batches + conviction ranking + durable Telegram delivery — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 34</p>
+
+<header>
+  <h1>20-stock AI batches + conviction ranking + durable Telegram delivery</h1>
+  <p class="sub">Fewer, larger AI calls, one deterministic ranking, at-least-once swing notices, one message header.</p>
+  <div class="meta">
+    <span><span class="badge warn">IMPLEMENTED · verification pending</span></span>
+    <span>spec <code>.agents/specs/34-ai-batch-20-ranking-and-telegram-delivery.md</code></span>
+    <span>2026-10-22</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">One release for four user-reported defects: raise AI batching to <code>BATCH_SIZE = 20</code> / <code>CONCURRENCY = 3</code> and rank the combined results by score then confidence; make swing Telegram delivery durable by storing <code>payload.tgNotifiedAt</code> in the job JSON and notifying from every terminal observation point; give every broadcast exactly one header line; and mirror each logger call to a second structured console line (env-gated).</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's four fix sections.</p>
+  <div class="flow">
+    <span class="node">100 stocks</span><span class="arrow">→</span>
+    <span class="node">batches of 20 ×3</span><span class="arrow">→</span>
+    <span class="node">combine results</span><span class="arrow">→</span>
+    <span class="node">rankStockAnalysisResults</span><span class="arrow">→</span>
+    <span class="node">top 5 logged</span>
+  </div>
+  <div class="flow">
+    <span class="node">terminal swing job</span><span class="arrow">→</span>
+    <span class="node">notifySwingTerminal</span><span class="arrow">→</span>
+    <span class="node">tgNotifiedAt unset?</span><span class="arrow">→</span>
+    <span class="node">broadcast + write back</span>
+  </div>
+  <div class="flow">
+    <span class="node">builder body</span><span class="arrow">→</span>
+    <span class="node">prependTitle:false</span><span class="arrow">→</span>
+    <span class="node">one 🔔 header</span>
+  </div>
+  <div class="flow">
+    <span class="node">logger.info/warn/error</span><span class="arrow">→</span>
+    <span class="node">formatted line</span><span class="arrow">+</span>
+    <span class="node">native console mirror</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/ai/recommendation-agent.ts</code> — batch constants, <code>rankStockAnalysisResults</code>, combined ordering</li>
+    <li><code>lib/services/swingRecommendationService.ts</code> — <code>notifySwingTerminal</code> + three observation points</li>
+    <li><code>lib/services/telegramBotService.ts</code> / <code>recommendationBroadcast.ts</code> — <code>prependTitle</code> option and single header</li>
+    <li><code>lib/logger.ts</code> — extra console mirror gated by <code>LOG_CONSOLE_EXTRA</code>, skipped in tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>spec records 46 errors, all in <code>__tests__</code> (prod 0)</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td>Targeted Jest (agent, broadcast, swing, logger)</td><td>listed, no result recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>npm run lint</code> on changed files</td><td>listed, no result recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Playwright: Swing Refresh → pending persists → terminal</td><td>listed, no result recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Verification is explicitly pending. Larger batches raise per-call output tokens (maxTokens 8192, 1M context); a truncated batch still degrades per stock. <code>tgNotifiedAt</code> rides in the JSON payload, so the Prisma <code>Json</code> column accepts it without a migration. No new worker task type, no degraded-registry change, no DB migration.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/34-ai-batch-20-ranking-and-telegram-delivery.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

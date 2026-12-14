@@ -316,7 +316,7 @@ export default function HistoryTab({ loading }: HistoryTabProps) {
                     (stock.confidence ?? 0) >= 50 ? "text-amber-400" :
                     "text-red-400"
                   }`}>
-                    {stock.confidence != null ? `${stock.confidence}%` : "—"}
+                    {stock.confidence != null ? `${Number(stock.confidence.toFixed(1))}%` : "—"}
                   </div>
                   <div className="text-[10px] text-gray-500 mb-1">confidence</div>
                   <div className="flex flex-wrap gap-1 justify-end max-w-[140px]">

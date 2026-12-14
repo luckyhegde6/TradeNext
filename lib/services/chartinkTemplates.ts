@@ -27,6 +27,7 @@ import bullishScans from "./chartink-scans/bullish.json";
 import bearishScans from "./chartink-scans/bearish.json";
 import intradayBearishScans from "./chartink-scans/intraday-bearish.json";
 import swingScans from "./chartink-scans/swing.json";
+import decisionEnginesScans from "./chartink-scans/decision-engines.json";
 
 // ---------------------------------------------------------------------------
 // Category definitions (display order + metadata)
@@ -43,6 +44,7 @@ const CATEGORIES: ReadonlyArray<{ id: string; name: string; file: ChartinkCatego
   { id: "bearish", name: "Bearish Scan", file: bearishScans },
   { id: "intraday-bearish", name: "Intraday Bearish Scan", file: intradayBearishScans },
   { id: "swing", name: "Swing Trading Scan", file: swingScans },
+  { id: "decision-engines", name: "Decision Engine Scans", file: decisionEnginesScans },
 ];
 
 /** Flattened registry: categoryId -> templates (from the JSON files). */

@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/07-ui-ux-audit-fixes.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screener / Backtest / Watchlist UI/UX Audit Fixes — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 07-ui-ux-audit-fixes</p>
+
+<header>
+  <h1>Screener / Backtest / Watchlist UI/UX Audit Fixes (v3.29.0)</h1>
+  <p class="sub">Three verified defects: a silent watchlist AI failure, a hard backtest 404 for unlisted symbols, and a missing Alerts link in the mobile menu.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft · DoD unchecked</span></span>
+    <span>spec <code>.agents/specs/07-ui-ux-audit-fixes.md</code></span>
+    <span>audit dated 2026-09-04</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Turns three audit findings into fixes: the watchlist Analyze button surfaces a real provider error instead of an invisible <code>[object Object]</code>; backtesting an unlisted symbol falls through to the existing data chain instead of a hard 404; and the mobile hamburger menu gains the Alerts link that desktop already has.</div>
+  <p>No schema change, no migration and no new dependencies. The backtest response gains a <code>symbolSource</code> hint ("known" or "unlisted") while the existing ≥50-bar guard remains the real no-data failure.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's three fix sections (§4A–C).</p>
+  <div class="flow">
+    <span class="node">audit finds 3 defects</span><span class="arrow">→</span>
+    <span class="node">watchlist error extractor</span><span class="arrow">→</span>
+    <span class="node">backtest 404 softened</span><span class="arrow">→</span>
+    <span class="node">mobile Alerts link</span><span class="arrow">→</span>
+    <span class="node">unit/component tests</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/api/backtest/run/route.ts</code> — softens the symbol gate, keeps the ≥50-bar guard and adds <code>symbolSource</code></li>
+    <li><code>app/watchlist/page.tsx</code> — safe error-message extractor and passes <code>aiError</code> to the button</li>
+    <li><code>app/components/AiActionButton.tsx</code> — new optional <code>error</code> prop rendered as a red status line</li>
+    <li><code>app/Header.tsx</code> (or its mobile-menu component) — Alerts link in the hamburger menu</li>
+    <li><code>lib/aiErrorMessage.ts</code> (decision pending) or a page export — pure extractor</li>
+    <li><code>lib/__tests__/watchlistAiError.test.ts</code>, <code>aiActionButton.test.tsx</code>, <code>backtestSymbolFallthrough.test.ts</code> — planned tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit tests (§12)</td><td>Planned: extractor 4, button 3–4, backtest route 6; no results recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Typecheck / lint (DoD)</td><td>Requires tsc 46 exact baseline and lint pass; no observed output recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Live UI (DoD)</td><td>Requires Playwright verification at 375px for the mobile menu and 0 console errors; not recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Deferred and explicitly out of this increment: per-row Chartink/TV source badges, an "Add Symbol" autocomplete hint, removal of the dead AI modal path and broader data-gap UX. No new e2e is planned because the watchlist AI-failure case depends on provider quota; component tests cover the visual. No commit, push or merge without user approval.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/07-ui-ux-audit-fixes.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

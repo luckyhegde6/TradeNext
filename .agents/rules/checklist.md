@@ -171,6 +171,8 @@ Engineering guardrails for AI agents and contributors. All changes must be valid
 - [ ] **Verification evidence collected** — commands/tests run with outcomes (targeted Jest/Playwright/tsc/lint/build as applicable), relevant logs, and API/DB observations when relevant.
 - [ ] **Before/after screenshots attached (UI/UX-visible changes)** — capture the broken/baseline state ("before") and the corrected state ("after") for the affected flow/state (desktop + responsive/dark mode when applicable). For non-visual fixes, include before/after evidence (logs, API responses, test output, or screenshots of relevant dashboards) that proves the behavior changed.
 - [ ] **Evidence linked in PR** — attach screenshots/artifacts to the PR (or commit evidence under a tracked, non-junk path when appropriate) with a short explanation of what changed, how it was fixed/implemented, and how it was verified.
+- [ ] **Visual explainer** — HTML walkthrough under `docs/explainers/` with assets in `docs/explainers/images/<id>/` as compressed WebP/JPG; specs show one step per action, bug fixes show a before/after pair plus root cause (`docs/explainers/README.md`).
+- [ ] **Explainer verified and internal-only** — every image loads when the HTML is opened; never imported into app code and never copied to `public/`.
 
 ---
 

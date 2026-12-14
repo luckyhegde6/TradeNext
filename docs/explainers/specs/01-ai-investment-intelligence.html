@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/01-ai-investment-intelligence.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Investment Intelligence — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 01-ai-investment-intelligence</p>
+
+<header>
+  <h1>AI Investment Intelligence</h1>
+  <p class="sub">A cached, LLM-synthesized investment report panel on the company page, fed by live NSE data, fundamentals, technicals and news.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/01-ai-investment-intelligence.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Combines eight NSE data adapters into one prompt, asks the configured AI model for a structured BUY/HOLD/SELL report, and renders it as an expandable panel with verdict, fair value, technicals, fundamentals, valuation, news, shareholding, corporate actions, risks, catalysts and scenarios.</div>
+  <p>Reports are cached for seven days in a write-through cache (memory + the <code>IntelligenceCache</code> table), and every request is authenticated and audit-logged. The MCP API exposes the same capability as <code>getInvestmentIntelligence</code>.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's orchestrator steps (§4C) and API contract (§7).</p>
+  <div class="flow">
+    <span class="node">8 NSE adapters</span><span class="arrow">→</span>
+    <span class="node">build prompt</span><span class="arrow">→</span>
+    <span class="node">AI call + model chain</span><span class="arrow">→</span>
+    <span class="node">parse JSON</span><span class="arrow">→</span>
+    <span class="node">write-through cache</span><span class="arrow">→</span>
+    <span class="node">intelligence panel</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/api/company/[symbol]/intelligence/route.ts</code> — GET cached report / POST force refresh (auth required)</li>
+    <li><code>app/api/mcp/route.ts</code> — adds the <code>getInvestmentIntelligence</code> function</li>
+    <li><code>lib/market-data/nse/adapters.ts</code> — quote, technicals, valuation, fundamentals, shareholding, corporate, news, peers adapters</li>
+    <li><code>lib/services/ai/intelligence-prompt.ts</code> + <code>lib/services/ai/intelligence.ts</code> — prompt builder, parser and orchestrator</li>
+    <li><code>lib/services/intelligenceCache.ts</code> + <code>IntelligenceCache</code> model — memory + Prisma write-through cache</li>
+    <li><code>app/components/intelligence/</code> — button, panel and 12 section components</li>
+    <li><code>app/company/[ticker]/page.tsx</code> + <code>instrumentation.ts</code> — panel wiring and cache restore at startup</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Spec test plan (unit, prompt, cache, adapters, e2e)</td><td>Planned as checkboxes in §12; no results recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Definition of Done (§15)</td><td>All items still unchecked in the spec text</td><td><span class="badge warn">no evidence</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec defines the feature and its guardrails; it records no executed test output. The panel is described as additive to the existing company page, with a 7-day cache TTL configurable via <code>INTELLIGENCE_CACHE_TTL_MS</code>. No live verification is claimed here.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/01-ai-investment-intelligence.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

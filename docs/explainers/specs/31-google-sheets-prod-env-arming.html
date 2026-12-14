@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Sheets Production Env Arming + Verification — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 31</p>
+
+<header>
+  <h1>Google Sheets Production Env Arming + Verification</h1>
+  <p class="sub">Set the missing Google Sheets env vars in production, then verify tracking flips on with a real append and the async rescan.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/31-google-sheets-prod-env-arming.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Completes Google Sheets tracking arming in production so the Spec 19–27 stack works live: the OAuth refresh token and master switch are set on Netlify, the admin console status flips from "env missing" to "tracking on", and a real append plus the Spec 27 async rescan are confirmed end-to-end. The code is already done; this spec is primarily env + verification with a small test-only harness addition.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's steps.</p>
+  <div class="flow">
+    <span class="node">inventory 5 env vars</span><span class="arrow">→</span>
+    <span class="node">user sets Netlify env</span><span class="arrow">→</span>
+    <span class="node">redeploy</span><span class="arrow">→</span>
+    <span class="node">verify-prod-env script</span><span class="arrow">→</span>
+    <span class="node">status: tracking on</span><span class="arrow">→</span>
+    <span class="node">smoke append + rescan</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>scripts/google-sheets/verify-prod-env.ts</code> — new standalone script; status booleans + gated smoke append, exit 0/1/2, never logs OAuth values</li>
+    <li><code>lib/services/googleSheets/statusService.ts</code> — additive <code>missingEnvVars: string[]</code> (names only)</li>
+    <li><code>app/admin/google-sheets/page.tsx</code> — unarmed card lists missing vars + consent guidance</li>
+    <li><code>lib/services/googleSheets/auth.ts</code> / <code>exporter.ts</code> — guards and append path reused</li>
+    <li><code>app/api/admin/google-sheets/config</code> — unchanged config route read by the script</li>
+    <li><code>.env.example</code> + <code>lib/__tests__/googleSheetsStatus.test.ts</code> — documented vars and <code>missingEnvVars</code> assertions</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>missingEnvVars</code> unit cases (spec §12)</td><td>planned assertions only</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Live script against prod after arming</td><td>no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Existing <code>e2e/google-sheets*.spec.ts</code></td><td>no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <figure>
+    <img src="../images/explainer-admin-google-sheets-1440.webp" alt="TradeNext admin Google Sheets console at 1440px width">
+    <figcaption>Captured 2026-12-12 on the production admin page; may predate the final spec state.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The user sets the five production env vars via Netlify (D9) and redeploys; the agent only documents and verifies. No export-logic change, no OAuth rotation, no new spreadsheet. Every output path must carry variable names or booleans only — never OAuth values. Refresh-token expiry (Google 7-day inactive rotation) needs re-consent.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/31-google-sheets-prod-env-arming.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

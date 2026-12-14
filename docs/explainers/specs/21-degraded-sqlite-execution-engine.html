@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- Spec explainer for 21-degraded-sqlite-execution-engine.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Degraded SQLite Execution Engine — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 21</p>
+
+<header>
+  <h1>Degraded SQLite Execution Engine</h1>
+  <p class="sub">Runs cron jobs against the SQLite mirror with one Blobs-elected leader, and switches preemptively at 90% of the monthly Prisma op limit.</p>
+  <div class="meta">
+    <span><span class="badge ok">APPROVED</span></span>
+    <span>spec <code>.agents/specs/21-degraded-sqlite-execution-engine.md</code></span>
+    <span>2026-10-05</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Adds a reversible <strong>Degraded Mode</strong> for the cron/write path: due jobs are discovered, claimed, executed and
+    recorded in the SQLite mirror instead of Prisma, coordinated by a single leader. It triggers at 90% of the monthly
+    plan limit (180,000 of 200,000 default ops) with hysteresis, or when the plan-limit breaker is open, or by admin force.
+    Read paths already degrade; this closes the structural gap where a future hold would freeze execution for days.
+    Netlify Blobs is a hard prerequisite: without the leader lock, no degraded execution runs.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's degraded-mode steps.</p>
+  <div class="flow">
+    <span class="node">Ops &ge; 90% / breaker / forced</span><span class="arrow">&rarr;</span>
+    <span class="node">Degraded mode active</span><span class="arrow">&rarr;</span>
+    <span class="node">Blobs ETag-CAS leader</span><span class="arrow">&rarr;</span>
+    <span class="node">SQLite _degraded_task queue</span><span class="arrow">&rarr;</span>
+    <span class="node">Executor (degraded-safe only)</span><span class="arrow">&rarr;</span>
+    <span class="node">_sync_outbox &rarr; 6h push</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/degradedMode.ts</code> &mdash; mode state, threshold, hysteresis, kill switch</li>
+    <li><code>lib/services/degradedLeader.ts</code> &mdash; Blobs single-leader election, fail-closed</li>
+    <li><code>lib/services/worker/degradedQueue.ts</code> &mdash; enqueue / claim / complete / requeue stale</li>
+    <li><code>lib/services/worker/degradedTaskRegistry.ts</code> &mdash; per-type <code>degradedSafe</code> map (29 types)</li>
+    <li><code>lib/services/worker/worker-engine.ts</code> &mdash; degraded branches above the breaker gates</li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> &mdash; <code>fireJob</code> SQLite row fallback</li>
+    <li><code>app/api/admin/degraded-mode/route.ts</code> &mdash; mode control + on-demand sync</li>
+    <li><code>app/api/admin/db-health/route.ts</code> &mdash; additive <code>degradedMode</code> block</li>
+    <li><code>lib/sqlite.ts</code> &mdash; <code>_degraded_state</code> + <code>_degraded_task</code> tables</li>
+    <li><code>instrumentation.ts</code> &mdash; <code>watchDegradedLeader</code> registration</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Live prod probe (recorded in spec, 2026-10-05)</td><td><code>/api/recommendations</code> HTTP 200, 100 symbols, all rows dated 2026-09-04 (31 days stale); latest run <code>347d6887</code> failed, <code>aiProcessed: 0</code></td><td><span class="badge ok">recorded in spec</span></td></tr>
+    <tr><td>Unit + integration + regression suites</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> (46 baseline)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run quickbuild</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Playwright admin DB-health panel</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Implementation deviated from the draft where evidence demanded it: Netlify Blobs does offer a real ETag compare-and-swap;
+    the leader is split by DB availability; renew is 60 s against a 10 min lease; the lock key is <code>degraded-leader</code>.
+    The spec also records a blocking decision: PR #133 already contains the fix for the stale-feed symptom, so merging it is
+    lower risk than waiting for this build. No production deploy or Blobs provisioning is claimed.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/21-degraded-sqlite-execution-engine.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -8,11 +8,12 @@ metadata:
 
 # Documentation Workflow Skill (TradeNext)
 
-Three responsibilities, all MANDATORY before a task is considered complete:
+Four responsibilities, all MANDATORY before a task is considered complete:
 
 1. **Feature plan files** — create `docs/designDoc/ph<NN>-<feature>-design.md` before/while building a feature.
 2. **Wiki pages** — publish subsystem/architecture docs to the GitHub wiki.
 3. **Repo doc updates** — AGENTS.md, CHANGELOG, TODO, Primer, Lessons, agent-memory, HANDOFF, swagger.
+4. **Visual explainers** — a self-contained HTML walkthrough with screenshots for every spec-based implementation and every bug fix (see §4).
 
 > **Golden rule (from `.agents/documentation-standards.md`): if documentation is not updated, the task is NOT complete.**
 
@@ -138,8 +139,21 @@ Run `/pre-commit-check` → verify: @AGENTS.md current, @TODO current, @Primer c
 
 ---
 
+## 4. Visual Explainers (HTML + screenshots)
+
+MANDATORY for every spec-based implementation and every bug fix. Convention: `docs/explainers/README.md`; reusable skeleton: `docs/explainers/_template.html`.
+
+- **File:** `docs/explainers/specs/<spec-id>-<slug>.html` (specs) or `docs/explainers/specs/<YYYY-MM-DD>-<bugfix-slug>.html` (bug fixes). Only high-level overview guides stay at `docs/explainers/` root.
+- **Assets:** `docs/explainers/images/<same-id>/`; **WebP by default** (JPG fallback), ordered names `01-...`, `02-...`, compressed before commit. PNGs are not accepted for new explainers.
+- **Bug fixes:** a before/after pair of the broken and fixed state (UI, logs or API output), the root cause, and the verification command/output that proves the fix.
+- **Specs:** one numbered step per action with one screenshot per step, plus the gate table (tsc/Jest/lint/build) with observed results.
+- **Capture:** local production build, admin session, seeded local data only. Never write to production for a screenshot.
+- **Production boundary:** repo-internal only. Never import an explainer into app code, never copy it to `public/`; `docs/` is outside the Next build and `/docs/` is already disallowed in `app/robots.ts`.
+- **Verify before commit:** open the HTML and confirm every `<img>` loads (`document.images` all `naturalWidth > 0`); delete unreferenced assets.
+
 ## Checklist
 
+- [ ] Visual explainer created (spec or bug fix) with compressed WebP/JPG assets under `docs/explainers/images/<id>/`, and verified to render
 - [ ] Feature plan created in `docs/designDoc/ph<NN>-*.md` (non-trivial features)
 - [ ] Wiki pages pushed + verified rendering (if docs changed)
 - [ ] @AGENTS.md version table + bullets updated

@@ -1,0 +1,109 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/55-market-analysis-scan-watch-capability.html
+  Shared style: _style.css. Reconstructed from the spec text.
+  Images captured 2026-12-13 on the local production build.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Analysis, Market Scan &amp; Market Watch — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 55</p>
+
+<header>
+  <h1>Market Analysis, Market Scan &amp; Market Watch</h1>
+  <p class="sub">A three-times-a-day NSE mover scan with prediction targets, an admin select-and-post flow, a Google-Finance-style analysis page, and dashboard market watch.</p>
+  <div class="meta">
+    <span><span class="badge warn">draft</span></span>
+    <span>spec <code>.agents/specs/55-market-analysis-scan-watch-capability.md</code></span>
+    <span>2026-12-13</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    An admin inspects and acts on a market scan at 09:30, 12:30 and 15:30 IST on market days. Each slot
+    snapshots top movers by category, computes prediction targets for every stock, and lets the admin tick rows,
+    add them to manual recommendations and post them to both the public surface and Telegram. The market
+    analysis page shows the same movers Google-Finance-style with a quote header, a deep link to NSE technical
+    charting, and a real news feed. Admins publish market-watch items with targets that appear on the dashboard.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the user-requested direction and the scan / posting states.</p>
+  <div class="flow">
+    <span class="node">Slot 09:30 / 12:30 / 15:30 IST</span><span class="arrow">→</span>
+    <span class="node">snapshot top movers by category</span><span class="arrow">→</span>
+    <span class="node">prediction targets per symbol</span><span class="arrow">→</span>
+    <span class="node">admin ticks rows</span><span class="arrow">→</span>
+    <span class="node">add to manual recommendations</span><span class="arrow">→</span>
+    <span class="node">confirm → post (public + Telegram)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/markets/analytics/page.tsx</code> + <code>app/components/MarketAnalyticsTabs.tsx</code> — existing 14 sections; Overview proposed</li>
+    <li><code>app/components/analytics/{GainersTable,LosersTable,MostActiveTable}.tsx</code> — mover tables</li>
+    <li><code>lib/services/nseScripList.ts</code> — 2,570 scrip names via <code>getNseScrip</code></li>
+    <li><code>app/components/StockQuoteHeader.tsx</code> — Google-Finance-style quote header</li>
+    <li><code>/api/nse/volume-gainers</code>, <code>/api/nse/price-band-hitters</code>, <code>/api/nse/52-week-high</code> — new mover routes</li>
+    <li><code>app/news/page.tsx</code> + <code>GET /api/news/market</code> — NSE announcements + TradingView; fabricated fallback headlines to remove</li>
+    <li><code>lib/services/recommendationCronService.ts</code>, <code>lib/services/worker/cron-daemon.ts</code>, <code>worker-service.ts</code> + <code>degradedTaskRegistry.ts</code> — scheduling parity</li>
+    <li><code>StockRecommendation</code> (<code>prisma/contract.prisma</code>) + <code>app/api/admin/stock-recommendations/route.ts</code> — market watch / manual picks</li>
+    <li>Proposed: <code>/admin/market-scan</code>, <code>GET/POST /api/admin/market-scan</code>, <code>GET /api/market-watch</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>NSE technical charting, checked in Chrome DevTools (2026-12-13)</td><td><code>charting.nseindia.in/?symbol=AXISBANK-EQ</code> accepts only <code>symbol</code>; <code>X-Frame-Options: DENY</code>, CSP <code>frame-ancestors 'self'</code> → not embeddable</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td>News source audit (2026-12-13)</td><td>No RSS or news-partner integration; failure path returns fabricated static headlines</td><td><span class="badge warn">recorded, not re-run</span></td></tr>
+    <tr><td>Scan / cron / posting tests</td><td>Not implemented; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> · <code>npm run test</code> · <code>npm run lint</code> · <code>npm run quickbuild</code></td><td>No implementation in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <p class="sub">Captured 2026-12-13 on the local production build.</p>
+  <figure><img src="../images/spec54-55/07-market-overview.webp" alt="Market analysis overview page"><figcaption>Market overview. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/08-market-scan.webp" alt="Admin market scan page"><figcaption>Market scan admin page. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/09-scan-drilldown.webp" alt="Scan row drilldown"><figcaption>Scan drilldown. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/10-scan-selected.webp" alt="Rows selected in the scan"><figcaption>Rows selected. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/11-scan-post-confirm.webp" alt="Post confirmation dialog"><figcaption>Post confirmation. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/02-dashboard-market-watch.webp" alt="Dashboard market watch widget"><figcaption>Dashboard market watch. Captured 2026-12-13.</figcaption></figure>
+  <figure><img src="../images/spec54-55/12-admin-recommendations.webp" alt="Admin recommendations page"><figcaption>Admin recommendations. Captured 2026-12-13.</figcaption></figure>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>DRAFT awaiting approval; not implemented in this pass. Scan persistence needs two tables
+    (<code>MarketScanSlot</code>, <code>MarketScanItem</code>); the migration is approved for local/non-prod only,
+    and any production migration is a separate explicit action. Market watch v1 reuses existing
+    <code>StockRecommendation</code> fields. Charting is a deep link only — indicator and timeframe cannot be
+    preset. Where indicator bars are missing, a clearly labeled reduced target may be computed; an unlabeled
+    target is never emitted. News must come from real sources; the fabricated fallback is a known defect.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/55-market-analysis-scan-watch-capability.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

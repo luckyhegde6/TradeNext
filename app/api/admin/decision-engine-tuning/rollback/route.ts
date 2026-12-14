@@ -7,6 +7,7 @@ import logger from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import { requireAdmin } from "@/lib/services/decision-engine-tuning/http";
 import { rollbackTuningConfig } from "@/lib/services/decision-engine-tuning/persistence";
+import { refreshRuntimeSnapshot } from "@/lib/services/decision-engine-tuning/runtimeConfig";
 
 export const runtime = "nodejs";
 
@@ -39,6 +40,7 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   const { scope, targetParamSetId, version, reason } = parsed.data;
   const result = await rollbackTuningConfig({
+    scope,
     targetParamSetId,
     version,
     reason,
@@ -99,6 +101,9 @@ export async function POST(req: Request): Promise<NextResponse> {
       reason: result.value.reason,
     },
   });
+
+  // Local instance converges immediately; other instances within the TTL.
+  await refreshRuntimeSnapshot(scope);
 
   logger.info({ msg: "Decision tuning rolled back", scope, version: result.value.version });
   return NextResponse.json({ success: true, data: result.value });

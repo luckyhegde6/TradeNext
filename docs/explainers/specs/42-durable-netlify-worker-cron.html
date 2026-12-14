@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durable Netlify Scheduled Worker and Cron Execution — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 42</p>
+
+<header>
+  <h1>Durable Netlify Scheduled Worker and Cron Execution</h1>
+  <p class="sub">Platform-scheduled, authenticated, bounded execution replaces in-process timers as the production wake-up.</p>
+  <div class="meta">
+    <span><span class="badge warn">implementation pending</span></span>
+    <span>spec <code>.agents/specs/42-durable-netlify-worker-cron.md</code></span>
+    <span>base verified 2026-11-07</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Replaces reliance on in-process cron and worker timers on Netlify with a platform-scheduled, authenticated, bounded path. A one-minute UTC Scheduled Function is a short dispatcher only: it POSTs a fixed envelope to an authenticated Background Function, which takes a fail-closed distributed lease, recovers due cron jobs from the existing ledger, and claims only work that fits the remaining function budget. PostgreSQL rows stay the durable schedule and task truth; the existing queue, TaskEvent timeline, SQLite degraded mode and admin controls are preserved.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the target-architecture section.</p>
+  <div class="flow">
+    <span class="node">scheduled fn·every minute UTC</span><span class="arrow">→</span>
+    <span class="node">POST envelope + Bearer secret</span><span class="arrow">→</span>
+    <span class="node">background fn</span><span class="arrow">→</span>
+    <span class="node">validate secret/schema</span><span class="arrow">→</span>
+    <span class="node">acquire lease (fail closed)</span>
+  </div>
+  <div class="flow">
+    <span class="node">ensure cron definitions</span><span class="arrow">→</span>
+    <span class="node">catch up CronJob.nextRun</span><span class="arrow">→</span>
+    <span class="node">guarded daily-rec catch-up</span><span class="arrow">→</span>
+    <span class="node">pick task within budget</span><span class="arrow">→</span>
+    <span class="node">atomic claim pending→running</span>
+  </div>
+  <div class="flow">
+    <span class="node">bounded executor</span><span class="arrow">→</span>
+    <span class="node">persist task/events/cron outcome</span><span class="arrow">→</span>
+    <span class="node">release lease</span><span class="arrow">→</span>
+    <span class="node">DB Health timeline</span>
+  </div>
+  <div class="flow">
+    <span class="node">external publish</span><span class="arrow">→</span>
+    <span class="node">Google Sheets delivery ledger</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>netlify/functions/</code> — standalone scheduled dispatcher + <code>-background</code> runner (e.g. <code>worker-runner-background.mts</code>)</li>
+    <li><code>lib/services/worker/worker-engine.ts</code> / <code>cron-daemon.ts</code> / <code>task-orchestrator.ts</code> / <code>worker-service.ts</code></li>
+    <li><code>lib/services/leader.ts</code> — serverless <code>failOpen:false</code> acquisition/renewal</li>
+    <li><code>lib/services/recommendationCronService.ts</code> and degraded queue/executor/registry</li>
+    <li><code>lib/sqlite.ts</code> · <code>instrumentation.ts</code> · <code>lib/netlify.ts</code></li>
+    <li><code>app/api/admin/db-health/runtime/route.ts</code> + <code>app/admin/utils/db-health/page.tsx</code>; existing <code>/api/admin/workers</code> and <code>/api/admin/cron</code></li>
+    <li>Google Sheets exporter/ledger/status (publish kept distinct from worker result)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Concurrent runner / lease tests</td><td>acceptance criteria unchecked</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Cron enqueue-once / atomic claim / budget tests</td><td>acceptance criteria unchecked</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Full Jest, TypeScript, lint, quickbuild, E2E</td><td>acceptance criterion, no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Implementation pending on <code>feature/spec-42-durable-worker-cron-v2</code>; no merge, deploy, production credentials or schema change without approval. Netlify limits: Scheduled Functions 30s, Background Functions 15min (runner stops claiming by 13min). Daily Recommendations is observed at 25–35 minutes and must become resumable (coordinator → batches → finalizer) before being enabled; wrapping the old poll loop unchanged is forbidden. If existing WorkerTask/TaskEvent cannot enforce durable batch uniqueness, work stops for explicit schema approval. Earlier Prisma/Blobs/OAuth production errors are separate operator remediation and are not fixed by this spec.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/42-durable-netlify-worker-cron.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

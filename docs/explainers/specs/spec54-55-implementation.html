@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 54 + 55 implementation guide — TradeNext</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --ink: #17202a;
+    --muted: #5b6672;
+    --line: #e3e5e4;
+    --accent: #1d4ed8;
+    --up: #067a46;
+    --down: #b42318;
+    --code: #eef0f2;
+    --shadow: 0 1px 2px rgba(20, 28, 36, .06), 0 8px 24px rgba(20, 28, 36, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e141b;
+      --surface: #151d26;
+      --ink: #e7ecf1;
+      --muted: #96a2af;
+      --line: #26313d;
+      --accent: #7aa2ff;
+      --up: #4ade80;
+      --down: #f87171;
+      --code: #0b1117;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+    }
+  }
+  html[data-theme="light"] { --bg:#f7f7f5; --surface:#fff; --ink:#17202a; --muted:#5b6672; --line:#e3e5e4; --accent:#1d4ed8; --up:#067a46; --down:#b42318; --code:#eef0f2; --shadow:0 1px 2px rgba(20,28,36,.06),0 8px 24px rgba(20,28,36,.05); }
+  html[data-theme="dark"] { --bg:#0e141b; --surface:#151d26; --ink:#e7ecf1; --muted:#96a2af; --line:#26313d; --accent:#7aa2ff; --up:#4ade80; --down:#f87171; --code:#0b1117; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3); }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 20px 80px; }
+  header.hero { display: flex; gap: 24px; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--line); padding-bottom: 24px; }
+  h1 { font-size: clamp(26px, 4vw, 40px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); max-width: 640px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+  .meta code { background: var(--code); padding: 2px 6px; border-radius: 4px; }
+  .theme-btn { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+
+  nav.toc { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 26px 0 34px; font-size: 14px; }
+  nav.toc a { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+  nav.toc a:hover { border-color: currentColor; }
+
+  section { margin: 44px 0; }
+  h2 { font-size: 23px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 .num { color: var(--muted); font-weight: 600; margin-right: 10px; }
+  .lede { color: var(--muted); margin: 0 0 22px; }
+
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; margin: 18px 0; }
+  .step-head { display: flex; gap: 12px; align-items: baseline; padding: 16px 20px 0; }
+  .step-no { font-size: 12px; font-weight: 700; color: var(--accent); border: 1px solid currentColor; border-radius: 999px; padding: 1px 8px; flex: none; }
+  .step h3 { margin: 0; font-size: 17px; }
+  .step p { margin: 8px 20px 16px; color: var(--muted); font-size: 15px; }
+  .step p strong { color: var(--ink); font-weight: 600; }
+  figure { margin: 0; border-top: 1px solid var(--line); }
+  figure img { display: block; width: 100%; height: auto; background: #0b1117; }
+  figcaption { padding: 8px 20px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+
+  .pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.ok { color: var(--up); border-color: currentColor; }
+  .pill.warn { color: #b45309; border-color: currentColor; }
+  .pill.bad { color: var(--down); border-color: currentColor; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr:last-child td { border-bottom: 0; }
+
+  .findings { display: grid; gap: 12px; }
+  .finding { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px 16px; }
+  .finding.bad { border-left-color: var(--down); }
+  .finding.warn { border-left-color: #d97706; }
+  .finding h4 { margin: 0 0 4px; font-size: 15px; }
+  .finding p { margin: 0; color: var(--muted); font-size: 14px; }
+
+  code, kbd { background: var(--code); border-radius: 4px; padding: 1px 5px; font-size: .9em; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  footer { margin-top: 60px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 720px) { .wrap { padding: 24px 14px 60px; } header.hero { flex-direction: column; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div>
+    <h1>Spec 54 + 55 implementation guide</h1>
+    <p class="sub">Decision Engine Tuning runtime and analytics, market analysis overview, market scan, and dashboard market watch — with the screenshots taken from the local production build.</p>
+    <div class="meta">
+      <span>2026-12-13</span>
+      <span>branch <code>feature/admin-tuning-analytics</code></span>
+      <span>captured on <code>http://localhost:3000</code> (next start, admin session)</span>
+    </div>
+  </div>
+  <button class="theme-btn" type="button" onclick="toggleTheme()">Light / dark</button>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <a href="#gates">Verification</a>
+  <a href="#tuning">1 · Decision Engine Tuning</a>
+  <a href="#overview">2 · Market overview</a>
+  <a href="#scan">3 · Market scan</a>
+  <a href="#watch">4 · Market watch</a>
+  <a href="#nse">5 · NSE endpoints</a>
+  <a href="#audit">6 · Audit findings</a>
+</nav>
+
+<section id="gates">
+  <h2><span class="num">0</span>What was verified</h2>
+  <p class="lede">Every gate below was run locally on this branch after all streams merged; nothing is claimed unless it was observed.</p>
+  <table>
+    <tr><th>Gate</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>exit 0, no output</td><td><span class="pill ok">clean</span></td></tr>
+    <tr><td><code>npm run test</code></td><td>180/180 suites · 2403 passed · 4 skipped · 0 failed</td><td><span class="pill ok">green</span></td></tr>
+    <tr><td><code>npm run lint</code></td><td>0 errors, warnings only (existing <code>react(set-state-in-effect)</code> class)</td><td><span class="pill ok">0 errors</span></td></tr>
+    <tr><td><code>npm run quickbuild</code></td><td>compiled, 211 static pages, every new route present</td><td><span class="pill ok">success</span></td></tr>
+    <tr><td>Local migration</td><td><code>20261212T2246_add_market_scan</code> applied · status Up to date</td><td><span class="pill ok">local only</span></td></tr>
+  </table>
+</section>
+
+<section id="setup">
+  <h2><span class="num">0.1</span>Capture setup</h2>
+  <p class="lede">Every screenshot below comes from the local production build (<code>next start</code>) with an admin session, so the pages behave as deployed without touching production.</p>
+  <div class="step">
+    <div class="step-head"><span class="step-no">0.1</span><h3>Sign in as admin</h3></div>
+    <p>The walkthrough starts at <code>/auth/signin</code> with the sandbox admin account. All later pages are reached from this session.</p>
+    <figure><img src="../images/spec54-55/01-signin.webp" alt="TradeNext sign-in page"><figcaption>Sign-in page used for the capture session.</figcaption></figure>
+  </div>
+</section>
+
+<section id="tuning">
+  <h2><span class="num">1</span>Decision Engine Tuning (Spec 54)</h2>
+  <p class="lede">Runtime parameters now actually drive the prediction path, scoped per Daily/Swing, with real analytics, a line chart, drilldown and versioned rollback.</p>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">1.1</span><h3>Open the Daily tuning surface</h3></div>
+    <p>Sign in as an admin and open <code>/admin/decision-engine-tuning</code>. The four stat cards (<strong>Total Runs, Active Trackers, Target Achieved, Stop Loss Hit</strong>) plus hit rate come from the new analytics route; the line chart has a metric selector and a 30/90-day range; the config panel exposes the parameter dropdown, a value-preset dropdown, slider and exact input.</p>
+    <figure><img src="../images/spec54-55/03-tuning-daily.webp" alt="Decision Engine Tuning Daily scope with stat cards, line chart and config panel"><figcaption>Daily scope: stat cards, series chart, parameter editor, version history and rollback target.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">1.2</span><h3>Drill into a card or chart point</h3></div>
+    <p>Clicking <strong>View rows</strong> on a card (or a day in the chart's table) opens the drilldown: the bounded, paginated rows behind that number with symbol, status, entry/current/target/stop, return, confidence, analysis mode and timestamps. <code>active</code> intentionally includes legacy <code>tracking</code> rows so the drilldown reconciles with the card.</p>
+    <figure><img src="../images/spec54-55/04-tuning-drilldown.webp" alt="Tuning drilldown table filtered by active trackers"><figcaption>Drilldown reconciles with the Active Trackers card; prev/next paginate.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">1.3</span><h3>Choose a value preset</h3></div>
+    <p>The preset dropdown offers <strong>Current / Default / Baseline / Custom</strong>. Current, Default and Baseline fill the exact input from server data; Custom unlocks the slider and numeric input. Out-of-range values are never silently clamped: the field shows an error and keeps the original value. Apply and rollback stay disabled until the feature flag is enabled, a reason is entered and the change is confirmed.</p>
+    <figure><img src="../images/spec54-55/05-tuning-preset-custom.webp" alt="Tuning config panel with the Custom value preset selected"><figcaption>Custom preset: slider + exact value, with server-side revalidation on submit.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">1.4</span><h3>Switch to the Swing scope</h3></div>
+    <p>The Swing tab shows the same cards and chart for swing signals, plus <strong>Top predictions</strong> (active, ranked), <strong>Most frequent stop-loss symbols</strong> and the full signals table reusing the Performance columns. The chart is labeled <em>cohort</em>: current status of signals posted that IST day, not daily transitions. Locally there are no swing signals, so the honest empty states are shown.</p>
+    <figure><img src="../images/spec54-55/06-tuning-swing.webp" alt="Decision Engine Tuning Swing scope with empty prediction sections"><figcaption>Swing scope: cards, cohort series, top predictions, frequent stops and the signals table.</figcaption></figure>
+  </div>
+
+  <div class="finding" style="margin-top:16px">
+    <h4>How runtime tuning works</h4>
+    <p>A synchronous in-memory snapshot (60 s TTL, one in-flight refresh per scope, defaults on any error) is read by the pure fallback/evaluator functions; the scope is threaded explicitly from the Daily and Swing pipelines. The config is a scope-keyed KV with per-scope version counters, so a Daily apply never supersedes a Swing set. The flag stays off until you enable it in the environment.</p>
+  </div>
+</section>
+
+<section id="overview">
+  <h2><span class="num">2</span>Market analysis overview (Spec 55)</h2>
+  <p class="lede">A Google-Finance-style top section on <code>/markets/analytics</code>.</p>
+  <div class="step">
+    <div class="step-head"><span class="step-no">2.1</span><h3>Quote header, mover band and news</h3></div>
+    <p>The NIFTY 50 header shows level, change and market state; the three-column band lists <strong>Most active / Daily gainers / Daily losers</strong> with symbol, company name, ₹ price, signed percentage and an up/down arrow (sign and arrow, never colour alone). Each symbol opens the NSE technical chart in a new tab (<code>noopener noreferrer</code>) at <code>charting.nseindia.in/?symbol=&lt;SYMBOL&gt;-&lt;SERIES&gt;</code>. The market news rail merges partner RSS and NSE announcements; fabricated fallback headlines were removed.</p>
+    <figure><img src="../images/spec54-55/07-market-overview.webp" alt="Market analytics overview with NIFTY quote header, mover lists and news"><figcaption>NIFTY 50 header, mover band with company names and arrows, market news rail.</figcaption></figure>
+  </div>
+  <div class="finding warn">
+    <h4>Charting limitation (verified)</h4>
+    <p><code>charting.nseindia.in</code> only reads <code>?symbol=</code>; indicator and timeframe live in its own localStorage, and it sends <code>X-Frame-Options: DENY</code> plus CSP <code>frame-ancestors 'self'</code>. So the app deep-links out and cannot preset EMA CROSS / 1-day. That is a platform limit, stated in the UI rather than faked.</p>
+  </div>
+</section>
+
+<section id="scan">
+  <h2><span class="num">3</span>Market scan (Spec 55)</h2>
+  <p class="lede">Three scheduled NSE snapshots a day (09:30 / 12:30 / 15:30 IST, <code>0 4,7,10 * * 1-5</code> UTC) persisted in <code>MarketScanSlot</code>/<code>MarketScanItem</code>, with a worker task and an admin action page.</p>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">3.1</span><h3>Open the scan page</h3></div>
+    <p><code>/admin/market-scan</code> (also in the admin sidebar) shows the latest slot: date, slot time, status, total rows and <code>ready / reduced / unavailable</code> counts, duration, and six category cards (Most active, Gainers, Losers, Volume gainers, Upper-band hitters, 52-week high). <strong>Run now</strong> enqueues a <code>market_scan</code> worker task instead of running in-request.</p>
+    <figure><img src="../images/spec54-55/08-market-scan.webp" alt="Market scan admin page with slot summary and six category cards"><figcaption>Slot summary and the six category cards, from a seeded local slot.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">3.2</span><h3>Open a category drilldown</h3></div>
+    <p>Clicking a card opens a Performance-style table: symbol and company, price, %, prediction status, BUY/SELL, target, stop, confidence, posting state and an NSE chart link. Rows whose prediction is <code>unavailable</code> or targetless cannot be selected or posted.</p>
+    <figure><img src="../images/spec54-55/09-scan-drilldown.webp" alt="Gainers drilldown table with prediction columns and checkboxes"><figcaption>Gainers drilldown: technical Prediction Targets, not AI verdicts.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">3.3</span><h3>Select rows</h3></div>
+    <p>Per-row and select-all checkboxes drive the two actions. Selection clears when the category or slot changes.</p>
+    <figure><img src="../images/spec54-55/10-scan-selected.webp" alt="One scan row selected with Add to recommendations and Post buttons"><figcaption>One pick selected; Add to recommendations and Post become available.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">3.4</span><h3>Confirm posting</h3></div>
+    <p><strong>Post</strong> opens a confirmation that states exactly what happens: publish to Today's Picks, the Market Watch dashboard widget and one Telegram broadcast. A reason is required; already-posted rows are skipped, so a repeat click cannot double-send. The transaction writes first and the Telegram send follows (a failed send is recorded in the outbound ledger, not silently retried).</p>
+    <figure><img src="../images/spec54-55/11-scan-post-confirm.webp" alt="Post confirmation dialog with required reason"><figcaption>Confirm dialog: required reason, explicit public + Telegram consequence. Cancelled in this capture.</figcaption></figure>
+  </div>
+</section>
+
+<section id="watch">
+  <h2><span class="num">4</span>Market watch (Spec 55)</h2>
+  <p class="lede">Admin-published items with targets, on the dashboard, reusing <code>StockRecommendation</code> (<code>isActive</code> = published).</p>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">4.1</span><h3>Dashboard widget</h3></div>
+    <p>The public read route returns only active rows with minimal fields. The widget shows symbol, view, target, analysis and “Published by admin” provenance, with loading, empty, error+retry states and a link to the admin surface.</p>
+    <figure><img src="../images/spec54-55/02-dashboard-market-watch.webp" alt="Dashboard with Market Watch widget showing AXISBANK BUY target"><figcaption>Market Watch widget on the dashboard with a published AXISBANK item.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">4.2</span><h3>Publish from admin</h3></div>
+    <p><code>/admin/recommendations</code> is the publishing surface: create or edit an item with a target, then activate it. Deactivating removes it from the dashboard immediately (the public route filters on <code>isActive</code>). The admin API now validates the body with Zod.</p>
+    <figure><img src="../images/spec54-55/12-admin-recommendations.webp" alt="Admin recommendations list with AXISBANK item and publish controls"><figcaption>Admin list: target shown, with deactivate/edit/delete controls.</figcaption></figure>
+  </div>
+</section>
+
+<section id="nse">
+  <h2><span class="num">5</span>NSE mover endpoints added</h2>
+  <p class="lede">Discovered live in Chrome DevTools on the five NSE pages, then implemented with typed normalizers, routes, tests and OpenAPI entries.</p>
+  <table>
+    <tr><th>NSE path</th><th>TradeNext route</th></tr>
+    <tr><td><code>/api/live-analysis-volume-gainers</code></td><td><code>/api/nse/volume-gainers</code></td></tr>
+    <tr><td><code>/api/live-analysis-price-band-hitter</code></td><td><code>/api/nse/price-band-hitters</code></td></tr>
+    <tr><td><code>/api/live-analysis-52weekhighstock</code> + <code>/api/live-analysis-data-52weekhighstock</code></td><td><code>/api/nse/52-week-high</code></td></tr>
+    <tr><td><code>/api/live-analysis-variations?index=gainers|loosers</code></td><td>existing <code>/api/nse/gainers</code>, <code>/api/nse/losers</code></td></tr>
+    <tr><td><code>/api/live-analysis-most-active-securities?index=value</code></td><td>existing <code>/api/nse/most-active</code></td></tr>
+  </table>
+  <p style="color:var(--muted);font-size:14px;margin-top:10px">Notes: the pages were served from <code>www.nseindia.in</code> while the repo client targets <code>www.nseindia.com</code>; NSE returns the 52-week field <code>comapnyName</code> (sic), which is normalized to <code>companyName</code>. The <code>nse-integration</code> skill was updated with this table.</p>
+</section>
+
+<section id="audit">
+  <h2><span class="num">6</span>Audit findings and caveats</h2>
+  <p class="lede">Read-only findings from the production session, subagent audits and the function-log capture. Nothing below was silently "fixed" beyond what is listed in the earlier gates.</p>
+
+  <div class="findings">
+    <div class="finding bad">
+      <h4>Telegram deliveries page reads the wrong source</h4>
+      <p>It lists <code>AuditLog</code> rows with <code>TELEGRAM_*</code> actions, but the SQLite write-behind only promotes important rows, so those are effectively never persisted; real per-message delivery records live in <code>OutboundNotification</code>. The API honestly returned <code>{deliveries: [], total: 0}</code>. The page also has no error state and no overview tile.</p>
+    </div>
+    <div class="finding bad">
+      <h4>Telegram breadcrumb always says “Overview”</h4>
+      <p><code>app/admin/telegram/layout.tsx</code> matches <code>/admin/telegram</code> by prefix first, so Deliveries/Broadcast/Subscribers/Settings all show “Overview” in the inner breadcrumb.</p>
+    </div>
+    <div class="finding warn">
+      <h4>Dead <code>/auth</code> breadcrumb link</h4>
+      <p>Console 404 on <code>/auth</code>; the sign-in breadcrumb links there but only <code>/auth/signin</code> exists (200).</p>
+    </div>
+    <div class="finding warn">
+      <h4>Slow production stats</h4>
+      <p><code>/api/admin/recommendations</code> measured 7.3 s and is stale since 2026-12-10. The tuning analytics uses bounded aggregates, but the daily admin page still waits on that path.</p>
+    </div>
+    <div class="finding warn">
+      <h4>Today's Picks is replaced by the scan run until the next AI run</h4>
+      <p>Today's Picks selects the latest completed run; the manual <code>admin_scan</code> run sets <code>aiProcessed</code> so it displays, clearly marked as Prediction Targets.</p>
+    </div>
+    <div class="finding bad">
+      <h4>Remote database migration applied without approval</h4>
+      <p>A migration subagent's first <code>prisma db migrate</code> resolved <code>.env</code> and applied the additive <code>market_scan_slots</code>/<code>market_scan_items</code> migration to the remote <code>db.prisma.io</code> database. No existing table or data was altered; no rollback was attempted. Recorded as Lesson 196; decision on the remote tables is yours.</p>
+    </div>
+    <div class="finding warn">
+      <h4>Unverified sources</h4>
+      <p>Moneycontrol RSS answered 403 from this machine (it fails open to zero items); NSE formats, partner feed markup and live Telegram sends were not tested here. Feature flag <code>DECISION_ENGINE_TUNING_ENABLED</code> remains off, so runtime tuning has no effect until you enable it in the environment.</p>
+    </div>
+  </div>
+
+  <div class="step" style="margin-top:20px">
+    <div class="step-head"><span class="step-no">6.1</span><h3>Deliveries page as observed</h3></div>
+    <p>All (0) and “No delivery events found” under a breadcrumb that wrongly says Overview.</p>
+    <figure><img src="../images/spec54-55/13-telegram-deliveries.webp" alt="Telegram deliveries page showing zero events"><figcaption>Honest empty state, wrong data source, wrong breadcrumb.</figcaption></figure>
+  </div>
+</section>
+
+<footer>
+  Generated from the local production build on <code>feature/admin-tuning-analytics</code> · screenshots stored in <code>docs/explainers/images/spec54-55/</code> · no production writes were made during capture.
+</footer>
+</div>
+<script>
+  function toggleTheme() {
+    const root = document.documentElement;
+    const current = root.getAttribute('data-theme');
+    const next = current === 'light' ? 'dark' : current === 'dark' ? '' : 'light';
+    if (next) root.setAttribute('data-theme', next); else root.removeAttribute('data-theme');
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 43: Prediction Targets &amp; Analysis Mode — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 43</p>
+
+<header>
+  <h1>Prediction Targets &amp; Analysis Mode (No “AI Targets Off”)</h1>
+  <p class="sub">Swing and Daily recommendations keep usable, persisted targets even when AI is unavailable, and each stock is labelled <code>AI Targets</code> or <code>Prediction Targets</code>.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/43-prediction-targets-analysis-mode.md</code></span>
+    <span>user decisions approved 2026-11-15</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Removes the “AI targets off” dead end. When AI analysis is missing, failed or unavailable, deterministic
+    prediction/technical calculations fill in targets instead. The mode is first-class data: every analysis row,
+    API payload, UI badge, export and Telegram message can say whether a stock’s targets came from AI or from
+    prediction. Daily fallback is directional (BUY/SELL, never HOLD on weak signals); Swing keeps
+    LONG/SHORT/OBSERVE with targets. Performance checks backfill missing targets so tracking is never blocked
+    by missing AI.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s scope and pipeline sections.</p>
+  <div class="flow">
+    <span class="node">Screener / AI run</span><span class="arrow">→</span>
+    <span class="node">per-stock analysis</span><span class="arrow">→</span>
+    <span class="node">AI success → “AI Targets”</span><span class="arrow">→</span>
+    <span class="node">AI missing → directional fallback → “Prediction Targets”</span><span class="arrow">→</span>
+    <span class="node">persist: DB + SQLite mirror + job payload</span><span class="arrow">→</span>
+    <span class="node">APIs / UI / exports / Telegram include mode</span><span class="arrow">→</span>
+    <span class="node">performance check backfills missing targets (bounded)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>prisma/schema.prisma</code> + migration <code>*_add_analysis_mode*</code> — <code>analysisMode</code> on <code>DailyRecommendationStock</code>, <code>RecommendationTracker</code>, <code>SwingSignal</code></li>
+    <li><code>lib/sqlite.ts</code>, <code>lib/sqlitePushSinks.ts</code> — mirror tables and push-sink mappings for the new columns</li>
+    <li><code>lib/services/ai/fallbackAnalysis.ts</code> — directional daily fallback (never HOLD on weak signals) + swing prediction helpers</li>
+    <li><code>lib/services/ai/recommendation-agent.ts</code> — per-stock fallback mode handling</li>
+    <li><code>lib/services/dailyRecommendationService.ts</code> — persist mode, AI-unavailable → prediction path, partial per-stock modes</li>
+    <li><code>lib/services/swingRecommendationService.ts</code> — auto prediction on screener-only load, job/payload/signal mode</li>
+    <li><code>lib/services/swingPerformanceService.ts</code> + daily perf entries — bounded backfill during scheduled/admin checks</li>
+    <li><code>GET /api/recommendations</code>, <code>GET /api/recommendations/swing</code> + history/top-stocks/admin APIs — expose <code>analysisMode</code></li>
+    <li><code>app/components/recommendations/*</code> (SwingTab, SwingCard, DailyPicks, History, RecommendationCard) — mode column/badge</li>
+    <li><code>lib/services/recommendationBroadcast.ts</code> + Telegram/export/Sheets code — include mode, keep compatible</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Schema migration + idempotent data backfill</td><td>Requires explicit user permission per the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code>, <code>npm run test</code>, <code>npm run lint</code>, build</td><td>No result recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Acceptance criteria (auto prediction on load, no-HOLD fallback, per-stock mode, perf backfill)</td><td>Target behavior only, not observed evidence</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>The spec is a contract, not evidence: it records risks (schema/mirror/push-sink drift, view-load latency,
+    backfill ops cost) and leaves the migration/backfill gated on explicit user permission. The
+    <code>analysisMode</code> columns are nullable-then-backfilled, and acceptance criteria describe intended
+    behavior only. Merge and deploy remain user-controlled.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/43-prediction-targets-analysis-mode.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

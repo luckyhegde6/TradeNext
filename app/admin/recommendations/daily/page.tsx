@@ -517,7 +517,7 @@ export default function AdminDailyRecommendationsPage() {
                                     </span>
                                   </td>
                                   <td className="py-2 px-3 text-right text-gray-300">
-                                    {stock.confidence}%
+                                    {stock.confidence == null ? "—" : `${Number(stock.confidence.toFixed(1))}%`}
                                   </td>
                                   <td className="py-2 px-3 text-right text-blue-400">
                                     {stock.targetPrice ? `₹${stock.targetPrice.toFixed(2)}` : "—"}

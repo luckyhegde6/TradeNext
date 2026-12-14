@@ -288,6 +288,50 @@ Production behavior until deployed; live `max_connections`/role limit; pooled en
 
 ---
 
+## v3.64.16 (draft) — Chartink Decision Engine scan increment (2026-12-14)
+
+Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-14):** `npx tsc --noEmit` clean; full `npm run test` **186/186 suites, 2477 passed, 4 skipped, 0 failed**; `npm run lint` **0 errors** (warnings only); `npm run quickbuild` success with **212 static pages**. No schema/package/env/prod change; no auto git.
+
+**Engine templates.** Four Decision Engine Chartink templates in `lib/services/chartink-scans/decision-engines.json`: `ENGINE_SWING_BUY`, `ENGINE_SWING_SELL`, `ENGINE_INTRADAY_SHORT`, `ENGINE_BTST_BUY`, registered as the "Decision Engine Scans" category.
+
+**Shared Chartink session.** New `lib/services/chartinkSession.ts`: cookie jar holding `XSRF-TOKEN` + `ci_session` (10 min) and `chartinkFetch` with one 419/403 refresh-retry and one 429 `Retry-After` retry (cap 5s). Used by `chartinkScanService`, `chartinkBacktestService`, `chartinkService`.
+
+**Live validation (2026-12-14).** Swing BUY **8**, Swing SELL **227**, Intraday SHORT **37**, BTST BUY **15** matches. The Chartink UI flow (prompt → Generate → Run Scan) returned the same **8** symbols as the API for Swing BUY (same set; only ordering differs).
+
+**Decision Engine Scan Workflow tab.** Engine dropdown; run now with IST window guards; results table with selection; prediction preview (`ready`/`reduced`/`unavailable`) persisted in `ChartinkScreenerResult.raw`; confirmed publish (`StockRecommendation` + one manual Today's Picks run + one Telegram broadcast, idempotent).
+
+**Visual spec.** `docs/explainers/specs/56-chartink-engine-scan-visual-spec.html`.
+
+**Lesson 197.** Chartink XSRF cookie pair (already appended to `Lessons.md`).
+
+**Open, not fixed.** Chartink webhook receiver not built; dedicated `EngineScanConfig`/`Run`/`Result` tables not built; concurrent confirmed publishes could double-send; remote-DB migration incident still awaiting the owner's decision.
+
+**Confidence formatting fix (2026-12-14).** Every recommendation surface now renders confidence with one decimal (`RecommendationCard`, `HistoryTab`, `SwingCard`, admin daily run detail, Scan Workflow prediction preview, intelligence `VerdictCard`); a raw float like `46.98220064724919%` can no longer reach the UI. Regression guard in `ScanWorkflowSection.test.tsx` (55.126 renders `55.1%`). Verified `tsc` clean and the affected suites 9/9.
+
+**Worker auto-start on task creation (2026-12-14).** `spawnRegularTask` and `spawnAsyncTask` now fire-and-forget `ensureWorkerEngine()`: when no worker is running, the request acquires the `worker` leader lock (`failOpen: false`) and starts the 30 s poll loop, so a task can no longer sit pending with no executor. `spawnCronTask` is excluded to avoid re-entering the poll loop. Verified `worker-engine` + `task-orchestrator` suites **69/69**; `tsc` clean.
+
+**Post-PR increment (2026-12-14).** deploy_prep per-step timeouts (flush 2 min, ensure 1 min, mirror 2 min), enqueue dedupe and a 5-minute runner budget; the workers engine badge now says "running on another instance · holder" instead of a false "not started"; shared Chartink session (`XSRF-TOKEN` + `ci_session`, 10-minute jar, one 419/403 refresh retry, one 429 `Retry-After` retry capped at 5 s) used by the scan, backtest and legacy clients; Scan Workflow predict/publish (selection, `ready|reduced|unavailable`, confirmed publish to `StockRecommendation` + one manual Today's Picks run + one Telegram broadcast, idempotent); swing reliability: claim-first Telegram delivery (no resend when the marker write fails), bounded `swing_performance` (300 signals / 5 min) and 45-day expiry including price-less rows; confidence rounded to one decimal in every Telegram builder. Targeted suites pass, `tsc` clean.
+
+**E2E spec refresh (2026-12-15).** `e2e/decision-engine-tuning.spec.ts` now mocks `/analytics` (cards + series) and the config history instead of `/metrics`, asserts the Daily/Swing tablist instead of the removed Scope combobox, and checks the real read-only evidence plus the series-table fallback. Verified `npx playwright test e2e/decision-engine-tuning.spec.ts --project=chromium` → 4 passed.
+
+**Docs updated.** `AGENTS.md` v3.64.16; `.agents/CHANGELOG.md` + this file; `TODO.md`; `Primer.md`; `agent-memory.md`; `HANDOFF.md`; `.agents/handoffs/active/latest.md`; `.agents/session-todos.md`. **Swagger/OpenAPI unchanged** in this doc pass (no route contract documented here).
+
+## v3.64.15 (draft) — Specs 54 + 55 + visual-explainer system (2026-12-13)
+
+Branch `feature/admin-tuning-analytics`. **Verified gates (observed 2026-12-13):** `npx tsc --noEmit` clean; full `npm run test` **180/180 suites, 2403 passed, 4 skipped, 0 failed**; `npm run lint` **0 errors** (warnings only); `npm run quickbuild` success with **211 static pages**; local migration `20261212T2246_add_market_scan` applied to **LOCAL Docker only** (`migration status` Up to date). No auto git.
+
+**Spec 54 (tuning analytics + scoped versions).** Scope-keyed tuning KV with per-scope versions and scoped rollback; in-memory runtime snapshot (60s TTL, fail-safe) consumed by `fallbackAnalysis`/`recommendationLevelEvaluator` with an explicit scope; analytics + drilldown admin routes; tuning UI with Daily/Swing cards, line chart, drilldown, value presets, version history, Swing predictions/frequent stops/signals table.
+
+**Spec 55 (market data + market scan).** NSE mover routes (`volume-gainers`, `price-band-hitters`, `52-week-high`) with normalizers/tests/OpenAPI; market overview on `/markets/analytics` (quote header, mover band, NSE chart deep links, RSS news, fake fallbacks removed); market scan (`MarketScanSlot`/`MarketScanItem`, prediction service, `market_scan` cron `0 4,7,10 * * 1-5` UTC, worker task + runtime budget, admin page with cards/drilldown/selection/confirmed posting to `StockRecommendation` + market watch + Today's Picks + Telegram); dashboard market watch widget + public `/api/market-watch`; admin stock-recommendations Zod validation.
+
+**Visual explainer system.** `.agents/skills/visual-explainer` + `.agents/agents/visual-explainer.md` wired in `opencode.json`; 63 spec explainers + index under `docs/explainers/specs/`; all explainer images converted to WebP; template + README.
+
+**Open findings (recorded, not fixed).** Telegram deliveries page reads `AuditLog` instead of `OutboundNotification` and its breadcrumb always says Overview; dead `/auth` breadcrumb 404; production `/api/admin/recommendations` ~7.3s and stale since 2026-12-10.
+
+**Incident (Lesson 196).** A migration subagent's first `prisma db migrate` resolved `.env` and applied the additive scan migration to the remote db.prisma.io database; no data altered, no rollback attempted.
+
+**Not done.** No production migration/cutover; no auto git; no `.env*`; no secrets.
+
 ## v3.64.14 (draft) — Spec 51 admin worker-console resilience (2026-12-13)
 
 **Scope.** User instruction `start implementing spec 51`; Spec 51 status set IMPLEMENTATION STARTED with PROPOSED baseline. Product answers then recorded: **Q4 async Run Now**, **Q5 baseline mirror policy**, **Q6 per-panel baseline (no aggregate endpoint)**, **Q7 redirect to login with "Login expired"**, **Q8 preserve workers backoff**, **Q9 literal badge kinds**. **Q1 idle semantics remains open** (neutral idle/standby states used); Q2 resolved in code; Q3 partially.

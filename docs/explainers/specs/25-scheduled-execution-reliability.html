@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- Spec explainer for 25-scheduled-execution-reliability.md. No fabricated screenshots. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduled Execution Reliability — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / Spec 25</p>
+
+<header>
+  <h1>Scheduled Execution Reliability</h1>
+  <p class="sub">Fixes the cron timezone split-brain, catch-up policy, degraded enqueue path and outbox drain so scheduled jobs actually run.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/25-scheduled-execution-reliability.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Production evidence (2026-10-09) showed no daily recommendation runs since September: node-cron registered system
+    jobs with <code>Asia/Kolkata</code> while expressions and <code>nextRun</code> are UTC (a 5.5-hour split-brain), the
+    15-minute catch-up window skipped once-daily jobs, degraded mode hard-returned with no recovery path, and the
+    6-hour outbox push never survived Netlify's idle suspension. This spec reconciles timezones to UTC, runs any overdue
+    job (dedup-guarded), enqueues due jobs to the durable SQLite degraded queue during a hold, drains
+    <code>_sync_outbox</code> on the existing 5-minute resync tick, and deletes the dead
+    <code>startScheduler</code>/<code>checkScheduledJobs</code> poll.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's functions.</p>
+  <div class="flow">
+    <span class="node">node-cron timezone = UTC (matches nextRun)</span><span class="arrow">&rarr;</span>
+    <span class="node">Catch-up: run any overdue (90-min dedup)</span><span class="arrow">&rarr;</span>
+    <span class="node">Degraded: enqueue + advance mirror next_run</span><span class="arrow">&rarr;</span>
+    <span class="node">5-min resync drains _sync_outbox</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/worker/cron-daemon.ts</code> &mdash; <code>DEFAULT_TIMEZONE</code> &rarr; <code>"UTC"</code>; outbox drain on resync; systemManaged tz log</li>
+    <li><code>lib/services/recommendationCronService.ts</code> &mdash; store <code>config.timezone: "UTC"</code> + config-drift self-heal</li>
+    <li><code>lib/services/worker/worker-engine.ts</code> &mdash; run-any-overdue catch-up; degraded mirror enqueue; delete dead scheduler functions</li>
+    <li><code>lib/__tests__/worker-engine.test.ts</code>, <code>cron-daemon.test.ts</code>, <code>recommendationCronService.test.ts</code>, <code>daemon-sqlite-first.test.ts</code> &mdash; updated assertions</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Prod evidence recorded in spec (2026-10-09)</td><td>Cron rows stale (Daily Recommendations lastRun 2026-09-03, Recommendation Performance 2026-08-13, Daily Market Sync 2026-09-02); <code>_sync_outbox</code> had ~13k stuck rows since 2026-09-16</td><td><span class="badge ok">recorded in spec</span></td></tr>
+    <tr><td>Unit tests (worker-engine, cron-daemon, recommendationCronService, daemon-sqlite-first)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code> (baseline 46)</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run lint</code></td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Local admin &ldquo;Run Now&rdquo; Daily Recommendations completes; rows in mirror</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Local: overdue mirror job enqueued under forced degraded mode</td><td>not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No routes, schema or UI change: all effects go through the in-process daemon/worker. Per-job timezone overrides
+    for manually created crons are kept as-is (documented caveat), and the degraded catch-up path performs no Prisma
+    writes. None of the spec's test or live claims were re-run in this pass.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/25-scheduled-execution-reliability.md</code> on 2026-12-13 &middot; repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

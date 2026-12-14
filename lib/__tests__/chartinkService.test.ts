@@ -30,6 +30,14 @@ jest.mock("@/lib/services/tradingview-service", () => ({
   advancedScan: jest.fn(async () => []),
 }));
 
+// chartinkService's own tests cover orchestration/fallback, not the shared
+// CSRF session (covered by chartinkSession.test.ts) — pass straight through.
+jest.mock("@/lib/services/chartinkSession", () => ({
+  __esModule: true,
+  chartinkFetch: (url: string, init?: RequestInit) => fetch(url, init),
+  resetChartinkCookieCache: jest.fn(),
+}));
+
 // ─── Imports ──────────────────────────────────────────────────────────────
 
 import { runDailyScreeners, runSingleScreener, getScreeners } from "@/lib/services/chartinkService";

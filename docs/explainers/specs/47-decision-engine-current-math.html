@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 47: Decision Engine current math path — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 47</p>
+
+<header>
+  <h1>Decision Engine current math path</h1>
+  <p class="sub">Finish the existing deterministic <code>analyzeStock(symbol)</code> path and fix only test-proven correctness issues in the pure indicator math.</p>
+  <div class="meta">
+    <span><span class="badge ok">approved</span></span>
+    <span>spec <code>.agents/specs/47-decision-engine-current-math.md</code></span>
+    <span>2026-12-02</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Continues the deterministic decision engine that already exists in <code>lib/services/decision/</code> rather
+    than the stale provider-agnostic Laya/system-one plans. It preserves the existing
+    <code>DecisionConclusion</code>, <code>Verdict</code>, <code>fuseVerdict</code>, <code>analyzeStock</code> and
+    pure indicator exports, and adds no providers, packages, schema, routes or production changes. Only
+    test-proven math defects are corrected: safe <code>riskStats</code> (empty, one-bar, flat, non-positive,
+    no-loss series), SMA-seeded <code>ema</code>, optional full OHLCV bars for ATR while keeping close-only
+    callers, real high/low bars passed from <code>analyzeStock</code>, and honest fundamental
+    <code>marginTrend</code>.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s goal and scope.</p>
+  <div class="flow">
+    <span class="node">analyzeStock(symbol)</span><span class="arrow">→</span>
+    <span class="node">pure indicators (riskStats, ema, ATR from OHLCV)</span><span class="arrow">→</span>
+    <span class="node">technical perspective</span><span class="arrow">→</span>
+    <span class="node">fundamental perspective (honest marginTrend)</span><span class="arrow">→</span>
+    <span class="node">fuseVerdict</span><span class="arrow">→</span>
+    <span class="node">DecisionConclusion (HOLD default when no perspectives)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/decision/</code> — existing engine source named by the spec (not the stale Spec 16/17/18 provider plans)</li>
+    <li><code>DecisionConclusion</code>, <code>Verdict</code>, <code>fuseVerdict</code>, <code>analyzeStock</code> — preserved exports</li>
+    <li>Pure indicator exports incl. <code>riskStats</code>, <code>ema</code>, <code>runTechnicalAnalysis</code></li>
+    <li>Fundamental <code>marginTrend</code> path fed by <code>getFinancialScore</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>TDD RED→GREEN for each behavior</td><td>Required by the spec; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>No output recorded in the spec</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npm run test</code> (run alone), <code>npm run lint</code>, <code>npm run quickbuild</code></td><td>No output recorded in the spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>This is pure indicator/decision math; the flow above is reconstructed from the spec text and no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Explicitly out of scope: a provider-agnostic choice/score/noul engine, admin decision routes or monitoring,
+    screener/swing POCs, real Laya inference (weights/ONNX), and any daily/swing/intelligence output changes.
+    Wiring the decision engine into recommendation flows is a separate follow-up requiring an output-contract
+    review. No Prisma/schema/env or production change.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/47-decision-engine-current-math.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/01-recommendations-plan-limit-fallbacks.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recommendations Plan-Limit Fallbacks — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 01-recommendations-plan-limit-fallbacks</p>
+
+<header>
+  <h1>Recommendations Plan-Limit Fallbacks</h1>
+  <p class="sub">Keep the History, Performance and Ideas tabs working from the SQLite mirror when Postgres is on a plan-limit hold.</p>
+  <div class="meta">
+    <span><span class="badge">done (per spec DoD)</span></span>
+    <span>spec <code>.agents/specs/01-recommendations-plan-limit-fallbacks.md</code></span>
+    <span>dated 2026-09-25</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Three <code>/recommendations</code> tabs returned HTTP 500 while the Prisma account was in a plan-limit hold. Each now has a breaker-guarded SQLite-mirror fallback that returns the same response shape, and the History tab shows an error card instead of a misleading empty state.</div>
+  <p>The mirror already held runs, stocks, trackers and market-cache rows, so no schema change was needed. Fallbacks run only when the breaker is open or a DB-unavailable error is detected, so they add no Prisma load during a hold.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's fallback design (§4B–E).</p>
+  <div class="flow">
+    <span class="node">tab request</span><span class="arrow">→</span>
+    <span class="node">Prisma throws P6003</span><span class="arrow">→</span>
+    <span class="node">breaker guard</span><span class="arrow">→</span>
+    <span class="node">SQLite mirror read</span><span class="arrow">→</span>
+    <span class="node">same 200 shape</span><span class="arrow">→</span>
+    <span class="node">error card if exhausted</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>app/api/recommendations/top-stocks/route.ts</code> — <code>topStocksFromSqlite</code> fallback with dedupe, filter, tracker join and pagination</li>
+    <li><code>lib/services/recommendationPerformanceService.ts</code> — <code>getPerformanceListFromSqlite</code> fallback</li>
+    <li><code>lib/services/syncedDataService.ts</code> — guarded DB block plus mirror read/write in <code>getOrFetchSyncedData</code></li>
+    <li><code>lib/sqlite.ts</code> — new <code>getRecommendationRuns</code> mirror read</li>
+    <li><code>app/components/recommendations/HistoryTab.tsx</code> — error state with Retry</li>
+    <li><code>lib/__tests__/recommendationsPlanLimitFallbacks.test.ts</code> + <code>lib/__tests__/sqliteMirror.test.ts</code> — coverage</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Unit tests (DoD)</td><td>Recorded: new fallback tests plus all 108 suites green; §10 baseline 1416 pass / 4 skip</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Typecheck / lint (DoD)</td><td>Recorded: <code>npx tsc --noEmit</code> 0 new errors beyond baseline 46; <code>npm run lint</code> 0 errors</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Live check (DoD)</td><td>Recorded: dev-server curl of the three routes; unit tests prove the hold path</td><td><span class="badge">recorded in spec</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>A real plan-limit hold can't be simulated in e2e, so the fallback paths are covered by unit tests only. In the Performance fallback, <code>total</code> is a documented approximation of the filtered length and the missing-price bridge is skipped. Recorded results come from the spec, not this pass.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/01-recommendations-plan-limit-fallbacks.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

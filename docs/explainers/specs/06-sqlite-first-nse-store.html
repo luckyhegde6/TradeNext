@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/06-sqlite-first-nse-store.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLite-First NSE Data Store — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 06-sqlite-first-nse-store</p>
+
+<header>
+  <h1>SQLite-First NSE Data Store</h1>
+  <p class="sub">Make the local SQLite mirror the primary store for NSE-backed market data, with write-through syncs and a batched promote back to Prisma.</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/06-sqlite-first-nse-store.md</code></span>
+    <span>directives dated 2026-09-04</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Adds Prisma-mirrored SQLite tables for symbols, full OHLCV daily prices, corporate actions and Chartink captures, with indexes for the hot query paths. Reads become cache → SQLite → live NSE/Chartink fetch (Prisma is not a read fallback for NSE data), and all NSE sync tasks write to SQLite first, then promote to Prisma.</div>
+  <p>The promote engine is leader- and breaker-gated, runs on a ~1 minute timer and an end-of-task flush, so Prisma stays the durable shared store for cross-instance consumers. Leader locks, atomic task claims, auth and recommendation writes stay on Prisma.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's read-first and write-through design (§1, §4).</p>
+  <div class="flow">
+    <span class="node">NSE / Chartink fetch</span><span class="arrow">→</span>
+    <span class="node">memory cache</span><span class="arrow">→</span>
+    <span class="node">SQLite mirror (primary)</span><span class="arrow">→</span>
+    <span class="node">promote: 60s + end-of-task</span><span class="arrow">→</span>
+    <span class="node">Prisma (shared truth)</span>
+  </div>
+  <div class="flow">
+    <span class="node">read request</span><span class="arrow">→</span>
+    <span class="node">cache</span><span class="arrow">→</span>
+    <span class="node">SQLite</span><span class="arrow">→</span>
+    <span class="node">live fetch (never Prisma)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/sqlite.ts</code> — new tables and indexes, upsert/read methods, promote engine, timer and flush</li>
+    <li><code>lib/services/worker/worker-service.ts</code> — stock, corp-action and historical-price syncs write SQLite first</li>
+    <li><code>app/api/corporate-actions/combined/route.ts</code> + <code>app/api/screener/chartink/route.ts</code> — SQLite-first reads</li>
+    <li><code>lib/services/backtestDataService.ts</code> + <code>lib/nse-api.ts</code> + <code>lib/enhanced-cache.ts</code> — backtest bars from SQLite, live fetch cached and written</li>
+    <li><code>lib/services/chartinkScreenerService.ts</code> + <code>lib/index-service.ts</code> — Chartink hydrate and index/symbol data</li>
+    <li><code>lib/__tests__/sqliteNseStore.test.ts</code> (or extended <code>sqlite.test.ts</code>) — planned schema, upsert, range, replace and promote tests</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>Typecheck (§6)</td><td>Spec states the target: 46 = exact baseline (0 new); no observed output recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Full test suite (§6)</td><td>Spec states it must be green for the targeted suites; no results recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+    <tr><td>Observation run (§6)</td><td>Planned <code>PRISMA_QUERY_LOG=1</code> check of zero direct-Prisma NSE reads; no output recorded</td><td><span class="badge warn">no evidence</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flows above are reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>SQLite is per-instance, so promoting to Prisma is what keeps multiple Netlify instances consistent; the timer is leader-gated to avoid duplicate promotes. Full OHLCV in sql.js can grow, which is why reads are range-scoped per symbol and indexed. No Prisma schema change is involved. The spec records no executed verification output.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/06-sqlite-first-nse-store.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

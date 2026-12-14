@@ -54,6 +54,9 @@ export async function executeTask(taskId: string, taskType: string, payload?: Re
       case "historical_price_sync":
         result = await executeHistoricalPriceSync(payload);
         break;
+      case "market_scan":
+        result = await executeMarketScan(payload);
+        break;
       case "ipo_analysis_prewarm":
         result = await executeIpoAnalysisPrewarm(payload);
         break;
@@ -353,6 +356,26 @@ export async function executeHistoricalPriceSync(payload?: Record<string, unknow
 }
 
 /**
+ * Market Scan (Spec 55) - snapshot NSE movers, compute prediction targets and
+ * persist one idempotent slot per trading day/slot. runMarketScan owns the
+ * market-day/market-open guard, so a tick outside market hours is a no-op.
+ * Errors are logged and rethrown so the task is marked failed (executeTask
+ * catches them - the worker never crashes).
+ */
+export async function executeMarketScan(_payload?: Record<string, unknown>): Promise<unknown> {
+  logger.info({ msg: "Starting market scan" });
+  try {
+    const { runMarketScan } = await import("@/lib/services/market-scan/service");
+    const result = await runMarketScan();
+    logger.info({ msg: "Market scan finished", ...result });
+    return result;
+  } catch (error) {
+    logger.error({ msg: "Market scan failed", error: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
+}
+
+/**
  * Screener Sync - Full TradingView scan status daily snapshot
  */
 export async function executeScreenerSync(payload?: Record<string, unknown>): Promise<unknown> {
@@ -427,6 +450,46 @@ export async function executeGoogleSheetsRescan(payload?: Record<string, unknown
 }
 
 /**
+ * Per-step timeouts for deploy prep. Worst case 5 min, far below the 45-min
+ * stale-task reaper, so a hung step fails the task with a clear message
+ * instead of pinning a worker slot.
+ */
+const DEPLOY_PREP_STEP_TIMEOUT_MS = {
+  flushWriteBehind: 2 * 60_000,
+  ensureSqliteBackup: 60_000,
+  syncFromPrisma: 2 * 60_000,
+} as const;
+
+/** Bound one deploy-prep step, log its duration, and always clear the timer. */
+async function runDeployPrepStep<T>(step: string, timeoutMs: number, run: () => Promise<T>): Promise<T> {
+  const startedAt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      run(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`deploy prep: ${step} timed out after ${timeoutMs / 60_000} min`)),
+          timeoutMs,
+        );
+      }),
+    ]);
+    logger.info({ msg: "Deploy prep step complete", step, durationMs: Date.now() - startedAt });
+    return result;
+  } catch (error) {
+    logger.warn({
+      msg: "Deploy prep step failed",
+      step,
+      durationMs: Date.now() - startedAt,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
  * Deploy prep - async wrapper to flush write-behind logs and refresh SQLite mirror
  * (prevents serverless HTTP timeout by running in background worker)
  */
@@ -443,22 +506,28 @@ export async function executeDeployPrep(taskId: string, payload?: Record<string,
   }
 
   await logTaskEvent(taskId, "task_progress", "Flushing write-behind logs to Prisma");
-  const flushed = await flushWriteBehind();
+  const flushed = await runDeployPrepStep(
+    "flushWriteBehind",
+    DEPLOY_PREP_STEP_TIMEOUT_MS.flushWriteBehind,
+    () => flushWriteBehind(),
+  );
 
   await logTaskEvent(taskId, "task_progress", "Ensuring SQLite backup exists");
-  const sqlite = await ensureSqliteBackup();
+  const sqlite = await runDeployPrepStep(
+    "ensureSqliteBackup",
+    DEPLOY_PREP_STEP_TIMEOUT_MS.ensureSqliteBackup,
+    () => ensureSqliteBackup(),
+  );
   if (!sqlite) {
     throw new Error("SQLite backup not initialized (logs flushed, mirror sync skipped)");
   }
 
   await logTaskEvent(taskId, "task_progress", "Refreshing SQLite mirror from Prisma");
-  const SYNC_TIMEOUT_MS = 120_000;
-  await Promise.race([
-    sqlite.syncFromPrisma({ force: true, reason: "admin" }),
-    new Promise<void>((_, reject) =>
-      setTimeout(() => reject(new Error("Deploy prep mirror sync timed out after 2 minutes")), SYNC_TIMEOUT_MS)
-    ),
-  ]);
+  await runDeployPrepStep(
+    "syncFromPrisma",
+    DEPLOY_PREP_STEP_TIMEOUT_MS.syncFromPrisma,
+    () => sqlite.syncFromPrisma({ force: true, reason: "admin" }),
+  );
 
   sqlite.persistOpsCounter();
   sqlite.persistDbErrorCounts();

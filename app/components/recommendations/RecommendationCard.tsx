@@ -104,7 +104,7 @@ export default function RecommendationCard({
       <div className="grid grid-cols-3 gap-2 mb-3 text-xs">
         <div className="bg-gray-900/50 rounded-lg p-2 text-center">
           <div className="text-gray-500">Confidence</div>
-          <div className="font-bold text-white">{safeConfidence}%</div>
+          <div className="font-bold text-white">{Number(safeConfidence.toFixed(1))}%</div>
         </div>
         <div className="bg-gray-900/50 rounded-lg p-2 text-center">
           <div className="text-gray-500">Target</div>

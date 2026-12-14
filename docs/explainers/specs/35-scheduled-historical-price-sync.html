@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduled Historical Price Sync — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 35</p>
+
+<header>
+  <h1>Scheduled Historical Price Sync</h1>
+  <p class="sub">A 5th system cron backfills daily_prices so Swing indicators stop rendering "—".</p>
+  <div class="meta">
+    <span><span class="badge">recorded</span></span>
+    <span>spec <code>.agents/specs/35-scheduled-historical-price-sync.md</code></span>
+    <span>date not recorded · evidence verified 2026-11-01</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Auto-registers a fifth system cron (<code>historical_price_sync</code>, "Historical Price Sync (System)", 16:15 IST Mon–Fri) so <code>daily_prices</code> gets a daily EOD backfill; widens the default sync scope from NIFTY 50-only to NIFTY 50 ∪ recent Swing-signal symbols (cap 200, sourced from the zero-Prisma SQLite mirror); reduces the default window from 180 to 60 calendar days (≈41 bars, enough for momentum20/volatility20/20d-high); and gives the Swing indicator fetch a SQLite-mirror fallback when the Prisma read fails or misses a symbol.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's design sections.</p>
+  <div class="flow">
+    <span class="node">ensureRecommendationCrons</span><span class="arrow">→</span>
+    <span class="node">5th cron 45 10 * * 1-5 UTC</span><span class="arrow">→</span>
+    <span class="node">spawnDueCronJob (dryRun:false)</span><span class="arrow">→</span>
+    <span class="node">executeHistoricalPriceSync</span>
+  </div>
+  <div class="flow">
+    <span class="node">resolveSyncScope</span><span class="arrow">→</span>
+    <span class="node">NIFTY 50 ∪ mirror swing symbols</span><span class="arrow">→</span>
+    <span class="node">dedupe · cap 200</span><span class="arrow">→</span>
+    <span class="node">60-day window</span><span class="arrow">→</span>
+    <span class="node">daily_prices upsert</span>
+  </div>
+  <div class="flow">
+    <span class="node">fetchRecentCloses</span><span class="arrow">→</span>
+    <span class="node">Prisma read fails / misses</span><span class="arrow">→</span>
+    <span class="node">SQLite bars fallback</span><span class="arrow">→</span>
+    <span class="node">indicators</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/recommendationCronService.ts</code> — cron name/expression/constants + task-type map</li>
+    <li><code>lib/services/historicalPriceSyncService.ts</code> — scope resolution and defaults (<code>DEFAULT_MAX_SYMBOLS</code> 200, <code>DEFAULT_DAYS</code> 60)</li>
+    <li><code>lib/sqlite.ts</code> — new <code>getSwingSignalSymbols(limit)</code> zero-Prisma read</li>
+    <li><code>lib/services/swingRecommendationService.ts</code> — per-symbol <code>fetchRecentCloses</code> fallback</li>
+    <li>Tests: <code>recommendationCronService</code>, <code>historicalPriceSyncService</code>, <code>sqlite</code>, <code>swingRecommendationService</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>gate listed, no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Targeted + full Jest</td><td>gate listed, no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td><code>npm run lint</code> on changed files</td><td>gate listed, no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Live verify (dev + Docker): cron row, task trigger, row growth, numeric Swing indicators</td><td>planned steps, not executed in spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>No migration, schema change, new package, or UI change; the sync stays a worker task that is only scheduled and widened. At cap the ops budget is estimated at ~42 write statements/day plus one scope read and per-symbol NSE GETs (~40s at 200ms delay). NSE rate limits are mitigated by the delay and existing per-symbol error tolerance. Manual admin runs keep the dry-run default.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/35-scheduled-historical-price-sync.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

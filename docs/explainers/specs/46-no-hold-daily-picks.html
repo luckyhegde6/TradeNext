@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec 46: Daily Recommendations are always BUY/SELL — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 46</p>
+
+<header>
+  <h1>Daily Recommendations are always BUY/SELL (no HOLD)</h1>
+  <p class="sub">Every persisted daily pick is directional with an actionable target/stop; an AI HOLD or invalid verdict becomes the prediction-target fallback.</p>
+  <div class="meta">
+    <span><span class="badge ok">implemented</span></span>
+    <span>spec <code>.agents/specs/46-no-hold-daily-picks.md</code></span>
+    <span>2026-11-30</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">
+    Production daily picks showed <code>0 Buy / 100 Hold</code> despite a completed 100-stock AI run because
+    historic stock rows carried explicit HOLD verdicts and the agent mapped any non-BUY/SELL verdict to HOLD
+    with <code>success:true</code>. The fix converts at the persistence point: the prompt asks for BUY/SELL only,
+    and <code>analyzeBatch</code> replaces any HOLD (or malformed) verdict with
+    <code>calculateFallbackRecommendation</code>, <code>analysisMode: Prediction Targets</code> and an audit
+    error string. Downstream consumers (run rows, trackers, Sheets, Telegram, UI) all see directional picks.
+  </div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec’s approaches and goals.</p>
+  <div class="flow">
+    <span class="node">AI batch analysis</span><span class="arrow">→</span>
+    <span class="node">verdict = HOLD / invalid / missing</span><span class="arrow">→</span>
+    <span class="node">calculateFallbackRecommendation + ANALYSIS_MODE_PREDICTION</span><span class="arrow">→</span>
+    <span class="node">persist BUY/SELL with target + stop</span><span class="arrow">→</span>
+    <span class="node">run rows, trackers, Sheets, Telegram, UI</span><span class="arrow">→</span>
+    <span class="node">Today’s Picks: BUY/SELL cards only (no HOLD section/summary)</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/ai/recommendation-agent.ts</code> — <code>analyzeBatch</code> conversion at persistence; prompt requires BUY/SELL only</li>
+    <li><code>lib/services/ai/fallbackAnalysis.ts</code> — reused <code>calculateFallbackRecommendation</code> + <code>ANALYSIS_MODE_PREDICTION</code></li>
+    <li>Today’s Picks UI (<code>app/components/recommendations/</code>) — HOLD section and Hold summary card removed</li>
+    <li><code>lib/__tests__/</code> — agent conversion test + UI no-HOLD rendering test</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Agent conversion test (HOLD → directional + Prediction Targets)</td><td>Required by the spec; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>UI no-HOLD rendering test</td><td>Required by the spec; no result recorded</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td><code>npx tsc --noEmit</code>, Jest, lint, quickbuild</td><td>Listed as constraints; no output recorded</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Swing keeps LONG/SHORT/OBSERVE, and historical HOLD records in History/Performance are not rewritten.
+    The mirror→Prisma outbox lag is tracked separately and is not fixed by this behavior change. No new
+    dependency or schema change; <code>directPrompt</code>, the catalog and OpenRouter config are untouched.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/46-no-hold-daily-picks.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

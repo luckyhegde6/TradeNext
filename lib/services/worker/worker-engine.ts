@@ -215,6 +215,36 @@ export function stopWorkerEngine() {
     logger.info({ msg: "Worker engine stopped", workerId: WORKER_ID });
 }
 
+/**
+ * Make sure the in-process worker engine is running on this instance.
+ *
+ * Enqueue helpers (spawnRegularTask/spawnAsyncTask) create a pending WorkerTask
+ * row but cannot start the poll loop themselves, so on a serverless deploy the
+ * task could sit pending until an admin pressed Start Services. This is the
+ * wake-up: no-op when the engine already runs, otherwise claim the worker leader
+ * lock (fail-closed) and start the loop.
+ *
+ * Returns true when the engine is running after the call, false when another
+ * instance holds the lock. Never throws.
+ */
+export async function ensureWorkerEngine(): Promise<boolean> {
+    if (isWorkerRunning()) return true;
+    try {
+        // Dynamic import avoids a static worker-engine ↔ leader cycle.
+        const { acquireLeaderLock } = await import("@/lib/services/leader");
+        const acquired = await acquireLeaderLock("worker", { failOpen: false });
+        if (!acquired) return false;
+        startWorker(30_000);
+        return true;
+    } catch (error) {
+        logger.error({
+            msg: "Failed to ensure worker engine",
+            error: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+    }
+}
+
 /** Resolve the SQLite fallback singleton (lazy import, never throws). */
 async function getSqliteControl() {
     try {

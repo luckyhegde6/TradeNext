@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  Bulk spec explainer. Output: docs/explainers/specs/02-daemon-check-reads-sqlite-first.html
+  Shared style: _style.css (same folder). No fabricated screenshots.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLite-First Daemon Check-Reads — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 02-daemon-check-reads-sqlite-first</p>
+
+<header>
+  <h1>SQLite-First Daemon Check-Reads</h1>
+  <p class="sub">Serve the worker and cron daemons' high-frequency control-plane reads from the local SQLite mirror, with Prisma as fallback and seed.</p>
+  <div class="meta">
+    <span><span class="badge">done (per spec DoD; 1 open item)</span></span>
+    <span>spec <code>.agents/specs/02-daemon-check-reads-sqlite-first.md</code></span>
+    <span>date not recorded</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Makes SQLite the primary control-plane store for the daemon loop: worker pending-task discovery and cron job-list reads hit the mirror first, and periodic status writes go to the mirror, which is reconciled to Prisma during the 12-hour sync. The atomic task claim and leader lock stay on Prisma.</div>
+  <p>The prod symptom was multiplied per-poll Prisma traffic across Netlify instances. A freshness guard falls back to Prisma (and reseeds SQLite) when the mirror is stale or empty, so a dormant cluster never misses scheduling or reaps live work.</p>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's worker-poll design (§4B). Cron resync follows the same freshness pattern (§4C).</p>
+  <div class="flow">
+    <span class="node">worker poll</span><span class="arrow">→</span>
+    <span class="node">mirror fresh?</span><span class="arrow">→</span>
+    <span class="node">SQLite discovery</span><span class="arrow">→</span>
+    <span class="node">atomic Prisma claim</span><span class="arrow">→</span>
+    <span class="node">status write → SQLite</span><span class="arrow">→</span>
+    <span class="node">12h reconcile</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/sqlite.ts</code> — control columns, <code>upsertWorkerTask</code>/<code>upsertCronJob</code>/<code>upsertWorkerStatus</code>, deletes, freshness guard and reconcile mapping</li>
+    <li><code>lib/services/worker/worker-engine.ts</code> — new <code>discoverPendingTask()</code> plus task-status mirror writes</li>
+    <li><code>lib/services/worker/cron-daemon.ts</code> — SQLite-first <code>syncCronJobs</code> read with reseed</li>
+    <li><code>lib/services/worker/task-orchestrator.ts</code> — <code>seedTaskMirror</code> after task creates</li>
+    <li><code>lib/__tests__/daemon-sqlite-first.test.ts</code> + <code>lib/__tests__/sqlite.test.ts</code> — coverage</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>This pass</td><td>Not re-run in this pass</td><td><span class="badge warn">not re-run</span></td></tr>
+    <tr><td>New daemon tests (§12)</td><td>Recorded: 7 tests, all pass</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Full suite (DoD)</td><td>Recorded as passing, with 2 pre-existing flakes in <code>intelligence.test.ts</code></td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>Typecheck (DoD)</td><td>Recorded: 0 new errors (baseline 46)</td><td><span class="badge">recorded in spec</span></td></tr>
+    <tr><td>DB read sample (DoD)</td><td>Recorded: re-sampled <code>pg_stat_user_tables</code>; daemon-loop reads drop to ~0 in steady state</td><td><span class="badge">recorded in spec</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this historical spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>One DoD item remains open: restore <code>.env</code> to the Accelerate URL and revert the local-PG switch (a sensitive file, not committed). The claim, leader lock, reaper liveness reads, stateless heartbeat, <code>fireJob</code> re-fetch and admin routes deliberately stay on Prisma. No HTTP contract changed. Recorded results come from the spec.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/02-daemon-check-reads-sqlite-first.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

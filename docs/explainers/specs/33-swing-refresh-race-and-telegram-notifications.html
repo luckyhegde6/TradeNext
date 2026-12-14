@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing refresh race + resilient Telegram notifications — TradeNext spec explainer</title>
+<link rel="stylesheet" href="_style.css">
+</head>
+<body>
+<div class="wrap">
+
+<p class="crumbs"><a href="../index.html">Explainers</a> / <a href="index.html">Specs</a> / 33</p>
+
+<header>
+  <h1>Swing refresh race fix + resilient swing Telegram notifications</h1>
+  <p class="sub">Stop the auto-feed poll from clobbering a pending refresh, and send swing notifications on terminal states.</p>
+  <div class="meta">
+    <span><span class="badge warn">DRAFT</span></span>
+    <span>spec <code>.agents/specs/33-swing-refresh-race-and-telegram-notifications.md</code></span>
+    <span>2026-10-20</span>
+  </div>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="card summary">Fixes two prod-reported defects and investigates a third. (1) The Swing tab's SWR refresh race: clicking Refresh sets the same key to <code>pending</code> (analyze=1), then the 60s/10s poll refetches the analyze=0 auto-feed, which never inspects in-flight jobs and overwrites <code>pending</code> with <code>skipped</code> ("AI targets off"). (2) Swing Telegram notifications are only sent when <code>analysisStatus === "done"</code>, so a failed-analysis run is silent. (3) Investigates repeated "AI Unavailable" daily notices from the 15 Oct logs.</div>
+</section>
+
+<section>
+  <h2>Flow</h2>
+  <p class="sub">Reconstructed from the spec's problem and proposed solution.</p>
+  <div class="flow">
+    <span class="node">Refresh clicked</span><span class="arrow">→</span>
+    <span class="node">mutate → pending (analyze=1)</span><span class="arrow">→</span>
+    <span class="node">poll analyze=0</span><span class="arrow">→</span>
+    <span class="node">would overwrite skipped</span><span class="arrow">→</span>
+    <span class="node">job-aware / UI guard</span><span class="arrow">→</span>
+    <span class="node">pending → done|failed</span>
+  </div>
+  <div class="flow">
+    <span class="node">terminal job</span><span class="arrow">→</span>
+    <span class="node">done OR failed</span><span class="arrow">→</span>
+    <span class="node">broadcast (honest message)</span>
+  </div>
+  <div class="flow">
+    <span class="node">15 Oct spam</span><span class="arrow">→</span>
+    <span class="node">catch-up dedup check</span><span class="arrow">→</span>
+    <span class="node">notice cooldown / primary-only</span>
+  </div>
+</section>
+
+<section>
+  <h2>Where it lives</h2>
+  <ul class="paths">
+    <li><code>lib/services/swingRecommendationService.ts</code> — job inspection for analyze=false; broadcast on failed/done</li>
+    <li><code>app/components/recommendations/SwingTab.tsx</code> — SWR refresh race mitigation if still needed</li>
+    <li><code>lib/services/recommendationBroadcast.ts</code> — possible message tweak (optional)</li>
+    <li><code>lib/services/worker/worker-engine.ts</code> / <code>dailyRecommendationService.ts</code> — catch-up dedup and notice gating investigation</li>
+    <li><code>lib/__tests__/swingRecommendationService.test.ts</code> (+ SwingTab test if it exists)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Evidence</th><th>Observed</th><th>Status</th></tr>
+    <tr><td>Acceptance criteria 1–5 (Refresh persists; failed-analysis still broadcasts)</td><td>draft criteria, no run output</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Playwright against local dev server</td><td>rollout step 3, not executed in spec</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+    <tr><td>Unit tests for the swing service</td><td>listed as files to change, no result</td><td><span class="badge warn">not re-run in this pass</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Visuals</h2>
+  <div class="note warn">
+    <strong>No UI capture is available for this spec.</strong>
+    <p>The flow above is reconstructed from the spec text; no screenshot is included rather than showing a fabricated one.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Caveats</h2>
+  <div class="note">
+    <strong>Scope note</strong>
+    <p>Draft only (proposed branch <code>fix/mirror-blobs-upload-race</code>). Non-goals: Chartink/TV fallback, screener logic, job-queue architecture, and notifications for analyze=false polls. Making analyze=false job-aware may slightly change caching; broadcasting on failure may send more honest, non-actionable notices. Root cause of the daily-notice spam was still an investigation, not a confirmed fix.</p>
+  </div>
+</section>
+
+<footer>
+  Generated from <code>.agents/specs/33-swing-refresh-race-and-telegram-notifications.md</code> on 2026-12-13 · repo-internal explainer, never served in production.
+</footer>
+</div>
+</body>
+</html>

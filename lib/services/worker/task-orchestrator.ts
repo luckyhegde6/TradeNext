@@ -30,6 +30,19 @@ async function seedTaskMirror(task: {
 }
 
 /**
+ * Wake the in-process worker engine after an enqueue so the new pending task is
+ * not stranded on a serverless instance that never started the loop. Fire and
+ * forget: a failure here must never break task creation.
+ */
+function wakeWorkerEngine() {
+  void import("@/lib/services/worker/worker-engine")
+    .then((engine) => engine.ensureWorkerEngine())
+    .catch(() => {
+      /* non-fatal */
+    });
+}
+
+/**
  * Task Orchestrator — central service for spawning and tracking tasks across categories.
  *
  * - spawnCronTask:    Creates a worker task linked to a CronJob (taskCategory: "cron")
@@ -129,6 +142,7 @@ export async function spawnAsyncTask(
     });
 
     await seedTaskMirror(task);
+    wakeWorkerEngine();
     await logTaskEvent(task.id, "task_created", `Async task created: ${options.name}`, {
         taskType: options.taskType,
         triggeredBy: options.triggeredBy ?? "upload",
@@ -158,6 +172,7 @@ export async function spawnRegularTask(
     });
 
     await seedTaskMirror(task);
+    wakeWorkerEngine();
     await logTaskEvent(task.id, "task_created", `Regular task created: ${options.name}`, {
         taskType: options.taskType,
         triggeredBy: options.triggeredBy ?? "admin",

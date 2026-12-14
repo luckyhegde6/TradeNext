@@ -1,0 +1,132 @@
+<!doctype html>
+<!--
+  Visual explainer template (TradeNext)
+  - Save as docs/explainers/<spec-id>-<slug>.html or <YYYY-MM-DD>-<bugfix-slug>.html
+  - Assets: docs/explainers/images/<same-id>/  (WebP, ordered names: 01-..., 02-...)
+  - Bug fixes: use the .compare block for before/after pairs.
+  - Repo-internal only: never import into app code, never copy to public/.
+  - Replace every {{PLACEHOLDER}} and delete sections that do not apply.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} — TradeNext</title>
+<style>
+  :root { --bg:#f7f7f5; --surface:#fff; --ink:#17202a; --muted:#5b6672; --line:#e3e5e4; --accent:#1d4ed8; --up:#067a46; --down:#b42318; --code:#eef0f2; --shadow:0 1px 2px rgba(20,28,36,.06),0 8px 24px rgba(20,28,36,.05); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e141b; --surface:#151d26; --ink:#e7ecf1; --muted:#96a2af; --line:#26313d; --accent:#7aa2ff; --up:#4ade80; --down:#f87171; --code:#0b1117; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3); } }
+  html[data-theme="light"] { --bg:#f7f7f5; --surface:#fff; --ink:#17202a; --muted:#5b6672; --line:#e3e5e4; --accent:#1d4ed8; --up:#067a46; --down:#b42318; --code:#eef0f2; }
+  html[data-theme="dark"] { --bg:#0e141b; --surface:#151d26; --ink:#e7ecf1; --muted:#96a2af; --line:#26313d; --accent:#7aa2ff; --up:#4ade80; --down:#f87171; --code:#0b1117; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .wrap { max-width:1040px; margin:0 auto; padding:40px 20px 80px; }
+  header.hero { display:flex; gap:24px; justify-content:space-between; align-items:flex-start; border-bottom:1px solid var(--line); padding-bottom:24px; }
+  h1 { font-size:clamp(26px,4vw,40px); line-height:1.15; margin:0 0 10px; letter-spacing:-.02em; }
+  .sub { color:var(--muted); max-width:640px; margin:0; }
+  .meta { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:14px; color:var(--muted); font-size:13px; }
+  .meta code, code { background:var(--code); padding:2px 6px; border-radius:4px; }
+  .theme-btn { flex:none; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:999px; padding:7px 14px; font:inherit; font-size:13px; cursor:pointer; }
+  section { margin:44px 0; }
+  h2 { font-size:23px; margin:0 0 6px; letter-spacing:-.01em; }
+  h2 .num { color:var(--muted); font-weight:600; margin-right:10px; }
+  .lede { color:var(--muted); margin:0 0 22px; }
+  .step { background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); overflow:hidden; margin:18px 0; }
+  .step-head { display:flex; gap:12px; align-items:baseline; padding:16px 20px 0; }
+  .step-no { font-size:12px; font-weight:700; color:var(--accent); border:1px solid currentColor; border-radius:999px; padding:1px 8px; flex:none; }
+  .step h3 { margin:0; font-size:17px; }
+  .step p { margin:8px 20px 16px; color:var(--muted); font-size:15px; }
+  .step p strong { color:var(--ink); }
+  figure { margin:0; border-top:1px solid var(--line); }
+  figure img { display:block; width:100%; height:auto; background:#0b1117; }
+  figcaption { padding:8px 20px; font-size:12px; color:var(--muted); border-top:1px solid var(--line); }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:18px 0; }
+  .compare .step { margin:0; }
+  @media (max-width:720px) { .compare { grid-template-columns:1fr; } .wrap { padding:24px 14px 60px; } header.hero { flex-direction:column; } }
+  .pill { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .pill.ok { color:var(--up); border-color:currentColor; } .pill.bad { color:var(--down); border-color:currentColor; }
+  table { width:100%; border-collapse:collapse; font-size:14px; background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .finding { background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:10px; padding:12px 16px; margin:12px 0; }
+  .finding.bad { border-left-color:var(--down); } .finding.warn { border-left-color:#d97706; }
+  .finding h4 { margin:0 0 4px; font-size:15px; } .finding p { margin:0; color:var(--muted); font-size:14px; }
+  footer { margin-top:60px; border-top:1px solid var(--line); padding-top:18px; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div>
+    <h1>{{TITLE}}</h1>
+    <p class="sub">{{SUMMARY}}</p>
+    <div class="meta">
+      <span>{{DATE}}</span>
+      <span>branch <code>{{BRANCH}}</code></span>
+      <span>spec <code>{{SPEC_PATH}}</code></span>
+    </div>
+  </div>
+  <button class="theme-btn" type="button" onclick="toggleTheme()">Light / dark</button>
+</header>
+
+<section id="verify">
+  <h2><span class="num">0</span>What was verified</h2>
+  <p class="lede">Only gates actually run, with observed output.</p>
+  <table>
+    <tr><th>Gate</th><th>Observed</th><th>Status</th></tr>
+    <tr><td><code>npx tsc --noEmit</code></td><td>{{TSC_OUTPUT}}</td><td><span class="pill ok">clean</span></td></tr>
+    <tr><td><code>npm run test</code></td><td>{{JEST_OUTPUT}}</td><td><span class="pill ok">green</span></td></tr>
+    <tr><td><code>npm run lint</code></td><td>{{LINT_OUTPUT}}</td><td><span class="pill ok">0 errors</span></td></tr>
+    <tr><td><code>npm run quickbuild</code></td><td>{{BUILD_OUTPUT}}</td><td><span class="pill ok">success</span></td></tr>
+  </table>
+</section>
+
+<!-- BUG FIX: keep this section and delete the steps you do not need. SPEC: delete it. -->
+<section id="compare">
+  <h2><span class="num">0.1</span>Before / after</h2>
+  <p class="lede">{{BUG_SUMMARY}}</p>
+  <div class="compare">
+    <div class="step">
+      <div class="step-head"><span class="step-no">before</span><h3>{{BEFORE_TITLE}}</h3></div>
+      <p>{{BEFORE_DESCRIPTION}}</p>
+      <figure><img src="images/{{ID}}/before-{{SLUG}}.webp" alt="{{BEFORE_ALT}}"><figcaption>{{BEFORE_CAPTION}}</figcaption></figure>
+    </div>
+    <div class="step">
+      <div class="step-head"><span class="step-no">after</span><h3>{{AFTER_TITLE}}</h3></div>
+      <p>{{AFTER_DESCRIPTION}} Root cause: {{ROOT_CAUSE}}</p>
+      <figure><img src="images/{{ID}}/after-{{SLUG}}.webp" alt="{{AFTER_ALT}}"><figcaption>{{AFTER_CAPTION}}</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="steps">
+  <h2><span class="num">1</span>Walkthrough</h2>
+  <p class="lede">One action per step, one screenshot per action, captured on the local production build with an admin session.</p>
+
+  <div class="step">
+    <div class="step-head"><span class="step-no">1.1</span><h3>{{STEP_TITLE}}</h3></div>
+    <p>{{STEP_ACTION}}</p>
+    <figure><img src="images/{{ID}}/01-{{SLUG}}.webp" alt="{{STEP_ALT}}"><figcaption>{{STEP_CAPTION}}</figcaption></figure>
+  </div>
+</section>
+
+<section id="findings">
+  <h2><span class="num">2</span>Findings and caveats</h2>
+  <div class="finding bad"><h4>{{FINDING_TITLE}}</h4><p>{{FINDING_DETAIL}}</p></div>
+  <div class="finding warn"><h4>{{CAVEAT_TITLE}}</h4><p>{{CAVEAT_DETAIL}}</p></div>
+</section>
+
+<footer>
+  Captured on the local production build · assets in <code>docs/explainers/images/{{ID}}/</code> · no production writes.
+</footer>
+</div>
+<script>
+  function toggleTheme() {
+    const root = document.documentElement;
+    const current = root.getAttribute("data-theme");
+    const next = current === "light" ? "dark" : current === "dark" ? "" : "light";
+    if (next) root.setAttribute("data-theme", next); else root.removeAttribute("data-theme");
+  }
+</script>
+</body>
+</html>
