@@ -132,7 +132,7 @@ export function buildRecommendationBroadcast(
   const topStocks = picks.slice(0, MAX_BROADCAST_PICKS);
   const lines = topStocks.map((r) => {
     const icon = REC_ICONS[r.aiRecommendation.recommendation] || "⚪";
-    const conf = `${r.aiRecommendation.confidence}%`;
+    const conf = `${Number((r.aiRecommendation.confidence ?? 0).toFixed(1))}%`;
     const price = r.price ? `₹${r.price.toFixed(2)}` : "";
     const target = r.aiRecommendation.targetPrice
       ? `Tgt ₹${r.aiRecommendation.targetPrice.toFixed(2)}`
@@ -212,7 +212,7 @@ export function buildSwingBroadcast(
     const a = s.analysis!;
     const dir = getDir(a) ?? "OBSERVE";
     const icon = SWING_ICONS[dir] || "👀";
-    const conf = `${a.confidence}%`;
+    const conf = `${Number((a.confidence ?? 0).toFixed(1))}%`;
     const price = s.price ? `₹${s.price.toFixed(2)}` : "";
     const target = a.targetPrice ? `Tgt ₹${a.targetPrice.toFixed(2)}` : "";
     const sl = a.stopLoss ? `SL ₹${a.stopLoss.toFixed(2)}` : "";

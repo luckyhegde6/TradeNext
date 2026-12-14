@@ -336,7 +336,7 @@ async function handleRecommendations(ctx: BotCommandContext): Promise<BotCommand
 
     const lines = stocks.slice(0, 10).map((s) => {
       const icon = recIcons[s.aiRecommendation ?? "HOLD"] || "⚪";
-      const conf = `${s.confidence}%`;
+      const conf = `${Number((s.confidence ?? 0).toFixed(1))}%`;
       // Prefer the tracker's latest current price (updated by the 3:30 PM
       // performance check) over the run-time snapshot.
       const price = s.tracker?.currentPrice ?? s.price;
@@ -398,7 +398,7 @@ async function handleDailyRecommendations(ctx: BotCommandContext): Promise<BotCo
 
     const lines = stocks.slice(0, 10).map((s) => {
       const icon = recIcons[s.aiRecommendation ?? "HOLD"] || "⚪";
-      const conf = `${s.confidence}%`;
+      const conf = `${Number((s.confidence ?? 0).toFixed(1))}%`;
       // Prefer the tracker's latest current price (updated by the 3:30 PM
       // performance check) over the run-time snapshot.
       const price = s.tracker?.currentPrice ?? s.price;
@@ -696,7 +696,7 @@ async function handleSwing(): Promise<BotCommandResult> {
       const analysis = stock.analysis as any;
       const action = analysis?.action || "OBSERVE";
       const emoji = action === "LONG" ? "🟢" : action === "SHORT" ? "🔴" : "🟡";
-      const conf = analysis ? ` ${analysis.confidence}%` : "";
+      const conf = analysis ? ` ${Number((analysis.confidence ?? 0).toFixed(1))}%` : "";
       const mode = analysis?.analysisMode || (stock as any).analysisMode || "";
       const levels = analysis
         ? `\n   Entry ₹${analysis.entryPrice.toFixed(0)} → Target ₹${analysis.targetPrice.toFixed(0)} / Stop ₹${analysis.stopLoss.toFixed(0)}${mode ? ` (${mode})` : ""}`

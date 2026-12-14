@@ -93,6 +93,7 @@ interface EngineState {
   isRunning: boolean;
   cronDaemon: CronDaemonState | null;
   workerId?: number;
+  instanceId?: string;
 }
 
 interface LogFile {
@@ -134,16 +135,40 @@ function freshnessOf(meta: PanelMeta): number | null {
 }
 
 // PROPOSED mapping (Spec 51 §8 OPEN QUESTION): neutral tones for idle/standby/not-started.
-function engineBadge(engine: EngineState | null, explicitlyStopped: boolean): BadgeKind {
-  if (!engine) return "unknown";
-  if (engine.isRunning) return "running";
+export interface EngineBadgeView {
+  kind: BadgeKind;
+  elsewhere: string | null;
+}
+
+/**
+ * The engine is per-instance: `isRunning` only describes THIS process. When
+ * another instance holds fresh worker leadership, say so instead of
+ * "not started" (Start Services stays available).
+ */
+export function engineBadgeView(
+  engine: EngineState | null,
+  explicitlyStopped: boolean,
+  workers: WorkerStatus[],
+  nowMs: number,
+): EngineBadgeView {
+  if (!engine) return { kind: "unknown", elsewhere: null };
+  if (engine.isRunning) return { kind: "running", elsewhere: null };
   const daemon = engine.cronDaemon;
-  if (daemon?.running) return "standby";
+  if (daemon?.running) return { kind: "standby", elsewhere: null };
   if (daemon?.lastHeartbeatAt) {
-    const age = Date.now() - new Date(daemon.lastHeartbeatAt).getTime();
-    if (Number.isFinite(age) && age >= 0 && age < HEARTBEAT_FRESH_MS) return "standby";
+    const age = nowMs - new Date(daemon.lastHeartbeatAt).getTime();
+    if (Number.isFinite(age) && age >= 0 && age < HEARTBEAT_FRESH_MS) return { kind: "standby", elsewhere: null };
   }
-  return explicitlyStopped ? "idle" : "not-started";
+
+  const holder = workers.find((w) => w.workerId === "leader-worker");
+  if (holder?.workerName && holder.workerName !== engine.instanceId) {
+    const age = nowMs - new Date(holder.lastHeartbeat).getTime();
+    if (Number.isFinite(age) && age >= 0 && age < HEARTBEAT_FRESH_MS) {
+      return { kind: "standby", elsewhere: holder.workerName };
+    }
+  }
+
+  return { kind: explicitlyStopped ? "idle" : "not-started", elsewhere: null };
 }
 
 export default function WorkersPage() {
@@ -512,7 +537,7 @@ export default function WorkersPage() {
     );
   }
 
-  const engineBadgeKind = engineBadge(engineState, engineExplicitStop);
+  const engineBadgeState = engineBadgeView(engineState, engineExplicitStop, workers, now);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950">
@@ -563,7 +588,12 @@ export default function WorkersPage() {
             onRetry={() => void loadEngine()}
           >
             <div className="flex flex-wrap items-center gap-3">
-              <StatusBadge kind={engineBadgeKind} />
+              <StatusBadge kind={engineBadgeState.kind} />
+              {engineBadgeState.elsewhere && (
+                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                  running on another instance · {engineBadgeState.elsewhere}
+                </span>
+              )}
               {engineState?.cronDaemon ? (
                 <span className="text-xs text-gray-500 dark:text-gray-400">
                   cron daemon {engineState.cronDaemon.running ? "running" : "stopped"} ·{" "}

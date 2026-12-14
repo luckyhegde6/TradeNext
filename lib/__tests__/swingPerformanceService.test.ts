@@ -396,6 +396,7 @@ describe("checkSwingPerformance", () => {
       stopLossHit: 0,
       expired: 0,
       updated: 0,
+      remaining: 0,
       executionTimeMs: 0,
     });
     expect(dynamicRawQuery).not.toHaveBeenCalled();
@@ -487,6 +488,66 @@ describe("checkSwingPerformance", () => {
     expect(result.expired).toBe(1);
     expect(prisma.swingSignal.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: "expired" }) }),
+    );
+  });
+
+  it("expires a 45+ day signal even when no price is resolvable", async () => {
+    const old = new Date(Date.now() - SWING_EXPIRY_DAYS * DAY_MS - 60 * 60 * 1000);
+    prisma.swingSignal.findMany.mockResolvedValue([
+      makeSignal({ postedAt: old, analysisMode: "AI Targets" }),
+    ]);
+    dynamicRawQuery.mockResolvedValue([]); // no daily_prices rows
+    getStockQuote.mockResolvedValue(null); // no live quote
+
+    const result = await checkSwingPerformance();
+
+    expect(result.expired).toBe(1);
+    expect(result.checked).toBe(0); // no price evidence
+    expect(prisma.swingSignal.update).toHaveBeenCalledWith({
+      where: { id: "sig-1" },
+      data: { status: "expired", lastCheckedAt: expect.any(Date) },
+    });
+  });
+
+  it("caps the run at maxSignals (oldest first) and leaves the rest for the next run", async () => {
+    const signals = [1, 2, 3].map((n) =>
+      makeSignal({ id: `sig-${n}`, symbol: `SYM${n}`, analysisMode: "AI Targets" }),
+    );
+    prisma.swingSignal.findMany.mockResolvedValue(signals);
+    dynamicRawQuery.mockResolvedValue([
+      { ticker: "SYM1", close: 2600 },
+      { ticker: "SYM2", close: 2600 },
+      { ticker: "SYM3", close: 2600 },
+    ]);
+
+    const result = await checkSwingPerformance({ maxSignals: 2 });
+
+    expect(prisma.swingSignal.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { postedAt: "asc" }, take: 3 }),
+    );
+    expect(prisma.swingSignal.update).toHaveBeenCalledTimes(2);
+    expect(result.checked).toBe(2);
+    expect(result.remaining).toBe(0);
+  });
+
+  it("stops starting new work when the wall-clock budget is exhausted and reports the remainder", async () => {
+    prisma.swingSignal.findMany.mockResolvedValue([
+      makeSignal({ id: "sig-1", analysisMode: "AI Targets" }),
+      makeSignal({ id: "sig-2", symbol: "HDFCBANK", analysisMode: "AI Targets" }),
+    ]);
+
+    const result = await checkSwingPerformance({ budgetMs: -1 });
+
+    expect(result.checked).toBe(0);
+    expect(result.updated).toBe(0);
+    expect(result.remaining).toBe(2);
+    expect(prisma.swingSignal.update).not.toHaveBeenCalled();
+    // The run still audits its bounded outcome.
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "SWING_PERFORMANCE_CHECK",
+        metadata: expect.objectContaining({ remaining: 2 }),
+      }),
     );
   });
 

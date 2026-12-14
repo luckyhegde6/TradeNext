@@ -15,6 +15,7 @@ import prisma from "@/lib/prisma";
 import { getStockQuote } from "@/lib/stock-service";
 import { isWorkerRunning, startWorker, stopWorkerEngine } from "@/lib/services/worker/worker-engine";
 import { getCronDaemonStatus, stopCronDaemon } from "@/lib/services/worker/cron-daemon";
+import { LEADER_SELF } from "@/lib/services/leader";
 import path from "path";
 
 jest.mock("@/lib/auth", () => ({ auth: jest.fn() }));
@@ -186,6 +187,7 @@ describe("GET /api/admin/workers/engine", () => {
       isRunning: false,
       cronDaemon: { running: true, registeredJobs: 5 },
       workerId: process.pid,
+      instanceId: LEADER_SELF,
     });
   });
 

@@ -71,7 +71,7 @@ describe("TASK_RUNTIME_BUDGET_MS", () => {
     expect(TASK_RUNTIME_BUDGET_MS.ai_connection_test).toBe(2 * 60_000);
     expect(TASK_RUNTIME_BUDGET_MS.corp_actions).toBe(3 * 60_000);
     expect(TASK_RUNTIME_BUDGET_MS.recommendation_performance).toBe(5 * 60_000);
-    expect(TASK_RUNTIME_BUDGET_MS.deploy_prep).toBe(2 * 60_000);
+    expect(TASK_RUNTIME_BUDGET_MS.deploy_prep).toBe(5 * 60_000);
     expect(TASK_RUNTIME_BUDGET_MS.google_sheets_rescan).toBe(5 * 60_000);
     expect(TASK_RUNTIME_BUDGET_MS.market_scan).toBe(10 * 60_000);
   });

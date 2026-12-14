@@ -129,11 +129,14 @@ export async function autoGenerateSwingAnalysis(
       latestCreatedAt = row?.createdAt ?? null;
     }
   } catch (error) {
-    // Fail-open: an unreadable latest job must not block generation forever.
+    // Fail closed: an unreadable latest job must not trigger another run (and
+    // another Telegram broadcast) while the DB is timing out. The next tick
+    // retries; once the lookup works, the once-per-day gate applies normally.
     logger.warn({
       msg: "Swing auto-generation: latest job lookup failed",
       error: error instanceof Error ? error.message : String(error),
     });
+    return { started: false, reason: "latest-job-lookup-failed" };
   }
   if (latestCreatedAt && Number.isNaN(latestCreatedAt.getTime())) latestCreatedAt = null;
 
@@ -983,6 +986,120 @@ function findFreshInFlightSwingJob(
   return latest;
 }
 
+type SwingTelegramClaim =
+  | { kind: "claimed" }
+  | { kind: "already"; marker: string }
+  | { kind: "missing" };
+
+/**
+ * Claim the ONE Telegram send for a terminal job BEFORE broadcasting.
+ * `forUpdate` serialises concurrent instances on the same job row: the first
+ * transaction writes `tgNotifiedAt`/`tgClaimAt`, every later one re-reads the
+ * marker and backs off. Claiming first is the fix for the double-send: the old
+ * design wrote the marker AFTER the broadcast, so a lost marker write (frozen
+ * instance, DB timeout) let the same job broadcast again.
+ *
+ * "missing" = the SQLite-primary row has not been promoted to Prisma yet.
+ */
+async function claimSwingTelegram(jobId: string, claimAt: string): Promise<SwingTelegramClaim> {
+  return db8.transaction(async (tx) => {
+    const row = await tx.orm.public.SwingAnalysisJob.where({ id: jobId }).forUpdate().first();
+    if (!row) return { kind: "missing" as const };
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    if (payload.tgNotifiedAt) {
+      return { kind: "already" as const, marker: String(payload.tgNotifiedAt) };
+    }
+    await tx.orm.public.SwingAnalysisJob.where({ id: jobId }).update({
+      payload: { ...payload, tgNotifiedAt: claimAt, tgClaimAt: claimAt } as never,
+      updatedAt: new Date(),
+    });
+    return { kind: "claimed" as const };
+  });
+}
+
+/**
+ * Best-effort rollback of a claim whose broadcast failed. Only clears the
+ * markers while the row still holds OUR claim timestamp (another instance may
+ * have re-claimed after a timeout).
+ */
+async function releaseSwingTelegram(jobId: string, claimAt: string): Promise<void> {
+  try {
+    await db8.transaction(async (tx) => {
+      const row = await tx.orm.public.SwingAnalysisJob.where({ id: jobId }).forUpdate().first();
+      const payload = (row?.payload ?? {}) as Record<string, unknown>;
+      if (!row || payload.tgClaimAt !== claimAt) return;
+      const next = { ...payload };
+      delete next.tgNotifiedAt;
+      delete next.tgClaimAt;
+      await tx.orm.public.SwingAnalysisJob.where({ id: jobId }).update({
+        payload: next as never,
+        updatedAt: new Date(),
+      });
+    });
+  } catch (e) {
+    logger.warn({
+      msg: "Swing Telegram claim release failed (non-critical)",
+      jobId,
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
+/**
+ * Mirror the durable marker into the SQLite job so the periodic push cannot
+ * overwrite the Prisma marker with an older payload. Best-effort: never throws,
+ * and never clobbers another instance's claim.
+ */
+function mirrorSwingTelegramMarker(
+  sqlite: NonNullable<ReturnType<typeof getSqliteFallback>>,
+  jobId: string,
+  claimAt: string,
+  sent?: number,
+): void {
+  try {
+    const fresh = sqlite.getSwingAnalysisJob(jobId);
+    if (!fresh) return;
+    const payload = (fresh.payload ?? {}) as Record<string, unknown>;
+    if (payload.tgClaimAt && payload.tgClaimAt !== claimAt) return;
+    sqlite.upsertSwingAnalysisJob({
+      ...fresh,
+      payload: {
+        ...payload,
+        tgNotifiedAt: payload.tgNotifiedAt ?? claimAt,
+        tgClaimAt: claimAt,
+        ...(sent !== undefined ? { tgNotifiedSent: sent } : {}),
+      },
+      updatedAt: new Date(),
+    });
+  } catch (e) {
+    logger.warn({
+      msg: "Swing Telegram marker mirror failed (non-critical)",
+      jobId,
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
+/** Clear the mirror marker only when it still belongs to our claim. */
+function clearSwingTelegramMirror(
+  sqlite: NonNullable<ReturnType<typeof getSqliteFallback>>,
+  jobId: string,
+  claimAt: string,
+): void {
+  try {
+    const fresh = sqlite.getSwingAnalysisJob(jobId);
+    if (!fresh) return;
+    const payload = (fresh.payload ?? {}) as Record<string, unknown>;
+    if (payload.tgClaimAt !== claimAt) return;
+    const next = { ...payload };
+    delete next.tgNotifiedAt;
+    delete next.tgClaimAt;
+    sqlite.upsertSwingAnalysisJob({ ...fresh, payload: next, updatedAt: new Date() });
+  } catch {
+    // mirror is best-effort
+  }
+}
+
 /**
  * v3.52.0: deliver the ONE Telegram notification for a terminal swing job.
  *
@@ -1015,7 +1132,7 @@ export async function notifySwingTerminal(jobId: string): Promise<boolean> {
   const payload = (job.payload ?? {}) as Partial<SwingResponse> & {
     tgNotifiedAt?: string;
   };
-  if (payload.tgNotifiedAt) return false; // already delivered — never re-send
+  if (payload.tgNotifiedAt) return false; // fast local check; the atomic claim is authoritative
 
   const stocks = payload.stocks ?? [];
   if (stocks.length === 0) return false;
@@ -1034,7 +1151,41 @@ export async function notifySwingTerminal(jobId: string): Promise<boolean> {
   }
 
   swingNotifyInFlight.add(jobId);
+  const claimAt = new Date().toISOString();
   try {
+    // 1. Claim FIRST (atomic, before any send).
+    let claim: SwingTelegramClaim;
+    try {
+      claim = await claimSwingTelegram(jobId, claimAt);
+    } catch (e) {
+      // DB unreachable/timeout → never send blind (that is how a job was
+      // broadcast twice); the next sweep retries while inside the window.
+      logger.warn({
+        msg: "Swing Telegram claim failed (DB) — not sending",
+        jobId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+      return false;
+    }
+
+    if (claim.kind === "already") {
+      // Repair a mirror that lost the marker (the old post-send write could
+      // fail) so the push cannot clobber the durable marker.
+      if (!payload.tgNotifiedAt) mirrorSwingTelegramMarker(sqlite, jobId, claim.marker);
+      return false;
+    }
+
+    if (claim.kind === "missing") {
+      // SQLite-primary: the row is pushed to Prisma later, so the mirror is the
+      // only store. shortcut: this mirror claim serialises one instance only;
+      // cross-instance exactly-once needs the Prisma row to exist.
+      const fresh = sqlite.getSwingAnalysisJob(jobId);
+      const freshPayload = (fresh?.payload ?? {}) as Record<string, unknown>;
+      if (!fresh || freshPayload.tgNotifiedAt) return false;
+    }
+    mirrorSwingTelegramMarker(sqlite, jobId, claimAt);
+
+    // 2. Broadcast only after the claim committed.
     const { broadcastToSubscribers } = await import("./telegramBotService");
     const { buildSwingBroadcast, buildSwingUnavailableNotice } = await import(
       "./recommendationBroadcast"
@@ -1073,23 +1224,13 @@ export async function notifySwingTerminal(jobId: string): Promise<boolean> {
     });
     logger.info({ msg: "Telegram broadcast for swing signals", sent, jobId, status });
 
-    // Mark after the attempt (never before) so a crash retries on the next
-    // observation; merge into the existing payload so the stock feed survives.
-    const fresh = sqlite.getSwingAnalysisJob(jobId);
-    if (fresh) {
-      sqlite.upsertSwingAnalysisJob({
-        ...fresh,
-        payload: {
-          ...((fresh.payload ?? {}) as Record<string, unknown>),
-          tgNotifiedAt: new Date().toISOString(),
-          tgNotifiedSent: sent,
-        },
-        updatedAt: new Date(),
-      });
-    }
+    mirrorSwingTelegramMarker(sqlite, jobId, claimAt, sent);
     return sent > 0;
   } catch (tgErr) {
     logger.warn({ msg: "Swing Telegram broadcast failed (non-critical)", error: tgErr, jobId });
+    // 3. A failed send releases the claim so the next sweep can retry.
+    await releaseSwingTelegram(jobId, claimAt);
+    clearSwingTelegramMirror(sqlite, jobId, claimAt);
     return false;
   } finally {
     swingNotifyInFlight.delete(jobId);

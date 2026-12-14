@@ -41,6 +41,15 @@ import {
 /** No-hit expiry window (user decision): 45 days from posting. */
 export const SWING_EXPIRY_DAYS = 45;
 
+/**
+ * Per-run bounds. The performance cron was reaped at 45 min, so one run stays
+ * far below that: at most SWING_PERF_MAX_SIGNALS signals (oldest first) and
+ * SWING_PERF_BUDGET_MS of wall-clock work. The next scheduled run continues
+ * with whatever is left.
+ */
+export const SWING_PERF_MAX_SIGNALS = 300;
+export const SWING_PERF_BUDGET_MS = 5 * 60 * 1000;
+
 export type SwingSignalStatus = "active" | "target_achieved" | "stop_loss_hit" | "expired";
 
 export interface SwingPerformanceCheckResult {
@@ -48,8 +57,17 @@ export interface SwingPerformanceCheckResult {
   targetAchieved: number;
   stopLossHit: number;
   expired: number;
-  updated: number; // rows written (checked signals with a price)
+  updated: number; // rows written (status and/or price refresh)
+  /** Fetched active signals not processed this run (cap/budget) — next run continues. */
+  remaining: number;
   executionTimeMs: number;
+}
+
+export interface SwingPerformanceCheckOptions {
+  /** Override the per-run signal cap (tests / admin). */
+  maxSignals?: number;
+  /** Override the wall-clock budget in ms (tests / admin). */
+  budgetMs?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -188,9 +206,13 @@ async function runInChunks<T>(
  * Spec 43: bounded/idempotent prediction+mode backfill for eligible active/open
  * rows — missing targets/mode are generated/persisted (no tracking blocked).
  */
-export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResult> {
+export async function checkSwingPerformance(
+  opts: SwingPerformanceCheckOptions = {},
+): Promise<SwingPerformanceCheckResult> {
   const startTime = Date.now();
-  logger.info({ msg: "Swing performance check starting" });
+  const maxSignals = opts.maxSignals ?? SWING_PERF_MAX_SIGNALS;
+  const budgetMs = opts.budgetMs ?? SWING_PERF_BUDGET_MS;
+  logger.info({ msg: "Swing performance check starting", maxSignals, budgetMs });
 
   type ActiveSwingSignal = {
     id: string;
@@ -212,18 +234,27 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
 
   let active: ActiveSwingSignal[];
   try {
-    active = await db8.orm.public.SwingSignal
+    // Oldest first: expiry/leftover rows from a capped run are picked up by the
+    // next scheduled run (+1 row only to detect that the cap was reached).
+    const rows = await db8.orm.public.SwingSignal
       .where({ status: "active" })
-      .orderBy((r) => r.postedAt.desc())
-      .limit(500)
+      .orderBy((r) => r.postedAt.asc())
+      .limit(maxSignals + 1)
       .all();
+    active = rows.slice(0, maxSignals) as ActiveSwingSignal[];
+    if (rows.length > maxSignals) {
+      logger.warn({
+        msg: "Swing performance check: per-run cap reached, rest continues next run",
+        cap: maxSignals,
+      });
+    }
   } catch (err) {
     if (isDbUnavailableError(err)) {
       logger.warn({
         msg: "Swing performance check: Accelerate unreachable, skipping — signals will be retried next cycle",
         error: err instanceof Error ? err.message : String(err),
       });
-      return { checked: 0, targetAchieved: 0, stopLossHit: 0, expired: 0, updated: 0, executionTimeMs: Date.now() - startTime };
+      return { checked: 0, targetAchieved: 0, stopLossHit: 0, expired: 0, updated: 0, remaining: 0, executionTimeMs: Date.now() - startTime };
     }
     throw err;
   }
@@ -233,6 +264,10 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
   const PERF_BACKFILL_LIMIT = 200;
   let backfilled = 0;
   for (let i = 0; i < active.length && backfilled < PERF_BACKFILL_LIMIT; i++) {
+    if (Date.now() - startTime > budgetMs) {
+      logger.warn({ msg: "Swing performance check: budget exhausted during backfill", backfilled });
+      break;
+    }
     const s: any = active[i];
     const hasTargets = Number(s.targetPrice) > 0 && Number(s.stopLoss) > 0;
     const hasMode = typeof s.analysisMode === "string" && s.analysisMode.length > 0;
@@ -366,7 +401,7 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
         });
       }),
     ]);
-    return { checked: 0, targetAchieved: 0, stopLossHit: 0, expired: 0, updated: 0, executionTimeMs: 0 };
+    return { checked: 0, targetAchieved: 0, stopLossHit: 0, expired: 0, updated: 0, remaining: 0, executionTimeMs: 0 };
   }
 
   const symbols = active.map((s) => s.symbol);
@@ -495,38 +530,65 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
   const updates: Promise<unknown>[] = [];
   const auditLogs: Promise<unknown>[] = [];
 
+  let processed = 0;
+
   for (const signal of active) {
-    const currentPrice = priceMap.get(signal.symbol);
-    if (currentPrice === undefined) {
-      logger.warn({ msg: "No price data found for swing signal", symbol: signal.symbol, signalId: signal.id });
-      continue;
+    // Wall-clock budget: stop starting NEW work; updates already started still
+    // settle below. The next scheduled run continues with the rest.
+    if (Date.now() - startTime > budgetMs) {
+      logger.warn({
+        msg: "Swing performance check: time budget exhausted",
+        processed,
+        remaining: active.length - processed,
+      });
+      break;
     }
-    checked++;
+    processed++;
 
     const postedDaysAgo = Math.max(0, Math.floor((now - signal.postedAt.getTime()) / dayMs));
-
-    // Per-signal intraday window: only bars at/after THIS signal's posting.
-    const bars = (windowByTicker.get(signal.symbol) ?? []).filter(
-      (b) => b.tradeDate.getTime() >= signal.postedAt.getTime(),
-    );
+    const currentPrice = priceMap.get(signal.symbol);
     let maxHighSincePosting: number | null = null;
     let minLowSincePosting: number | null = null;
-    for (const b of bars) {
-      if (Number.isFinite(b.high)) maxHighSincePosting = Math.max(maxHighSincePosting ?? b.high, b.high);
-      if (Number.isFinite(b.low)) minLowSincePosting = Math.min(minLowSincePosting ?? b.low, b.low);
+
+    let evaluated: SwingSignalStatusEvaluation;
+    if (currentPrice === undefined) {
+      // Expiry is a date rule, not a price rule: an old signal with no
+      // resolvable price still closes (returnPercent stays untouched).
+      if (postedDaysAgo < SWING_EXPIRY_DAYS) {
+        logger.warn({ msg: "No price data found for swing signal", symbol: signal.symbol, signalId: signal.id });
+        continue;
+      }
+      evaluated = {
+        status: "expired",
+        reason: `No price data; ${SWING_EXPIRY_DAYS}-day window elapsed (posted ${postedDaysAgo}d ago)`,
+      };
+    } else {
+      checked++;
+
+      // Per-signal intraday window: only bars at/after THIS signal's posting.
+      const bars = (windowByTicker.get(signal.symbol) ?? []).filter(
+        (b) => b.tradeDate.getTime() >= signal.postedAt.getTime(),
+      );
+      for (const b of bars) {
+        if (Number.isFinite(b.high)) maxHighSincePosting = Math.max(maxHighSincePosting ?? b.high, b.high);
+        if (Number.isFinite(b.low)) minLowSincePosting = Math.min(minLowSincePosting ?? b.low, b.low);
+      }
+
+      evaluated = evaluateSwingSignalStatus({
+        aiRecommendation: signal.aiRecommendation,
+        targetPrice: signal.targetPrice,
+        stopLoss: signal.stopLoss,
+        currentPrice,
+        maxHighSincePosting,
+        minLowSincePosting,
+        postedDaysAgo,
+      });
     }
 
-    const evaluated = evaluateSwingSignalStatus({
-      aiRecommendation: signal.aiRecommendation,
-      targetPrice: signal.targetPrice,
-      stopLoss: signal.stopLoss,
-      currentPrice,
-      maxHighSincePosting,
-      minLowSincePosting,
-      postedDaysAgo,
-    });
-
-    const returnPercent = signal.price > 0 ? ((currentPrice - signal.price) / signal.price) * 100 : null;
+    const returnPercent =
+      currentPrice !== undefined && signal.price > 0
+        ? ((currentPrice - signal.price) / signal.price) * 100
+        : null;
 
     if (evaluated.status !== "active") {
       if (evaluated.status === "target_achieved") targetAchieved++;
@@ -546,7 +608,7 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
             jobId: signal.jobId,
             previousStatus: "active",
             newStatus: evaluated.status,
-            currentPrice,
+            currentPrice: currentPrice ?? null,
             maxHighSincePosting,
             minLowSincePosting,
             postedDaysAgo,
@@ -562,21 +624,21 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
         symbol: signal.symbol,
         previousStatus: "active",
         newStatus: evaluated.status,
-        currentPrice,
+        currentPrice: currentPrice ?? null,
         maxHighSincePosting,
         minLowSincePosting,
         reason: evaluated.reason,
       });
     }
 
-    // Refresh price + return for EVERY checked signal (status flips included).
+    // Refresh price + return for EVERY evaluated signal (status flips
+    // included); a price-less expiry only writes status + lastCheckedAt.
     updates.push(
       (async () => {
         try {
           await db8.orm.public.SwingSignal.where({ id: signal.id }).update({
             ...(evaluated.status !== "active" ? { status: evaluated.status } : {}),
-            currentPrice,
-            returnPercent,
+            ...(currentPrice !== undefined ? { currentPrice, returnPercent } : {}),
             lastCheckedAt: new Date(),
           });
         } catch (err) {
@@ -599,7 +661,8 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
   await Promise.allSettled(auditLogs);
 
   const executionMs = Date.now() - startTime;
-  const runMeta = { checked, targetAchieved, stopLossHit, expired, updated: updates.length, executionMs };
+  const remaining = Math.max(0, active.length - processed);
+  const runMeta = { checked, targetAchieved, stopLossHit, expired, updated: updates.length, remaining, executionMs };
 
   await Promise.allSettled([
     createAuditLog({
@@ -638,5 +701,5 @@ export async function checkSwingPerformance(): Promise<SwingPerformanceCheckResu
   ]);
 
   logger.info({ msg: "Swing performance check completed", ...runMeta });
-  return { checked, targetAchieved, stopLossHit, expired, updated: updates.length, executionTimeMs: executionMs };
+  return { checked, targetAchieved, stopLossHit, expired, updated: updates.length, remaining, executionTimeMs: executionMs };
 }
