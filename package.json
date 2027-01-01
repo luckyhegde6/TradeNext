@@ -79,7 +79,7 @@
     "fetch-cookie": "^3.2.0",
     "googleapis": "^190.0.0",
     "morgan": "^1.12.1",
-    "next": "^16.4.6",
+    "next": "^16.5.3",
     "next-auth": "5.0.0-beta.32",
     "node-cache": "^5.1.2",
     "node-cron": "^4.6.0",
