@@ -113,7 +113,7 @@
     "@types/jest": "^30.0.0",
     "@types/nodemailer": "^8.0.2",
     "cross-env": "^10.1.0",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.100.0",
     "oxlint-tsgolint": "^7.0.2009",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
